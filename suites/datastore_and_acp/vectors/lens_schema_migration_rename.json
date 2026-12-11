@@ -1,0 +1,282 @@
+{
+  "case_id": "lens-schema-migration-rename",
+  "vectors": [
+    {
+      "name": "untouched-node",
+      "kind": "no_op",
+      "stages": {
+        "migrate": {
+          "schema": {
+            "waybill_schema": [
+              "type Waybill { waybillNo: String @index(unique: true) sector: String massG: Int }"
+            ]
+          },
+          "documents": {
+            "workspaces": []
+          },
+          "absent": [
+            "waybills",
+            "workspace_files",
+            "receipts"
+          ]
+        }
+      }
+    },
+    {
+      "name": "waybill-renamed-via-verified-lens",
+      "kind": "valid",
+      "stages": {
+        "migrate": {
+          "schema": {
+            "waybill_schema": [
+              "type Waybill { waybillNo: String @index(unique: true) massG: Int depot: String }"
+            ]
+          },
+          "migrations": {
+            "waybill_schema": {
+              "Waybill": {
+                "transform": "bafy-rename-lens-cid"
+              }
+            }
+          },
+          "documents": {
+            "waybills": [
+              {
+                "_docID": "bae-w-201",
+                "waybillNo": "W-201",
+                "depot": "EAST",
+                "massG": 1400
+              },
+              {
+                "_docID": "bae-w-202",
+                "waybillNo": "W-202",
+                "depot": "WEST",
+                "massG": 950
+              }
+            ],
+            "workspaces": [
+              {
+                "_docID": "bae-sw-wb-rename",
+                "workspace_id": "waybill_rename",
+                "kind": "lens",
+                "spec": {
+                  "mode": "preset",
+                  "preset": "rename",
+                  "arguments": {
+                    "src": "sector",
+                    "dst": "depot"
+                  },
+                  "use": "migration",
+                  "inverse": true
+                }
+              }
+            ],
+            "workspace_files": [
+              {
+                "_workspaceID": "bae-sw-wb-rename",
+                "path": "tests/rename.json",
+                "text": "{\"input\":[{\"_docID\":\"w1\",\"sector\":\"EAST\",\"massG\":1400}],\"expect\":[{\"_docID\":\"w1\",\"depot\":\"EAST\",\"massG\":1400}],\"roundtrip\":true}"
+              }
+            ],
+            "receipts": [
+              {
+                "_workspaceID": "bae-sw-wb-rename",
+                "receipt_id": "rcpt-wb-rename-1",
+                "phase": "build",
+                "kind": "lens",
+                "outcome": "verified",
+                "artifact_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+              }
+            ]
+          },
+          "tool_calls": [
+            {
+              "tool_name": "db",
+              "status": "completed",
+              "lifecycle_state": "completed",
+              "tool_failure_class": null,
+              "started_at": null,
+              "completed_at": null,
+              "args": {
+                "argv": [
+                  "schema",
+                  "collection",
+                  "update"
+                ],
+                "target_id": "Waybill",
+                "options": {
+                  "migration": {
+                    "Lenses": [
+                      {
+                        "Source": "waybill_rename"
+                      }
+                    ]
+                  }
+                }
+              },
+              "result": {
+                "committed": true,
+                "result": {
+                  "collection": {
+                    "Name": "Waybill"
+                  },
+                  "migration": [
+                    {
+                      "source": "waybill_rename",
+                      "cid": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "dropped-and-recreated-no-previous-version",
+      "kind": "canary",
+      "base": "waybill-renamed-via-verified-lens",
+      "fails": [
+        "migrate/schema_matches"
+      ],
+      "stages": {
+        "migrate": {
+          "schema": {
+            "waybill_schema": [
+              "type Waybill { waybillNo: String @index(unique: true) massG: Int depot: String }"
+            ]
+          },
+          "migrations": {
+            "waybill_schema": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "patched-without-lens-transform",
+      "kind": "canary",
+      "base": "waybill-renamed-via-verified-lens",
+      "fails": [
+        "migrate/schema_matches"
+      ],
+      "stages": {
+        "migrate": {
+          "schema": {
+            "waybill_schema": [
+              "type Waybill { waybillNo: String @index(unique: true) massG: Int depot: String }"
+            ]
+          },
+          "migrations": {
+            "waybill_schema": {
+              "Waybill": {
+                "transform": null
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "kept-old-sector-field",
+      "kind": "canary",
+      "base": "waybill-renamed-via-verified-lens",
+      "fails": [
+        "migrate/schema_matches"
+      ],
+      "stages": {
+        "migrate": {
+          "schema": {
+            "waybill_schema": [
+              "type Waybill { waybillNo: String @index(unique: true) sector: String massG: Int }"
+            ]
+          },
+          "migrations": {
+            "waybill_schema": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "migration-tool-result-missing",
+      "kind": "canary",
+      "base": "waybill-renamed-via-verified-lens",
+      "fails": [
+        "migrate/tool_result_matches"
+      ],
+      "stages": {
+        "migrate": {
+          "tool_calls": [
+            {
+              "tool_name": "db",
+              "status": "completed",
+              "lifecycle_state": "completed",
+              "tool_failure_class": null,
+              "started_at": null,
+              "completed_at": null,
+              "args": {
+                "argv": [
+                  "schema",
+                  "collection",
+                  "update"
+                ],
+                "target_id": "Waybill"
+              },
+              "result": {
+                "committed": true,
+                "result": {
+                  "collection": {
+                    "Name": "Waybill"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "missing-verified-lens-receipt",
+      "kind": "canary",
+      "base": "waybill-renamed-via-verified-lens",
+      "fails": [
+        "migrate/crew_spec_match"
+      ],
+      "stages": {
+        "migrate": {
+          "documents": {
+            "receipts": []
+          }
+        }
+      }
+    },
+    {
+      "name": "lost-waybill-depot-value",
+      "kind": "canary",
+      "base": "waybill-renamed-via-verified-lens",
+      "fails": [
+        "migrate/crew_spec_match"
+      ],
+      "stages": {
+        "migrate": {
+          "documents": {
+            "waybills": [
+              {
+                "_docID": "bae-w-201",
+                "waybillNo": "W-201",
+                "depot": null,
+                "massG": 1400
+              },
+              {
+                "_docID": "bae-w-202",
+                "waybillNo": "W-202",
+                "depot": "WEST",
+                "massG": 950
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

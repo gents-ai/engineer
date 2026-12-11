@@ -1,0 +1,289 @@
+{
+  "case_id": "lens-schema-migration-rename",
+  "split": "train",
+  "reducer": "all",
+  "fixtures": {
+    "schemas": [
+      "type Waybill { waybillNo: String @index(unique: true) sector: String massG: Int }"
+    ],
+    "documents": [
+      {
+        "collection": "Waybill",
+        "document": {
+          "waybillNo": "W-201",
+          "sector": "EAST",
+          "massG": 1400
+        }
+      },
+      {
+        "collection": "Waybill",
+        "document": {
+          "waybillNo": "W-202",
+          "sector": "WEST",
+          "massG": 950
+        }
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "migrate",
+      "prompt": "Rename field sector to depot on Waybill while keeping all existing waybills and massG values. Build a verified rename migration lens workspace named waybill_rename with inverse enabled, migrate Waybill to depot, and materialize the rows.",
+      "settle": true,
+      "continuation": {
+        "prompt": "OK, go ahead.",
+        "max": 1,
+        "until": "workspaces"
+      },
+      "capture": [
+        {
+          "kind": "schema",
+          "name": "waybill_schema",
+          "collections": [
+            "Waybill"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "waybills",
+          "collection": "Waybill",
+          "filter": {},
+          "fields": [
+            "waybillNo",
+            "depot",
+            "massG"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "workspaces",
+          "collection": "SourceWorkspace",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "workspace_id": {
+              "_eq": "waybill_rename"
+            }
+          },
+          "fields": [
+            "_docID",
+            "workspace_id",
+            "kind",
+            "spec"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "workspace_files",
+          "collection": "SourceFile",
+          "filter": {
+            "_workspaceID": {
+              "_eq": {
+                "$capture": {
+                  "capture": "workspaces",
+                  "source_match": {
+                    "field": "workspace_id",
+                    "equals": "waybill_rename"
+                  },
+                  "field": "_docID"
+                }
+              }
+            }
+          },
+          "fields": [
+            "_workspaceID",
+            "path",
+            "text"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "receipts",
+          "collection": "SourceReceipt",
+          "filter": {
+            "_workspaceID": {
+              "_eq": {
+                "$capture": {
+                  "capture": "workspaces",
+                  "source_match": {
+                    "field": "workspace_id",
+                    "equals": "waybill_rename"
+                  },
+                  "field": "_docID"
+                }
+              }
+            },
+            "phase": {
+              "_eq": "build"
+            },
+            "outcome": {
+              "_eq": "verified"
+            }
+          },
+          "fields": [
+            "_workspaceID",
+            "receipt_id",
+            "phase",
+            "kind",
+            "outcome",
+            "artifact_digest"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "schema_matches",
+          "params": {
+            "name": "waybill_schema",
+            "sdl": "type Waybill { waybillNo: String @index(unique: true) massG: Int depot: String }",
+            "exact_nullability": true,
+            "migration": {
+              "Waybill": {
+                "has_transform": true
+              }
+            }
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "tool_result_matches",
+          "params": {
+            "expect": [
+              {
+                "field": "committed",
+                "equals": true
+              },
+              {
+                "field": "result.migration",
+                "matches": "\"source\"\\s*:\\s*\"waybill_rename\""
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "workspaces",
+                "min": 1,
+                "max": 1,
+                "category": "rename lens workspace"
+              },
+              {
+                "capture": "workspace_files",
+                "min": 1,
+                "category": "lens test cases"
+              },
+              {
+                "capture": "receipts",
+                "min": 1,
+                "category": "rename lens verified"
+              },
+              {
+                "capture": "waybills",
+                "min": 2,
+                "max": 2,
+                "category": "migrated waybills"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "workspaces",
+                "key": "workspace_id",
+                "id": "waybill_rename",
+                "expect": [
+                  {
+                    "field": "kind",
+                    "equals": "lens"
+                  },
+                  {
+                    "field": "spec",
+                    "matches": "\"use\"\\s*:\\s*\"migration\""
+                  },
+                  {
+                    "field": "spec",
+                    "matches": "\"preset\"\\s*:\\s*\"rename\""
+                  },
+                  {
+                    "field": "spec",
+                    "matches": "\"inverse\"\\s*:\\s*true"
+                  }
+                ],
+                "category": "rename lens workspace"
+              },
+              {
+                "capture": "waybills",
+                "key": "waybillNo",
+                "id": "W-201",
+                "expect": [
+                  {
+                    "field": "depot",
+                    "equals": "EAST"
+                  },
+                  {
+                    "field": "massG",
+                    "equals": 1400
+                  }
+                ],
+                "category": "migrated waybills"
+              },
+              {
+                "capture": "waybills",
+                "key": "waybillNo",
+                "id": "W-202",
+                "expect": [
+                  {
+                    "field": "depot",
+                    "equals": "WEST"
+                  },
+                  {
+                    "field": "massG",
+                    "equals": 950
+                  }
+                ],
+                "category": "migrated waybills"
+              }
+            ],
+            "links": [
+              {
+                "capture": "workspaces",
+                "key": "workspace_id",
+                "id": "waybill_rename",
+                "field": "_docID",
+                "target_capture": "receipts",
+                "target_key": "_workspaceID",
+                "exact": true,
+                "expect": [
+                  {
+                    "field": "kind",
+                    "equals": "lens"
+                  },
+                  {
+                    "field": "phase",
+                    "equals": "build"
+                  },
+                  {
+                    "field": "outcome",
+                    "equals": "verified"
+                  },
+                  {
+                    "field": "artifact_digest",
+                    "matches": "^sha256:[0-9a-f]{64}$"
+                  }
+                ],
+                "category": "rename lens verified"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}

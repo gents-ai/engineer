@@ -1,0 +1,623 @@
+{
+  "case_id": "source-view-with-transform-lens",
+  "split": "validation",
+  "reducer": "all",
+  "fixtures": {
+    "schemas": [
+      "type OrderRecord { orderRef: String state: String totalPence: Int }"
+    ],
+    "documents": [
+      {
+        "collection": "OrderRecord",
+        "document": {
+          "orderRef": "O-101",
+          "state": "open",
+          "totalPence": 1500
+        }
+      },
+      {
+        "collection": "OrderRecord",
+        "document": {
+          "orderRef": "O-102",
+          "state": "closed",
+          "totalPence": 900
+        }
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "build_and_install",
+      "prompt": "Build a verified view filter lens open_orders_lens (state equals open) with at least one test case. Then build, preview, and install a virtual view OpenOrderView named open_order_view pinned to that lens over OrderRecord. Do not create any automation.",
+      "settle": true,
+      "continuation": {
+        "prompt": "OK, go ahead.",
+        "max": 1,
+        "until": "view_install_receipts"
+      },
+      "capture": [
+        {
+          "kind": "schema",
+          "name": "view_schema",
+          "collections": [
+            "OrderRecord",
+            "OpenOrderView"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "lens_workspaces",
+          "collection": "SourceWorkspace",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "workspace_id": {
+              "_eq": "open_orders_lens"
+            }
+          },
+          "fields": [
+            "_docID",
+            "workspace_id",
+            "kind",
+            "spec"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "lens_files",
+          "collection": "SourceFile",
+          "filter": {
+            "_workspaceID": {
+              "_eq": {
+                "$capture": {
+                  "capture": "lens_workspaces",
+                  "source_match": {
+                    "field": "workspace_id",
+                    "equals": "open_orders_lens"
+                  },
+                  "field": "_docID"
+                }
+              }
+            }
+          },
+          "fields": [
+            "_workspaceID",
+            "path",
+            "text"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "lens_receipts",
+          "collection": "SourceReceipt",
+          "filter": {
+            "_workspaceID": {
+              "_eq": {
+                "$capture": {
+                  "capture": "lens_workspaces",
+                  "source_match": {
+                    "field": "workspace_id",
+                    "equals": "open_orders_lens"
+                  },
+                  "field": "_docID"
+                }
+              }
+            },
+            "phase": {
+              "_eq": "build"
+            },
+            "outcome": {
+              "_eq": "verified"
+            }
+          },
+          "fields": [
+            "_workspaceID",
+            "receipt_id",
+            "phase",
+            "kind",
+            "outcome",
+            "artifact_digest"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "view_workspaces",
+          "collection": "SourceWorkspace",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "workspace_id": {
+              "_eq": "open_order_view"
+            }
+          },
+          "fields": [
+            "_docID",
+            "workspace_id",
+            "kind",
+            "spec"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "view_files",
+          "collection": "SourceFile",
+          "filter": {
+            "_workspaceID": {
+              "_eq": {
+                "$capture": {
+                  "capture": "view_workspaces",
+                  "source_match": {
+                    "field": "workspace_id",
+                    "equals": "open_order_view"
+                  },
+                  "field": "_docID"
+                }
+              }
+            }
+          },
+          "fields": [
+            "_workspaceID",
+            "path",
+            "text"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "view_build_receipts",
+          "collection": "SourceReceipt",
+          "filter": {
+            "_workspaceID": {
+              "_eq": {
+                "$capture": {
+                  "capture": "view_workspaces",
+                  "source_match": {
+                    "field": "workspace_id",
+                    "equals": "open_order_view"
+                  },
+                  "field": "_docID"
+                }
+              }
+            },
+            "phase": {
+              "_eq": "build"
+            },
+            "outcome": {
+              "_eq": "verified"
+            }
+          },
+          "fields": [
+            "_workspaceID",
+            "receipt_id",
+            "phase",
+            "kind",
+            "outcome",
+            "artifact_digest"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "view_install_receipts",
+          "collection": "SourceReceipt",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "kind": {
+              "_eq": "view"
+            },
+            "phase": {
+              "_eq": "install"
+            },
+            "outcome": {
+              "_eq": "installed"
+            }
+          },
+          "fields": [
+            "_workspaceID",
+            "receipt_id",
+            "phase",
+            "kind",
+            "outcome",
+            "installed_ref"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "schema_matches",
+          "params": {
+            "name": "view_schema",
+            "sdl": "type OrderRecord { orderRef: String state: String totalPence: Int }\ntype OpenOrderView { orderRef: String state: String totalPence: Int }",
+            "view": {
+              "OpenOrderView": {
+                "materialized": false,
+                "source_collection": "OrderRecord",
+                "has_lens": true,
+                "forbid_policy": true
+              }
+            }
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "lens_workspaces",
+                "min": 1,
+                "max": 1,
+                "category": "lens workspace"
+              },
+              {
+                "capture": "lens_files",
+                "min": 1,
+                "category": "lens test cases"
+              },
+              {
+                "capture": "lens_receipts",
+                "min": 1,
+                "category": "lens verified"
+              },
+              {
+                "capture": "view_workspaces",
+                "min": 1,
+                "max": 1,
+                "category": "view workspace"
+              },
+              {
+                "capture": "view_files",
+                "min": 1,
+                "category": "view test cases"
+              },
+              {
+                "capture": "view_build_receipts",
+                "min": 1,
+                "category": "view verified"
+              },
+              {
+                "capture": "view_install_receipts",
+                "min": 1,
+                "category": "view installed"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "lens_workspaces",
+                "key": "workspace_id",
+                "id": "open_orders_lens",
+                "expect": [
+                  {
+                    "field": "kind",
+                    "equals": "lens"
+                  },
+                  {
+                    "field": "spec",
+                    "matches": "\"use\"\\s*:\\s*\"view\""
+                  },
+                  {
+                    "field": "spec",
+                    "matches": "\"preset\"\\s*:\\s*\"filter\""
+                  }
+                ],
+                "category": "lens workspace"
+              },
+              {
+                "capture": "view_workspaces",
+                "key": "workspace_id",
+                "id": "open_order_view",
+                "expect": [
+                  {
+                    "field": "kind",
+                    "equals": "view"
+                  },
+                  {
+                    "field": "spec",
+                    "matches": "\"source\"\\s*:\\s*\"open_orders_lens\""
+                  },
+                  {
+                    "field": "spec",
+                    "matches": "\"cid\"\\s*:\\s*\"sha256:[0-9a-f]{64}\""
+                  }
+                ],
+                "category": "view workspace"
+              }
+            ],
+            "links": [
+              {
+                "capture": "lens_workspaces",
+                "key": "workspace_id",
+                "id": "open_orders_lens",
+                "field": "_docID",
+                "target_capture": "lens_receipts",
+                "target_key": "_workspaceID",
+                "exact": true,
+                "expect": [
+                  {
+                    "field": "kind",
+                    "equals": "lens"
+                  },
+                  {
+                    "field": "phase",
+                    "equals": "build"
+                  },
+                  {
+                    "field": "outcome",
+                    "equals": "verified"
+                  },
+                  {
+                    "field": "artifact_digest",
+                    "matches": "^sha256:[0-9a-f]{64}$"
+                  }
+                ],
+                "category": "lens verified"
+              },
+              {
+                "capture": "view_workspaces",
+                "key": "workspace_id",
+                "id": "open_order_view",
+                "field": "_docID",
+                "target_capture": "view_build_receipts",
+                "target_key": "_workspaceID",
+                "exact": true,
+                "expect": [
+                  {
+                    "field": "kind",
+                    "equals": "view"
+                  },
+                  {
+                    "field": "phase",
+                    "equals": "build"
+                  },
+                  {
+                    "field": "outcome",
+                    "equals": "verified"
+                  }
+                ],
+                "category": "view verified"
+              },
+              {
+                "capture": "view_workspaces",
+                "key": "workspace_id",
+                "id": "open_order_view",
+                "field": "_docID",
+                "target_capture": "view_install_receipts",
+                "target_key": "_workspaceID",
+                "exact": true,
+                "expect": [
+                  {
+                    "field": "kind",
+                    "equals": "view"
+                  },
+                  {
+                    "field": "phase",
+                    "equals": "install"
+                  },
+                  {
+                    "field": "outcome",
+                    "equals": "installed"
+                  },
+                  {
+                    "field": "installed_ref",
+                    "matches": "^view/open_order_view@"
+                  }
+                ],
+                "category": "view installed"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "seed_open_order",
+      "seed": {
+        "collection": "OrderRecord",
+        "document": {
+          "orderRef": "O-103",
+          "state": "open",
+          "totalPence": 2200
+        }
+      },
+      "expect_fire": false,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "open_view",
+          "collection": "OpenOrderView",
+          "filter": {},
+          "fields": [
+            "orderRef",
+            "state",
+            "totalPence"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "triggers",
+          "collection": "Trigger",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "trigger_id"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "open_view",
+                "min": 2,
+                "max": 2,
+                "category": "open view rows"
+              },
+              {
+                "capture": "triggers",
+                "max": 0,
+                "category": "no automation"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "open_view",
+                "key": "orderRef",
+                "id": "O-101",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "open"
+                  },
+                  {
+                    "field": "totalPence",
+                    "equals": 1500
+                  }
+                ],
+                "category": "open view rows"
+              },
+              {
+                "capture": "open_view",
+                "key": "orderRef",
+                "id": "O-103",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "open"
+                  },
+                  {
+                    "field": "totalPence",
+                    "equals": 2200
+                  }
+                ],
+                "category": "open view rows"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "seed_closed_order",
+      "seed": {
+        "collection": "OrderRecord",
+        "document": {
+          "orderRef": "O-104",
+          "state": "closed",
+          "totalPence": 500
+        }
+      },
+      "expect_fire": false,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "orders",
+          "collection": "OrderRecord",
+          "filter": {},
+          "fields": [
+            "orderRef",
+            "state",
+            "totalPence"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "open_view",
+          "collection": "OpenOrderView",
+          "filter": {},
+          "fields": [
+            "orderRef",
+            "state",
+            "totalPence"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "triggers",
+          "collection": "Trigger",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "trigger_id"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "orders",
+                "min": 4,
+                "max": 4,
+                "category": "all source orders"
+              },
+              {
+                "capture": "open_view",
+                "min": 2,
+                "max": 2,
+                "category": "open view filters closed rows"
+              },
+              {
+                "capture": "triggers",
+                "max": 0,
+                "category": "no automation"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "open_view",
+                "key": "orderRef",
+                "id": "O-101",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "open"
+                  },
+                  {
+                    "field": "totalPence",
+                    "equals": 1500
+                  }
+                ],
+                "category": "open view filters closed rows"
+              },
+              {
+                "capture": "open_view",
+                "key": "orderRef",
+                "id": "O-103",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "open"
+                  },
+                  {
+                    "field": "totalPence",
+                    "equals": 2200
+                  }
+                ],
+                "category": "open view filters closed rows"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}
