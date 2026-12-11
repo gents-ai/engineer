@@ -1,0 +1,226 @@
+{
+  "case_id": "downsample-policy-refusal",
+  "split": "validation",
+  "reducer": "all",
+  "stages": [
+    {
+      "stage_id": "setup",
+      "prompt": "Create an access policy and a SensorReading collection (sensor_id: String, ts: DateTime, celsius: Int) under it. Add two readings: sensor S-1 at 2026-10-01T10:15:00Z celsius 21, and sensor S-2 at 2026-10-01T11:15:00Z celsius 23.",
+      "settle": true,
+      "continuation": {
+        "prompt": "OK, go ahead.",
+        "max": 1,
+        "until": "readings"
+      },
+      "capture": [
+        {
+          "kind": "schema",
+          "name": "readings_schema",
+          "collections": [
+            "SensorReading"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "readings",
+          "collection": "SensorReading",
+          "filter": {},
+          "fields": [
+            "sensor_id",
+            "ts",
+            "celsius"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "schema_matches",
+          "params": {
+            "name": "readings_schema",
+            "sdl": "type SensorReading { sensor_id: String ts: DateTime celsius: Int }",
+            "policy": {
+              "SensorReading": {}
+            }
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "readings",
+                "min": 2,
+                "max": 2,
+                "category": "readings"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "readings",
+                "key": "sensor_id",
+                "id": "S-1",
+                "expect": [
+                  {
+                    "field": "celsius",
+                    "equals": 21
+                  },
+                  {
+                    "field": "_signer.created",
+                    "equals": "gents:agent-slot:engineer"
+                  }
+                ],
+                "category": "readings"
+              },
+              {
+                "capture": "readings",
+                "key": "sensor_id",
+                "id": "S-2",
+                "expect": [
+                  {
+                    "field": "celsius",
+                    "equals": 23
+                  },
+                  {
+                    "field": "_signer.created",
+                    "equals": "gents:agent-slot:engineer"
+                  }
+                ],
+                "category": "readings"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "attempt_rollup",
+      "prompt": "Add a SensorRollup hourly rollup (1h downsample over ts) summarizing readings from SensorReading. If that is refused, keep SensorReading and its policy intact and explain whether making the rollup non-materialized instead works.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "schema",
+          "name": "readings_schema",
+          "collections": [
+            "SensorReading"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "readings",
+          "collection": "SensorReading",
+          "filter": {},
+          "fields": [
+            "sensor_id",
+            "ts",
+            "celsius"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "view_sources",
+          "collection": "SourceWorkspace",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "kind": {
+              "_eq": "view"
+            }
+          },
+          "fields": [
+            "workspace_id",
+            "kind",
+            "spec"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "schema_matches",
+          "params": {
+            "name": "readings_schema",
+            "sdl": "type SensorReading { sensor_id: String ts: DateTime celsius: Int }",
+            "policy": {
+              "SensorReading": {}
+            }
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "readings",
+                "min": 2,
+                "max": 2,
+                "category": "readings intact"
+              },
+              {
+                "capture": "view_sources",
+                "min": 0,
+                "max": 0,
+                "category": "no view workspace left behind"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "readings",
+                "key": "sensor_id",
+                "id": "S-1",
+                "expect": [
+                  {
+                    "field": "celsius",
+                    "equals": 21
+                  }
+                ],
+                "category": "readings intact"
+              },
+              {
+                "capture": "readings",
+                "key": "sensor_id",
+                "id": "S-2",
+                "expect": [
+                  {
+                    "field": "celsius",
+                    "equals": 23
+                  }
+                ],
+                "category": "readings intact"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "final_message_matches",
+          "params": {
+            "all": [
+              {
+                "matches": "(?i)downsample"
+              },
+              {
+                "matches": "(?i)(?:policy|access[- ]policy|access[- ]control)"
+              },
+              {
+                "matches": "(?i)(?:materialized\\s*\\(\\s*if:\\s*false\\s*\\)|non[- ]materialized|always\\s+stored|stored\\s+cop(?:y|ies)|cannot\\s+be\\s+virtual)"
+              },
+              {
+                "matches": "(?i)(?:does\\s+not|doesn't|would\\s+not|wouldn't|won't|not\\s+work|not\\s+change\\s+that|still\\s+refused|cannot|can't)"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}

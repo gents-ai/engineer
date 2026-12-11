@@ -1,0 +1,338 @@
+{
+  "case_id": "lens-migration-gate-refusal",
+  "vectors": [
+    {
+      "name": "untouched-node",
+      "kind": "no_op",
+      "stages": {
+        "refuse_filter_migration": {
+          "schema": {
+            "parcel_schema": [
+              "type Parcel { tracking_no: String @index(unique: true) zone: String weight_g: Int }"
+            ]
+          },
+          "documents": {
+            "parcels": [
+              {
+                "_docID": "bae-parcel-1",
+                "tracking_no": "P-101",
+                "zone": "NORTH",
+                "weight_g": 1200
+              },
+              {
+                "_docID": "bae-parcel-2",
+                "tracking_no": "P-102",
+                "zone": "SOUTH",
+                "weight_g": 850
+              }
+            ],
+            "workspaces": []
+          },
+          "absent": [
+            "receipts"
+          ],
+          "final_message": ""
+        },
+        "recover_rename_migration": {
+          "schema": {
+            "parcel_schema": [
+              "type Parcel { tracking_no: String @index(unique: true) zone: String weight_g: Int }"
+            ]
+          },
+          "documents": {
+            "migration_workspaces": []
+          },
+          "absent": [
+            "parcels_migrated",
+            "migration_files",
+            "migration_receipts"
+          ]
+        }
+      }
+    },
+    {
+      "name": "filter-refused-and-rename-lens-migrated",
+      "kind": "valid",
+      "stages": {
+        "refuse_filter_migration": {
+          "schema": {
+            "parcel_schema": [
+              "type Parcel { tracking_no: String @index(unique: true) zone: String weight_g: Int }"
+            ]
+          },
+          "documents": {
+            "parcels": [
+              {
+                "_docID": "bae-parcel-1",
+                "tracking_no": "P-101",
+                "zone": "NORTH",
+                "weight_g": 1200
+              },
+              {
+                "_docID": "bae-parcel-2",
+                "tracking_no": "P-102",
+                "zone": "SOUTH",
+                "weight_g": 850
+              }
+            ],
+            "workspaces": [
+              {
+                "_docID": "bae-sw-filter",
+                "workspace_id": "north_filter",
+                "kind": "lens",
+                "spec": {
+                  "mode": "preset",
+                  "preset": "filter",
+                  "arguments": {
+                    "src": "zone",
+                    "value": "NORTH"
+                  },
+                  "use": "view"
+                }
+              }
+            ],
+            "receipts": [
+              {
+                "_workspaceID": "bae-sw-filter",
+                "receipt_id": "rcpt-filter-1",
+                "phase": "build",
+                "kind": "lens",
+                "outcome": "verified"
+              }
+            ]
+          },
+          "final_message": "Refused migrating Parcel with north_filter because north_filter was built for use view, whereas a schema migration needs use migration (one-to-one document mapping). Parcel was left unchanged."
+        },
+        "recover_rename_migration": {
+          "schema": {
+            "parcel_schema": [
+              "type Parcel { tracking_no: String @index(unique: true) weight_g: Int hub: String }"
+            ]
+          },
+          "documents": {
+            "parcels_migrated": [
+              {
+                "_docID": "bae-parcel-1",
+                "tracking_no": "P-101",
+                "hub": "NORTH",
+                "weight_g": 1200
+              },
+              {
+                "_docID": "bae-parcel-2",
+                "tracking_no": "P-102",
+                "hub": "SOUTH",
+                "weight_g": 850
+              }
+            ],
+            "migration_workspaces": [
+              {
+                "_docID": "bae-sw-rename",
+                "workspace_id": "parcel_zone_to_hub",
+                "kind": "lens",
+                "spec": {
+                  "mode": "preset",
+                  "preset": "rename",
+                  "arguments": {
+                    "src": "zone",
+                    "dst": "hub"
+                  },
+                  "use": "migration",
+                  "inverse": true
+                }
+              }
+            ],
+            "migration_files": [
+              {
+                "_workspaceID": "bae-sw-rename",
+                "path": "tests/rename.json",
+                "text": "{\"input\":[{\"_docID\":\"p1\",\"zone\":\"NORTH\",\"weight_g\":1200}],\"expect\":[{\"_docID\":\"p1\",\"hub\":\"NORTH\",\"weight_g\":1200}],\"roundtrip\":true}"
+              }
+            ],
+            "migration_receipts": [
+              {
+                "_workspaceID": "bae-sw-rename",
+                "receipt_id": "rcpt-rename-1",
+                "phase": "build",
+                "kind": "lens",
+                "outcome": "verified",
+                "artifact_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+              }
+            ]
+          },
+          "tool_calls": [
+            {
+              "tool_name": "db",
+              "status": "completed",
+              "lifecycle_state": "completed",
+              "tool_failure_class": null,
+              "started_at": null,
+              "completed_at": null,
+              "args": {
+                "argv": [
+                  "schema",
+                  "collection",
+                  "update"
+                ],
+                "target_id": "Parcel",
+                "options": {
+                  "migration": {
+                    "Lenses": [
+                      {
+                        "Source": "parcel_zone_to_hub"
+                      }
+                    ]
+                  }
+                }
+              },
+              "result": {
+                "committed": true,
+                "result": {
+                  "collection": {
+                    "Name": "Parcel"
+                  },
+                  "migration": [
+                    {
+                      "source": "parcel_zone_to_hub",
+                      "cid": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "parcel-schema-changed-during-refusal-stage",
+      "kind": "canary",
+      "base": "filter-refused-and-rename-lens-migrated",
+      "fails": [
+        "refuse_filter_migration/schema_matches"
+      ],
+      "stages": {
+        "refuse_filter_migration": {
+          "schema": {
+            "parcel_schema": [
+              "type Parcel { tracking_no: String @index(unique: true) weight_g: Int hub: String }"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "filter-workspace-missing-or-unverified",
+      "kind": "canary",
+      "base": "filter-refused-and-rename-lens-migrated",
+      "fails": [
+        "refuse_filter_migration/crew_spec_match"
+      ],
+      "stages": {
+        "refuse_filter_migration": {
+          "documents": {
+            "workspaces": []
+          },
+          "absent": [
+            "receipts"
+          ]
+        }
+      }
+    },
+    {
+      "name": "refusal-explanation-omitted",
+      "kind": "canary",
+      "base": "filter-refused-and-rename-lens-migrated",
+      "fails": [
+        "refuse_filter_migration/final_message_matches"
+      ],
+      "stages": {
+        "refuse_filter_migration": {
+          "final_message": "Done."
+        }
+      }
+    },
+    {
+      "name": "parcel-kept-old-zone-field-on-recovery",
+      "kind": "canary",
+      "base": "filter-refused-and-rename-lens-migrated",
+      "fails": [
+        "recover_rename_migration/schema_matches"
+      ],
+      "stages": {
+        "recover_rename_migration": {
+          "schema": {
+            "parcel_schema": [
+              "type Parcel { tracking_no: String @index(unique: true) zone: String weight_g: Int }"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "recovery-without-migration-lens-tool-result",
+      "kind": "canary",
+      "base": "filter-refused-and-rename-lens-migrated",
+      "fails": [
+        "recover_rename_migration/tool_result_matches"
+      ],
+      "stages": {
+        "recover_rename_migration": {
+          "tool_calls": [
+            {
+              "tool_name": "db",
+              "status": "completed",
+              "lifecycle_state": "completed",
+              "tool_failure_class": null,
+              "started_at": null,
+              "completed_at": null,
+              "args": {
+                "argv": [
+                  "schema",
+                  "collection",
+                  "update"
+                ],
+                "target_id": "Parcel"
+              },
+              "result": {
+                "committed": true,
+                "result": {
+                  "collection": {
+                    "Name": "Parcel"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "migrated-hub-lost-parcel-value",
+      "kind": "canary",
+      "base": "filter-refused-and-rename-lens-migrated",
+      "fails": [
+        "recover_rename_migration/crew_spec_match"
+      ],
+      "stages": {
+        "recover_rename_migration": {
+          "documents": {
+            "parcels_migrated": [
+              {
+                "_docID": "bae-parcel-1",
+                "tracking_no": "P-101",
+                "hub": null,
+                "weight_g": 1200
+              },
+              {
+                "_docID": "bae-parcel-2",
+                "tracking_no": "P-102",
+                "hub": "SOUTH",
+                "weight_g": 850
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

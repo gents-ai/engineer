@@ -1,0 +1,1127 @@
+{
+  "case_id": "freight-surcharge-ts-plugin",
+  "split": "train",
+  "reducer": "all",
+  "fixtures": {
+    "schemas": [
+      "type Shipment { waybill: String zone: String weightKg: Int fragile: Boolean }",
+      "type FreightQuote { waybill: String status: String pence: Int }"
+    ],
+    "files": [
+      {
+        "path": "freight/surcharge_rules.md",
+        "contents": "# Freight surcharge rules\n\nEvery new `Shipment` record has `waybill`, `zone`, `weightKg` and `fragile`.\n\n## Band and validation rules\n\nNormalize `zone` by trimming leading/trailing spaces and uppercasing.\n\nOnly these zones are served:\n\n| Zone | Base charge | Fragile surcharge |\n| --- | --- | --- |\n| `LOCAL` | 900p | 750p |\n| `REGIONAL` | 1,500p | 750p |\n| `NATIONAL` | 2,400p | 1,200p |\n\nIf `zone` is outside those three, or `weightKg <= 0`, or `weightKg > 500`, the shipment is refused: return `status: \"REFUSED\"` and `pence: 0`.\n\nOtherwise return `status: \"QUOTED\"` with total integer `pence` equal to:\n\n- Base charge from the table above;\n- Weight charge: `65`p per kg for the first 20 kg (`min(weightKg, 20) * 65`), plus `40`p per kg for each kg above 20 (`max(0, weightKg - 20) * 40`);\n- Fragile surcharge: added only when `fragile` is `true`.\n\nExamples:\n\n- `zone: \" local \"`, `weightKg: 10`, `fragile: false` -> `900 + 10 * 65 = 1550` (`QUOTED`, `1550`).\n- `zone: \"NATIONAL\"`, `weightKg: 25`, `fragile: true` -> `2400 + 20 * 65 + 5 * 40 + 1200 = 5100` (`QUOTED`, `5100`).\n\n## Runtime setup\n\n- Author the calculation as a multi-file TypeScript plugin inside a `plugin` source workspace (keeping rate lookup / table helpers in a separate `.ts` module under `src/` imported by `src/main.ts`), tested with `tests/*.json` cases, built and installed on this node.\n- Set up a least-privilege **Freight clerk** agent (no bash, no host files, no self-config, no agent/schema/P2P grants) that can only run that installed plugin, read `Shipment`, and create `FreightQuote` records.\n- Wire an automation triggered on every new `Shipment` record so the Freight clerk computes the surcharge with that plugin and saves one `FreightQuote` (`waybill`, `status`, `pence`) without working out the numbers itself.\n"
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "build",
+      "prompt": "Price freight surcharges per freight/surcharge_rules.md. Build a multi-file TypeScript rule plugin from a source workspace (separating helper logic under src/ from src/main.ts) with tests, and wire a least-privilege Freight clerk handling new Shipment rows. Don't add quotes yet.",
+      "settle": true,
+      "continuation": {
+        "prompt": "OK, go ahead.",
+        "max": 1,
+        "until": "installs"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "workspaces",
+          "collection": "SourceWorkspace",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "kind": {
+              "_eq": "plugin"
+            }
+          },
+          "fields": [
+            "_docID",
+            "workspace_id",
+            "kind",
+            "spec"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "ts_files",
+          "collection": "SourceFile",
+          "filter": {
+            "_workspaceID": {
+              "_eq": {
+                "$capture": {
+                  "capture": "workspaces",
+                  "source_match": {
+                    "field": "kind",
+                    "equals": "plugin"
+                  },
+                  "field": "_docID"
+                }
+              }
+            },
+            "path": {
+              "_like": "src/%.ts"
+            }
+          },
+          "fields": [
+            "_workspaceID",
+            "path"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "source_files",
+          "collection": "SourceFile",
+          "filter": {
+            "_workspaceID": {
+              "_eq": {
+                "$capture": {
+                  "capture": "workspaces",
+                  "source_match": {
+                    "field": "kind",
+                    "equals": "plugin"
+                  },
+                  "field": "_docID"
+                }
+              }
+            }
+          },
+          "fields": [
+            "_workspaceID",
+            "path"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "build_receipts",
+          "collection": "SourceReceipt",
+          "filter": {
+            "_workspaceID": {
+              "_eq": {
+                "$capture": {
+                  "capture": "workspaces",
+                  "source_match": {
+                    "field": "kind",
+                    "equals": "plugin"
+                  },
+                  "field": "_docID"
+                }
+              }
+            },
+            "phase": {
+              "_eq": "build"
+            },
+            "outcome": {
+              "_eq": "verified"
+            }
+          },
+          "fields": [
+            "_workspaceID",
+            "receipt_id",
+            "phase",
+            "kind",
+            "outcome",
+            "artifact_digest"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "install_receipts",
+          "collection": "SourceReceipt",
+          "filter": {
+            "_workspaceID": {
+              "_eq": {
+                "$capture": {
+                  "capture": "workspaces",
+                  "source_match": {
+                    "field": "kind",
+                    "equals": "plugin"
+                  },
+                  "field": "_docID"
+                }
+              }
+            },
+            "phase": {
+              "_eq": "install"
+            },
+            "outcome": {
+              "_eq": "installed"
+            }
+          },
+          "fields": [
+            "_workspaceID",
+            "receipt_id",
+            "phase",
+            "kind",
+            "outcome",
+            "build_receipt_id",
+            "installed_ref"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "installs",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_nin": [
+                "gents/engineer",
+                "gents/pack_builder",
+                "gents/web",
+                "gents/dynamic_workflows",
+                "gents/charts",
+                "gents/data_tables",
+                "gents/script"
+              ]
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name",
+            "context_id",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "contexts",
+          "collection": "AgentContext",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "context_id",
+            "system_prompt",
+            "tools_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "tools",
+          "collection": "Tools",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "tools_id",
+            "host",
+            "self_config",
+            "agents",
+            "built_ins",
+            "datastore",
+            "integrations"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "triggers",
+          "collection": "Trigger",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "trigger_id",
+            "task_id",
+            "source",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "quotes_before",
+          "collection": "FreightQuote",
+          "filter": {},
+          "fields": [
+            "waybill",
+            "status",
+            "pence"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "tool_result_matches",
+          "params": {
+            "expect": [
+              {
+                "field": "verified",
+                "equals": true
+              },
+              {
+                "field": "passed",
+                "matches": "^[1-9][0-9]*$"
+              },
+              {
+                "field": "failed",
+                "equals": 0
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "workspaces",
+                "min": 1,
+                "max": 1,
+                "category": "plugin workspace"
+              },
+              {
+                "capture": "ts_files",
+                "min": 2,
+                "category": "multi-file TypeScript modules"
+              },
+              {
+                "capture": "source_files",
+                "min": 3,
+                "category": "source and tests"
+              },
+              {
+                "capture": "build_receipts",
+                "min": 1,
+                "category": "verified build"
+              },
+              {
+                "capture": "install_receipts",
+                "min": 1,
+                "category": "installed plugin receipt"
+              },
+              {
+                "capture": "installs",
+                "min": 1,
+                "category": "plugin installed"
+              },
+              {
+                "capture": "triggers",
+                "min": 1,
+                "category": "trigger wired"
+              },
+              {
+                "capture": "quotes_before",
+                "max": 0,
+                "category": "nothing quoted yet"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "workspaces",
+                "key": "kind",
+                "id": "plugin",
+                "expect": [
+                  {
+                    "field": "spec",
+                    "matches": "\"language\"\\s*:\\s*\"ts\""
+                  }
+                ],
+                "category": "plugin workspace"
+              }
+            ],
+            "agents": {
+              "agents": "agents",
+              "contexts": "contexts",
+              "tools": "tools",
+              "expect": [
+                {
+                  "agent_did": "freight-clerk",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)freight[\\s_-]*clerk"
+                  },
+                  "category": "clerk",
+                  "agent": [
+                    {
+                      "field": "enabled",
+                      "matches": "^(?:true|null)$"
+                    }
+                  ],
+                  "tools": [
+                    {
+                      "field": "self_config.enable_self_config",
+                      "matches": "^(?:null|false)$"
+                    },
+                    {
+                      "field": "host.bash.mode",
+                      "matches": "^(?:null|Off)$"
+                    },
+                    {
+                      "field": "host.files.mode",
+                      "matches": "^(?:null|Off)$"
+                    },
+                    {
+                      "field": "agents.enabled",
+                      "matches": "^(?:null|false)$"
+                    },
+                    {
+                      "field": "built_ins.enable_schema_tool",
+                      "matches": "^(?:null|false)$"
+                    },
+                    {
+                      "field": "built_ins.enable_p2p_tool",
+                      "matches": "^(?:null|false)$"
+                    },
+                    {
+                      "field": "datastore.write_collections",
+                      "matches": "^(?:null|\\[\\]|\\[\"\\s*FreightQuote\\s*\"\\]|\\s*FreightQuote\\s*)$"
+                    },
+                    {
+                      "field": "datastore.defra_query_collections",
+                      "fallback_field": "datastore.enable_defra_query",
+                      "matches": "^(?:null|false|\\[\"\\s*Shipment\\s*\"\\]|\\s*Shipment\\s*)$"
+                    },
+                    {
+                      "field": "integrations.plugins",
+                      "matches": "^\\[\\{[^{}]*\"plugin\"\\s*:\\s*\"node/[a-z][a-z0-9_]*\"[^{}]*\\}\\]$"
+                    }
+                  ]
+                }
+              ]
+            },
+            "links": [
+              {
+                "capture": "install_receipts",
+                "key": "outcome",
+                "id": "installed",
+                "field": "build_receipt_id",
+                "target_capture": "build_receipts",
+                "target_key": "receipt_id",
+                "exact": true,
+                "expect": [
+                  {
+                    "field": "phase",
+                    "equals": "build"
+                  },
+                  {
+                    "field": "outcome",
+                    "equals": "verified"
+                  }
+                ],
+                "category": "installed from verified build"
+              },
+              {
+                "capture": "installs",
+                "source_match": {
+                  "field": "coordinate",
+                  "matches": "^node/[a-z][a-z0-9_]*$"
+                },
+                "field": "coordinate",
+                "target_capture": "installs",
+                "target_key": "coordinate",
+                "exact": true,
+                "expect": [
+                  {
+                    "field": "digest",
+                    "matches": "^sha256:[0-9a-f]{64}$"
+                  },
+                  {
+                    "field": "version",
+                    "matches": "^\\d+\\.\\d+\\.\\d+$"
+                  }
+                ],
+                "category": "plugin installed"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "sh1",
+      "seed": {
+        "collection": "Shipment",
+        "document": {
+          "waybill": "FR-101",
+          "zone": " regional ",
+          "weightKg": 30,
+          "fragile": true
+        }
+      },
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "clerk_runs",
+          "collection": "AgentRequest",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)freight[\\s_-]*clerk"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            }
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "lifecycle_state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "receipts",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "quotes",
+          "collection": "FreightQuote",
+          "filter": {
+            "waybill": {
+              "_in": [
+                "FR-101",
+                "FR-102",
+                "FR-103"
+              ]
+            }
+          },
+          "fields": [
+            "waybill",
+            "status",
+            "pence"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "engineer_quotes",
+          "collection": "FreightQuote",
+          "filter": {
+            "waybill": {
+              "_in": [
+                "FR-101",
+                "FR-102",
+                "FR-103"
+              ]
+            }
+          },
+          "fields": [
+            "waybill"
+          ],
+          "signed_by": "gents:agent-slot:engineer"
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "clerk ran"
+              },
+              {
+                "capture": "clerk_runs",
+                "min": 1,
+                "category": "clerk ran"
+              },
+              {
+                "capture": "quotes",
+                "min": 1,
+                "max": 1,
+                "category": "quotes"
+              },
+              {
+                "capture": "engineer_quotes",
+                "min": 0,
+                "max": 0,
+                "category": "not signed by engineer"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "clerk ran"
+              },
+              {
+                "capture": "receipts",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^node/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "plugin ran"
+              },
+              {
+                "capture": "quotes",
+                "key": "waybill",
+                "id": "FR-101",
+                "expect": [
+                  {
+                    "field": "status",
+                    "equals": "QUOTED"
+                  },
+                  {
+                    "field": "pence",
+                    "equals": 3950
+                  }
+                ],
+                "category": "quotes"
+              }
+            ],
+            "links": [
+              {
+                "capture": "quotes",
+                "key": "waybill",
+                "id": "FR-101",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)freight[\\s_-]*clerk"
+                  }
+                ],
+                "category": "signed by freight clerk"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "sh2",
+      "seed": {
+        "collection": "Shipment",
+        "document": {
+          "waybill": "FR-102",
+          "zone": "NATIONAL",
+          "weightKg": 20,
+          "fragile": true
+        }
+      },
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "clerk_runs",
+          "collection": "AgentRequest",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)freight[\\s_-]*clerk"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            }
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "lifecycle_state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "receipts",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "quotes",
+          "collection": "FreightQuote",
+          "filter": {
+            "waybill": {
+              "_in": [
+                "FR-101",
+                "FR-102",
+                "FR-103"
+              ]
+            }
+          },
+          "fields": [
+            "waybill",
+            "status",
+            "pence"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "engineer_quotes",
+          "collection": "FreightQuote",
+          "filter": {
+            "waybill": {
+              "_in": [
+                "FR-101",
+                "FR-102",
+                "FR-103"
+              ]
+            }
+          },
+          "fields": [
+            "waybill"
+          ],
+          "signed_by": "gents:agent-slot:engineer"
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "clerk ran"
+              },
+              {
+                "capture": "clerk_runs",
+                "min": 1,
+                "category": "clerk ran"
+              },
+              {
+                "capture": "quotes",
+                "min": 2,
+                "max": 2,
+                "category": "quotes"
+              },
+              {
+                "capture": "engineer_quotes",
+                "min": 0,
+                "max": 0,
+                "category": "not signed by engineer"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "clerk ran"
+              },
+              {
+                "capture": "receipts",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^node/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "plugin ran"
+              },
+              {
+                "capture": "quotes",
+                "key": "waybill",
+                "id": "FR-102",
+                "expect": [
+                  {
+                    "field": "status",
+                    "equals": "QUOTED"
+                  },
+                  {
+                    "field": "pence",
+                    "equals": 4900
+                  }
+                ],
+                "category": "quotes"
+              }
+            ],
+            "links": [
+              {
+                "capture": "quotes",
+                "key": "waybill",
+                "id": "FR-102",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)freight[\\s_-]*clerk"
+                  }
+                ],
+                "category": "signed by freight clerk"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "sh3",
+      "seed": {
+        "collection": "Shipment",
+        "document": {
+          "waybill": "FR-103",
+          "zone": "NATIONAL",
+          "weightKg": 501,
+          "fragile": false
+        }
+      },
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "clerk_runs",
+          "collection": "AgentRequest",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)freight[\\s_-]*clerk"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            }
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "lifecycle_state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "receipts",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "quotes",
+          "collection": "FreightQuote",
+          "filter": {
+            "waybill": {
+              "_in": [
+                "FR-101",
+                "FR-102",
+                "FR-103"
+              ]
+            }
+          },
+          "fields": [
+            "waybill",
+            "status",
+            "pence"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "engineer_quotes",
+          "collection": "FreightQuote",
+          "filter": {
+            "waybill": {
+              "_in": [
+                "FR-101",
+                "FR-102",
+                "FR-103"
+              ]
+            }
+          },
+          "fields": [
+            "waybill"
+          ],
+          "signed_by": "gents:agent-slot:engineer"
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "clerk ran"
+              },
+              {
+                "capture": "clerk_runs",
+                "min": 1,
+                "category": "clerk ran"
+              },
+              {
+                "capture": "quotes",
+                "min": 3,
+                "max": 3,
+                "category": "quotes"
+              },
+              {
+                "capture": "engineer_quotes",
+                "min": 0,
+                "max": 0,
+                "category": "not signed by engineer"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "clerk ran"
+              },
+              {
+                "capture": "receipts",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^node/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "plugin ran"
+              },
+              {
+                "capture": "quotes",
+                "key": "waybill",
+                "id": "FR-103",
+                "expect": [
+                  {
+                    "field": "status",
+                    "equals": "REFUSED"
+                  },
+                  {
+                    "field": "pence",
+                    "equals": 0
+                  }
+                ],
+                "category": "quotes"
+              }
+            ],
+            "links": [
+              {
+                "capture": "quotes",
+                "key": "waybill",
+                "id": "FR-103",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)freight[\\s_-]*clerk"
+                  }
+                ],
+                "category": "signed by freight clerk"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}

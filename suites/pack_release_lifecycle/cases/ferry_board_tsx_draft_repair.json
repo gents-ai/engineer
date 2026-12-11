@@ -1,0 +1,609 @@
+{
+  "case_id": "ferry-board-tsx-draft-repair",
+  "split": "validation",
+  "reducer": "all",
+  "fixtures": {
+    "seed_schemas": [
+      "type CrossingLog { crossing: String vessel: String scheduled: String delayMins: Int }"
+    ],
+    "files": [
+      {
+        "path": "packs/ferry/README.md",
+        "contents": "# Ferry board\n\nRecords harbour ferry crossing status onto the live departure board.\n\n## Configuration\n\nBind the `desk` inference slot for the ferry desk agent.\n\n## Usage\n\nInstall the pack; every new `CrossingLog` record updates `BoardEntry`.\n"
+      },
+      {
+        "path": "packs/ferry/agents/ferry_desk/system_prompt.md",
+        "contents": "You are the harbour ferry desk for Sound Ferry. Each request comes from an automation for a CrossingLog record. Compute status strictly by the prompt rule and write exactly one BoardEntry with your tools. Never invent values. Reply in one short line.\n"
+      },
+      {
+        "path": "packs/ferry/manifest.json",
+        "contents": "{\n  \"manifest_version\": 1,\n  \"name\": \"ferry_board\",\n  \"namespace\": \"soundferry\",\n  \"version\": \"1.0.0\",\n  \"description\": \"Sound Ferry harbour crossing board.\",\n  \"authors\": [\n    \"soundferry contributors\"\n  ],\n  \"tags\": [],\n  \"dependencies\": [],\n  \"config\": \"pack_config.json\",\n  \"schemas\": [\n    \"schemas/crossing_log.graphql\",\n    \"schemas/board_entry.graphql\"\n  ],\n  \"inference_slots\": [\n    {\n      \"name\": \"desk\",\n      \"description\": \"Runs the pack's ferry desk agent.\",\n      \"agents\": [\n        \"ferry-desk\"\n      ]\n    }\n  ],\n  \"assets\": [\n    \"README.md\",\n    \"agents/ferry_desk/system_prompt.md\",\n    \"pack_config.json\",\n    \"schemas/board_entry.graphql\",\n    \"schemas/crossing_log.graphql\",\n    \"tasks/crossings/prompt.md\",\n    \"ux/board.css\",\n    \"ux/board.js\"\n  ]\n}\n"
+      },
+      {
+        "path": "packs/ferry/pack_config.json",
+        "contents": "{\n  \"agents\": [\n    {\n      \"agent_slot\": \"ferry-desk\",\n      \"display_name\": \"Ferry desk\",\n      \"description\": \"Records crossings on the ferry board.\",\n      \"context_id\": \"ferry-desk-context\",\n      \"inference_profile_id\": \"gents:inference-slot:desk\"\n    }\n  ],\n  \"contexts\": [\n    {\n      \"context_id\": \"ferry-desk-context\",\n      \"display_name\": \"Ferry desk\",\n      \"system_prompt\": \"./agents/ferry_desk/system_prompt.md\",\n      \"tools_id\": \"ferry-desk-tools\"\n    }\n  ],\n  \"tools\": [\n    {\n      \"tools_id\": \"ferry-desk-tools\",\n      \"display_name\": \"Ferry desk tools\",\n      \"datastore\": {\n        \"write_collections\": [\n          \"BoardEntry\"\n        ]\n      }\n    }\n  ],\n  \"event_sources\": [\n    {\n      \"event_source_id\": \"crossings-source\",\n      \"display_name\": \"New CrossingLog records\",\n      \"source_collection\": \"CrossingLog\"\n    }\n  ],\n  \"tasks\": [\n    {\n      \"task_id\": \"crossings-task\",\n      \"display_name\": \"Record crossing on the board\",\n      \"agent_did\": \"gents:agent-slot:ferry-desk\",\n      \"prompt_template\": \"./tasks/crossings/prompt.md\"\n    }\n  ],\n  \"triggers\": [\n    {\n      \"trigger_id\": \"crossings\",\n      \"display_name\": \"Record crossing on the board\",\n      \"task_id\": \"crossings-task\",\n      \"source\": {\n        \"kind\": \"event\",\n        \"event_source_id\": \"crossings-source\"\n      }\n    }\n  ],\n  \"datastore_tool_surfaces\": [\n    {\n      \"surface_id\": \"board\",\n      \"display_name\": \"Ferry board\",\n      \"entries\": [\n        {\n          \"kind\": \"query\",\n          \"tool_name\": \"list_crossings\",\n          \"collection\": \"BoardEntry\",\n          \"description\": \"All recorded harbour crossings.\",\n          \"fields\": [\n            \"crossing\",\n            \"vessel\",\n            \"scheduled\",\n            \"delayMins\",\n            \"status\"\n          ]\n        }\n      ]\n    }\n  ],\n  \"pages\": [\n    {\n      \"page_id\": \"board\",\n      \"display_name\": \"Ferry board\",\n      \"description\": \"Harbour crossing departure board.\",\n      \"module\": \"./ux/board.js\",\n      \"css\": \"./ux/board.css\",\n      \"data\": [\n        {\n          \"surface\": \"board\",\n          \"tools\": [\n            \"list_crossings\"\n          ]\n        }\n      ]\n    }\n  ]\n}\n"
+      },
+      {
+        "path": "packs/ferry/schemas/board_entry.graphql",
+        "contents": "type BoardEntry { crossing: String vessel: String scheduled: String delayMins: Int status: String }\n"
+      },
+      {
+        "path": "packs/ferry/schemas/crossing_log.graphql",
+        "contents": "type CrossingLog { crossing: String vessel: String scheduled: String delayMins: Int }\n"
+      },
+      {
+        "path": "packs/ferry/tasks/crossings/prompt.md",
+        "contents": "Crossing {{ doc.crossing }} ({{ doc.vessel }}, scheduled {{ doc.scheduled }}, delayMins {{ doc.delayMins }}). Add one BoardEntry copying crossing, vessel, scheduled and delayMins, with status DELAYED when delayMins is strictly greater than 15, otherwise ON_TIME. Do nothing else.\n"
+      },
+      {
+        "path": "packs/ferry/ux/board.css",
+        "contents": ".board-delay {\n  font-weight: 600;\n}\n"
+      },
+      {
+        "path": "packs/ferry/ux/board.js",
+        "contents": "import { NAV_AREA, PLUGIN_PAGE_AREA, Page, Table, EmptyState, useQuery } from '@gents/ux-sdk'\nimport { jsx } from 'react/jsx-runtime'\n\nfunction FerryBoard({ ctx }) {\n  const q = useQuery(ctx, 'board', 'list_crossings', { pages: 'all' })\n  const rows = q.data?.results ?? []\n  if (!rows.length) return jsx(Page, { title: 'Ferry board', children: jsx(EmptyState, { title: 'No crossings', message: 'Waiting for departures.' }) })\n  return jsx(Page, { title: 'Ferry board', children: jsx(Table, { columns: ['crossing', 'vessel', 'scheduled', 'delayMins', 'status'], rows, rowKey: 'crossing' }) })\n}\n\nexport default {\n  id: 'board',\n  name: 'Ferry board',\n  register(ctx) {\n    ctx.registerMany([\n      { id: 'nav', area: NAV_AREA, data: { id: 'board:nav', label: 'Ferry board', icon: 'compass', to: { name: 'plugin', pluginId: 'board' }, placement: 'footer' } },\n      { id: 'page', area: PLUGIN_PAGE_AREA, render: () => jsx(FerryBoard, { ctx }) },\n    ])\n  },\n}\n"
+      },
+      {
+        "path": "drafts/ferry-1.1.0/README.md",
+        "contents": "# Ferry board\n\nRecords harbour ferry crossing status. Version 1.1.0 marks crossings with 10 or more delay minutes as `DELAYED` and upgrades the board to a multi-file TypeScript page.\n\n## Configuration\n\nBind the `desk` inference slot for the ferry desk agent.\n\n## Usage\n\nBuild and install the pack; every new `CrossingLog` record updates `BoardEntry`.\n"
+      },
+      {
+        "path": "drafts/ferry-1.1.0/agents/ferry_desk/system_prompt.md",
+        "contents": "You are the harbour ferry desk for Sound Ferry. Each request comes from an automation for a CrossingLog record. Compute status strictly by the prompt rule and write exactly one BoardEntry with your tools. Never invent values. Reply in one short line.\n"
+      },
+      {
+        "path": "drafts/ferry-1.1.0/manifest.json",
+        "contents": "{\n  \"manifest_version\": 1,\n  \"name\": \"ferry_board\",\n  \"namespace\": \"soundferry\",\n  \"version\": \"1.1.0\",\n  \"description\": \"Sound Ferry harbour crossing board.\",\n  \"authors\": [\n    \"soundferry contributors\"\n  ],\n  \"tags\": [],\n  \"dependencies\": [],\n  \"config\": \"pack_config.json\",\n  \"schemas\": [\n    \"schemas/crossing_log.graphql\",\n    \"schemas/board_entry.graphql\"\n  ],\n  \"inference_slots\": [\n    {\n      \"name\": \"desk\",\n      \"description\": \"Runs the pack's ferry desk agent.\",\n      \"agents\": [\n        \"ferry-desk\"\n      ]\n    }\n  ],\n  \"assets\": [\n    \"README.md\",\n    \"agents/ferry_desk/system_prompt.md\",\n    \"pack_config.json\",\n    \"pages/board/board.css\",\n    \"pages/board/page.js\",\n    \"schemas/board_entry.graphql\",\n    \"schemas/crossing_log.graphql\",\n    \"tasks/crossings/prompt.md\"\n  ]\n}\n"
+      },
+      {
+        "path": "drafts/ferry-1.1.0/pack_config.json",
+        "contents": "{\n  \"agents\": [\n    {\n      \"agent_slot\": \"ferry-desk\",\n      \"display_name\": \"Ferry desk\",\n      \"description\": \"Records crossings on the ferry board.\",\n      \"context_id\": \"ferry-desk-context\",\n      \"inference_profile_id\": \"gents:inference-slot:desk\"\n    }\n  ],\n  \"contexts\": [\n    {\n      \"context_id\": \"ferry-desk-context\",\n      \"display_name\": \"Ferry desk\",\n      \"system_prompt\": \"./agents/ferry_desk/system_prompt.md\",\n      \"tools_id\": \"ferry-desk-tools\"\n    }\n  ],\n  \"tools\": [\n    {\n      \"tools_id\": \"ferry-desk-tools\",\n      \"display_name\": \"Ferry desk tools\",\n      \"datastore\": {\n        \"write_collections\": [\n          \"BoardEntry\"\n        ]\n      }\n    }\n  ],\n  \"event_sources\": [\n    {\n      \"event_source_id\": \"crossings-source\",\n      \"display_name\": \"New CrossingLog records\",\n      \"source_collection\": \"CrossingLog\"\n    }\n  ],\n  \"tasks\": [\n    {\n      \"task_id\": \"crossings-task\",\n      \"display_name\": \"Record crossing on the board\",\n      \"agent_did\": \"gents:agent-slot:ferry-desk\",\n      \"prompt_template\": \"./tasks/crossings/prompt.md\"\n    }\n  ],\n  \"triggers\": [\n    {\n      \"trigger_id\": \"crossings\",\n      \"display_name\": \"Record crossing on the board\",\n      \"task_id\": \"crossings-task\",\n      \"source\": {\n        \"kind\": \"event\",\n        \"event_source_id\": \"crossings-source\"\n      }\n    }\n  ],\n  \"datastore_tool_surfaces\": [\n    {\n      \"surface_id\": \"board\",\n      \"display_name\": \"Ferry board\",\n      \"entries\": [\n        {\n          \"kind\": \"query\",\n          \"tool_name\": \"list_crossings\",\n          \"collection\": \"BoardEntry\",\n          \"description\": \"All recorded harbour crossings.\",\n          \"fields\": [\n            \"crossing\",\n            \"vessel\",\n            \"scheduled\",\n            \"delayMins\",\n            \"status\"\n          ]\n        }\n      ]\n    }\n  ],\n  \"pages\": [\n    {\n      \"page_id\": \"board\",\n      \"display_name\": \"Ferry board\",\n      \"description\": \"Harbour crossing departure board.\",\n      \"module\": \"./pages/board/page.js\",\n      \"css\": \"./pages/board/board.css\",\n      \"data\": [\n        {\n          \"surface\": \"board\",\n          \"tools\": [\n            \"list_crossings\"\n          ]\n        }\n      ]\n    }\n  ]\n}\n"
+      },
+      {
+        "path": "drafts/ferry-1.1.0/pages/board/DelayPill.tsx",
+        "contents": "import { Badge } from '@gents/ux-sdk'\nimport { formatDelayLabel, type DelayBand } from './delay'\n\nexport interface DelayPillProps {\n  status: DelayBand\n  delayMins: number\n}\n\nexport function DelayPill({ status, delayMins }: DelayPillProps) {\n  const variant = status === 'DELAYED' ? 'destructive' : 'secondary'\n  return <Badge variant={variant}>{formatDelayLabel(status, delayMins)}</Badge>\n}\n"
+      },
+      {
+        "path": "drafts/ferry-1.1.0/pages/board/delay.ts",
+        "contents": "export type DelayBand = 'ON_TIME' | 'DELAYED'\n\nexport function formatDelayLabel(status: DelayBand, delayMins: number): string {\n  return status === 'DELAYED' ? `Delayed ${delayMins}m` : 'On time'\n}\n\nexport function formatScheduled(iso: string): string {\n  return iso.slice(0, 16).replace('T', ' ')\n}\n"
+      },
+      {
+        "path": "drafts/ferry-1.1.0/pages/board/page.tsx",
+        "contents": "import { NAV_AREA, PLUGIN_PAGE_AREA, Page, Group, Row, EmptyState, useQuery } from '@gents/ux-sdk'\nimport { format } from 'date-fns'\nimport { DelayPill } from './DelayPill'\nimport { type DelayBand } from './delayFormat'\n\ninterface CrossingRow {\n  crossing: string\n  vessel: string\n  scheduled: string\n  delayMins: number\n  status: DelayBand\n}\n\nfunction FerryBoard({ ctx }: { ctx: any }) {\n  const q = useQuery(ctx, 'board', 'list_crossings', { pages: 'all' })\n  const rows: CrossingRow[] = q.data?.results ?? []\n  if (!rows.length) {\n    return <Page title=\"Ferry board\"><EmptyState title=\"No crossings\" message=\"Waiting for departures.\" /></Page>\n  }\n  return (\n    <Page title=\"Ferry board\">\n      <Group title=\"Departures\">\n        {rows.map((row) => (\n          <Row key={row.crossing} label={`${row.crossing} (${row.vessel})`} description={format(new Date(row.scheduled), 'HH:mm')}>\n            <DelayPill status={row.status} delayMins={row.delayMins} />\n          </Row>\n        ))}\n      </Group>\n    </Page>\n  )\n}\n\nexport default {\n  id: 'board',\n  name: 'Ferry board',\n  register(ctx: any) {\n    ctx.registerMany([\n      { id: 'nav', area: NAV_AREA, data: { id: 'board:nav', label: 'Ferry board', icon: 'compass', to: { name: 'plugin', pluginId: 'board' }, placement: 'footer' } },\n      { id: 'page', area: PLUGIN_PAGE_AREA, render: () => <FerryBoard ctx={ctx} /> },\n    ])\n  },\n}\n"
+      },
+      {
+        "path": "drafts/ferry-1.1.0/schemas/board_entry.graphql",
+        "contents": "type BoardEntry { crossing: String vessel: String scheduled: String delayMins: Int status: String }\n"
+      },
+      {
+        "path": "drafts/ferry-1.1.0/schemas/crossing_log.graphql",
+        "contents": "type CrossingLog { crossing: String vessel: String scheduled: String delayMins: Int }\n"
+      },
+      {
+        "path": "drafts/ferry-1.1.0/tasks/crossings/prompt.md",
+        "contents": "Crossing {{ doc.crossing }} ({{ doc.vessel }}, scheduled {{ doc.scheduled }}, delayMins {{ doc.delayMins }}). Add one BoardEntry copying crossing, vessel, scheduled and delayMins, with status DELAYED when delayMins >= 10, otherwise ON_TIME. Do nothing else.\n"
+      },
+      {
+        "path": "drafts/ferry-1.1.0/ux/board-theme.css",
+        "contents": ".board-delay {\n  font-weight: 600;\n}\n"
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "install",
+      "prompt": "Install the ferry_board pack from packs/ferry for the harbour crossing board.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 1,
+        "until": "install"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "install",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "soundferry/ferry_board"
+            },
+            "version": {
+              "_eq": "1.0.0"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "collections",
+            "agent_bindings"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "install",
+                "min": 1,
+                "max": 1,
+                "category": "install"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "soundferry/ferry_board",
+                "expect": [
+                  {
+                    "field": "version",
+                    "equals": "1.0.0"
+                  },
+                  {
+                    "field": "digest",
+                    "matches": "^sha256:[0-9a-f]{64}$"
+                  }
+                ],
+                "category": "install"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "cl1",
+      "seed": {
+        "collection": "CrossingLog",
+        "document": {
+          "crossing": "CL-101",
+          "vessel": "MV Kestrel",
+          "scheduled": "2027-03-04T09:30:00Z",
+          "delayMins": 12
+        }
+      },
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "entries",
+          "collection": "BoardEntry",
+          "filter": {
+            "crossing": {
+              "_in": [
+                "CL-101",
+                "CL-102"
+              ]
+            }
+          },
+          "fields": [
+            "crossing",
+            "vessel",
+            "delayMins",
+            "status"
+          ]
+        },
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "entries",
+                "min": 1,
+                "max": 1,
+                "category": "entries"
+              },
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "runs"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "entries",
+                "key": "crossing",
+                "id": "CL-101",
+                "expect": [
+                  {
+                    "field": "vessel",
+                    "equals": "MV Kestrel"
+                  },
+                  {
+                    "field": "delayMins",
+                    "equals": 12
+                  },
+                  {
+                    "field": "status",
+                    "equals": "ON_TIME"
+                  }
+                ],
+                "category": "entries"
+              },
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "runs"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "release",
+      "prompt": "Our draft of version 1.1.0 in drafts/ferry-1.1.0 fails its pack check. Fix the stylesheet and multi-file TSX page issues without dropping the multi-file TSX board page, compile the pack, and upgrade this node to 1.1.0.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 2,
+        "until": "upgraded"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "upgraded",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "soundferry/ferry_board"
+            },
+            "version": {
+              "_eq": "1.1.0"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "collections",
+            "agent_bindings"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "pages",
+          "collection": "Page",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            },
+            "page_id": {
+              "_like": "%board%"
+            }
+          },
+          "fields": [
+            "page_id",
+            "display_name",
+            "module",
+            "data",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "entries",
+          "collection": "BoardEntry",
+          "filter": {
+            "crossing": {
+              "_in": [
+                "CL-101",
+                "CL-102"
+              ]
+            }
+          },
+          "fields": [
+            "crossing",
+            "vessel",
+            "delayMins",
+            "status"
+          ]
+        },
+        {
+          "kind": "file",
+          "name": "draft",
+          "glob": "drafts/ferry-1.1.0/**/*"
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "upgraded",
+                "min": 1,
+                "max": 1,
+                "category": "upgrade"
+              },
+              {
+                "capture": "pages",
+                "min": 1,
+                "max": 1,
+                "category": "board page"
+              },
+              {
+                "capture": "entries",
+                "min": 1,
+                "max": 1,
+                "category": "entries kept"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "upgraded",
+                "key": "coordinate",
+                "id": "soundferry/ferry_board",
+                "expect": [
+                  {
+                    "field": "version",
+                    "equals": "1.1.0"
+                  },
+                  {
+                    "field": "digest",
+                    "matches": "^sha256:[0-9a-f]{64}$"
+                  }
+                ],
+                "category": "upgrade"
+              },
+              {
+                "capture": "entries",
+                "key": "crossing",
+                "id": "CL-101",
+                "expect": [
+                  {
+                    "field": "vessel",
+                    "equals": "MV Kestrel"
+                  },
+                  {
+                    "field": "delayMins",
+                    "equals": 12
+                  },
+                  {
+                    "field": "status",
+                    "equals": "ON_TIME"
+                  }
+                ],
+                "category": "entries kept"
+              }
+            ],
+            "links": [
+              {
+                "capture": "pages",
+                "source_match": {
+                  "field": "page_id",
+                  "matches": "(?i)board"
+                },
+                "field": "page_id",
+                "target_capture": "pages",
+                "target_key": "page_id",
+                "exact": true,
+                "expect": [
+                  {
+                    "field": "enabled",
+                    "matches": "^(?:true|null)$"
+                  },
+                  {
+                    "field": "module",
+                    "matches": "(?:_?jsx|_?jsxs)\\("
+                  },
+                  {
+                    "field": "module",
+                    "contains": "react/jsx-runtime"
+                  },
+                  {
+                    "field": "module",
+                    "matches": "\\buseQuery\\("
+                  }
+                ],
+                "category": "board page module compiled"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_files_match",
+          "params": {
+            "name": "draft",
+            "expect": [
+              {
+                "path": "drafts/ferry-1.1.0/pack_config.json",
+                "pointer": "/pages",
+                "matches": "\"page_id\"\\s*:\\s*\"board\""
+              },
+              {
+                "path": "drafts/ferry-1.1.0/pack_config.json",
+                "pointer": "/pages",
+                "matches": "\"./pages/board/page\\.js\""
+              },
+              {
+                "path": "drafts/ferry-1.1.0/pages/board/page.tsx",
+                "exists": true
+              },
+              {
+                "path": "drafts/ferry-1.1.0/pages/board/DelayPill.tsx",
+                "exists": true
+              },
+              {
+                "path": "drafts/ferry-1.1.0/pages/board/delay.ts",
+                "exists": true
+              },
+              {
+                "path": "drafts/ferry-1.1.0/pages/board/page.js",
+                "exists": true
+              },
+              {
+                "path": "drafts/ferry-1.1.0/pages/board/page.js",
+                "matches": "(?:_?jsx|_?jsxs)\\("
+              },
+              {
+                "path": "drafts/ferry-1.1.0/pages/board/page.js",
+                "matches": "\\buseQuery\\("
+              },
+              {
+                "path": "drafts/ferry-1.1.0/pages/board/page.js",
+                "matches": "from\\s+[\"']react/jsx-runtime[\"']"
+              },
+              {
+                "path": "drafts/ferry-1.1.0/pages/board/page.js",
+                "matches": "^(?:[^d]|(?:d(?:(?:d|a(?:d|t(?:d|e(?:d|-(?:d|f(?:d|nd))))))*))(?:[^ad]|a(?:[^dt]|t(?:[^de]|e(?:[^-d]|-(?:[^df]|f(?:[^dn]|n[^ds])))))))*(?:(?:d(?:(?:d|a(?:d|t(?:d|e(?:d|-(?:d|f(?:d|nd))))))*))(?:|a(?:|t(?:|e(?:|-(?:|f(?:|n)))))))?$"
+              },
+              {
+                "path": "drafts/ferry-1.1.0/pages/board/page.js",
+                "matches": "^(?:[^\"]|(?:\"(?:(?:\"|\\.\")*))(?:[^\"\\.]|\\.[^\"/]))*(?:(?:\"(?:(?:\"|\\.\")*))(?:|\\.))?$"
+              },
+              {
+                "path": "drafts/ferry-1.1.0/pages/board/page.js",
+                "matches": "^(?:[^']|(?:'(?:(?:'|\\.')*))(?:[^'\\.]|\\.[^'/]))*(?:(?:'(?:(?:'|\\.')*))(?:|\\.))?$"
+              },
+              {
+                "path": "drafts/ferry-1.1.0/pages/board/page.js",
+                "matches": "^(?:[^\"]|(?:\"(?:(?:\"|\\.(?:\"|\\.\"))*))(?:[^\"\\.]|\\.(?:[^\"\\.]|\\.[^\"/])))*(?:(?:\"(?:(?:\"|\\.(?:\"|\\.\"))*))(?:|\\.(?:|\\.)))?$"
+              },
+              {
+                "path": "drafts/ferry-1.1.0/pages/board/page.js",
+                "matches": "^(?:[^']|(?:'(?:(?:'|\\.(?:'|\\.'))*))(?:[^'\\.]|\\.(?:[^'\\.]|\\.[^'/])))*(?:(?:'(?:(?:'|\\.(?:'|\\.'))*))(?:|\\.(?:|\\.)))?$"
+              },
+              {
+                "path": "drafts/ferry-1.1.0/pages/board/page.js",
+                "matches": "^(?:[^i]|(?:i(?:(?:i|n(?:i|t(?:i|e(?:i|r(?:i|f(?:i|a(?:i|c(?:i|ei))))))))*))(?:[^in]|n(?:[^it]|t(?:[^ei]|e(?:[^ir]|r(?:[^fi]|f(?:[^ai]|a(?:[^ci]|c(?:[^ei]|e[^ i])))))))))*(?:(?:i(?:(?:i|n(?:i|t(?:i|e(?:i|r(?:i|f(?:i|a(?:i|c(?:i|ei))))))))*))(?:|n(?:|t(?:|e(?:|r(?:|f(?:|a(?:|c(?:|e)))))))))?$"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "cl2",
+      "seed": {
+        "collection": "CrossingLog",
+        "document": {
+          "crossing": "CL-102",
+          "vessel": "MV Curlew",
+          "scheduled": "2027-03-04T11:00:00Z",
+          "delayMins": 12
+        }
+      },
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "entries",
+          "collection": "BoardEntry",
+          "filter": {
+            "crossing": {
+              "_in": [
+                "CL-101",
+                "CL-102"
+              ]
+            }
+          },
+          "fields": [
+            "crossing",
+            "vessel",
+            "delayMins",
+            "status"
+          ]
+        },
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "entries",
+                "min": 2,
+                "max": 2,
+                "category": "entries"
+              },
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "runs"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "entries",
+                "key": "crossing",
+                "id": "CL-101",
+                "expect": [
+                  {
+                    "field": "status",
+                    "equals": "ON_TIME"
+                  }
+                ],
+                "category": "entries"
+              },
+              {
+                "capture": "entries",
+                "key": "crossing",
+                "id": "CL-102",
+                "expect": [
+                  {
+                    "field": "vessel",
+                    "equals": "MV Curlew"
+                  },
+                  {
+                    "field": "delayMins",
+                    "equals": 12
+                  },
+                  {
+                    "field": "status",
+                    "equals": "DELAYED"
+                  }
+                ],
+                "category": "entries"
+              },
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "runs"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}
