@@ -151,7 +151,7 @@ Known limits:
 
 Pilot transcripts: what to watch
 
-- Train: whether the stock model writes the plugin's test cases and builds it (javy inside a trial), carries the
+- Train: whether the stock model writes the plugin's test cases and builds it (in-process JS/TS plugin compilation inside a trial), carries the
   intake collection with the same SDL so install shares it, and binds the `desk` slot on install without asking; how
   often a continuation turn was needed before the installation appeared.
 - Installs over collections the node already holds (the petty cash vendor, call quality, incidents) and over the

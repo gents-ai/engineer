@@ -247,7 +247,7 @@ Pilot transcripts: what to watch
 - music and theatre: whether re-imported records come back under the same content-addressed docIDs, which would hide
   a re-import from the signer check.
 - garden plots: whether the second inference slot is bound on update without a prompt to the user.
-- JavaScript plugins (marina, tennis, repair, bike) built with javy inside a trial; receipts readable on the clerk's
+- JavaScript/TypeScript plugins (marina, tennis, repair, bike) built in-process inside a trial; receipts readable on the clerk's
   request.
 - Replies graded on wording (swim sign-off and card, food bank date first): a failure here can be the desk agent's
   wording, not the Engineer's change; read the run's reply before blaming the configuration.

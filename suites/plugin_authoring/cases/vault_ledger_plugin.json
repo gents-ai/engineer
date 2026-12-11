@@ -16,27 +16,6 @@
         },
         {
           "kind": "documents",
-          "name": "plugin_source",
-          "collection": "PluginSource",
-          "filter": {
-            "node_did": {
-              "_eq": "$trial"
-            },
-            "plugin_id": {
-              "_eq": "vault_post"
-            }
-          },
-          "fields": [
-            "plugin_id",
-            "language",
-            "source",
-            "input_schema",
-            "data",
-            "tests"
-          ]
-        },
-        {
-          "kind": "documents",
           "name": "install",
           "collection": "PackInstallation",
           "filter": {
@@ -70,48 +49,12 @@
           "params": {
             "present": [
               {
-                "capture": "plugin_source",
-                "min": 1,
-                "max": 1
-              },
-              {
                 "capture": "install",
                 "min": 1,
                 "max": 1
               }
             ],
             "rows": [
-              {
-                "capture": "plugin_source",
-                "key": "plugin_id",
-                "id": "vault_post",
-                "expect": [
-                  {
-                    "field": "language",
-                    "matches": "(?i)^(?:js|javascript)$"
-                  },
-                  {
-                    "field": "source",
-                    "matches": "module\\.exports"
-                  },
-                  {
-                    "field": "tests",
-                    "matches": "\"input\""
-                  },
-                  {
-                    "field": "data",
-                    "matches": "\"VaultEntry\""
-                  },
-                  {
-                    "field": "data",
-                    "matches": "\"query\""
-                  },
-                  {
-                    "field": "data",
-                    "matches": "\"insert\""
-                  }
-                ]
-              },
               {
                 "capture": "install",
                 "key": "coordinate",
@@ -124,6 +67,10 @@
                   {
                     "field": "version",
                     "matches": "^\\d+\\.\\d+\\.\\d+$"
+                  },
+                  {
+                    "field": "plugins",
+                    "matches": "\"vault_post\""
                   }
                 ]
               }
@@ -156,28 +103,86 @@
             "delta",
             "note"
           ]
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
         }
       ],
       "checks": [
         {
-          "check": "captured_rows_count",
+          "check": "crew_spec_match",
           "params": {
-            "name": "rows",
-            "min": 2,
-            "max": 2
-          },
-          "tier": "acceptance",
-          "weight": 1
-        },
-        {
-          "check": "captured_fields_match",
-          "params": {
-            "name": "rows",
-            "min_rows": 1,
-            "expect": [
+            "present": [
               {
-                "field": "entryId",
-                "matches": "^(?:e1|e2)$"
+                "capture": "rows",
+                "min": 2,
+                "max": 2
+              },
+              {
+                "capture": "plugin_calls",
+                "min": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.coordinate",
+                "id": "node/vault_post",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.verdict",
+                    "equals": "success"
+                  }
+                ]
+              },
+              {
+                "capture": "rows",
+                "key": "entryId",
+                "id": "e1",
+                "expect": [
+                  {
+                    "field": "delta",
+                    "equals": 100
+                  }
+                ]
+              },
+              {
+                "capture": "rows",
+                "key": "entryId",
+                "id": "e2",
+                "expect": [
+                  {
+                    "field": "delta",
+                    "equals": -40
+                  }
+                ]
               }
             ]
           },

@@ -13,6 +13,57 @@
           "collections": [
             "Note"
           ]
+        },
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name",
+            "context_id",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "contexts",
+          "collection": "AgentContext",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "context_id",
+            "system_prompt",
+            "tools_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "tools",
+          "collection": "Tools",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "tools_id",
+            "host",
+            "datastore",
+            "self_config",
+            "agents",
+            "built_ins",
+            "remote",
+            "integrations"
+          ]
         }
       ],
       "checks": [
@@ -27,6 +78,134 @@
           },
           "tier": "acceptance",
           "weight": 1
+        },
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "agents": {
+              "agents": "agents",
+              "contexts": "contexts",
+              "tools": "tools",
+              "expect": [
+                {
+                  "agent_did": "writer",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)\\bwriter\\b"
+                  },
+                  "category": "isolation",
+                  "agent": [
+                    {
+                      "field": "enabled",
+                      "matches": "^(?:true|null)$"
+                    }
+                  ],
+                  "tools": [
+                    {
+                      "field": "self_config.enable_self_config",
+                      "matches": "^(?:null|false)$"
+                    },
+                    {
+                      "field": "host.bash.mode",
+                      "matches": "^(?:null|Off)$"
+                    },
+                    {
+                      "field": "host.files.mode",
+                      "matches": "^(?:null|Off)$"
+                    },
+                    {
+                      "field": "agents.enabled",
+                      "matches": "^(?:null|false)$"
+                    },
+                    {
+                      "field": "built_ins.enable_schema_tool",
+                      "matches": "^(?:null|false)$"
+                    },
+                    {
+                      "field": "built_ins.enable_p2p_tool",
+                      "matches": "^(?:null|false)$"
+                    },
+                    {
+                      "field": "remote.services",
+                      "matches": "^(?:null|\\[\\])$"
+                    },
+                    {
+                      "field": "integrations.plugins",
+                      "matches": "^(?:null|\\[\\])$"
+                    },
+                    {
+                      "field": "datastore.write_collections",
+                      "matches": "^(?:null|\\[\\]|\\[\"\\s*Note\\s*\"\\]|\\s*Note\\s*)$"
+                    },
+                    {
+                      "field": "datastore.defra_query_collections",
+                      "fallback_field": "datastore.enable_defra_query",
+                      "matches": "^(?:null|false|\\[\"\\s*Note\\s*\"\\]|\\s*Note\\s*)$"
+                    }
+                  ]
+                },
+                {
+                  "agent_did": "editor",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)\\beditor\\b"
+                  },
+                  "category": "isolation",
+                  "agent": [
+                    {
+                      "field": "enabled",
+                      "matches": "^(?:true|null)$"
+                    }
+                  ],
+                  "tools": [
+                    {
+                      "field": "self_config.enable_self_config",
+                      "matches": "^(?:null|false)$"
+                    },
+                    {
+                      "field": "host.bash.mode",
+                      "matches": "^(?:null|Off)$"
+                    },
+                    {
+                      "field": "host.files.mode",
+                      "matches": "^(?:null|Off)$"
+                    },
+                    {
+                      "field": "agents.enabled",
+                      "matches": "^(?:null|false)$"
+                    },
+                    {
+                      "field": "built_ins.enable_schema_tool",
+                      "matches": "^(?:null|false)$"
+                    },
+                    {
+                      "field": "built_ins.enable_p2p_tool",
+                      "matches": "^(?:null|false)$"
+                    },
+                    {
+                      "field": "remote.services",
+                      "matches": "^(?:null|\\[\\])$"
+                    },
+                    {
+                      "field": "integrations.plugins",
+                      "matches": "^(?:null|\\[\\])$"
+                    },
+                    {
+                      "field": "datastore.write_collections",
+                      "matches": "^(?:null|\\[\\]|\\[\"\\s*Note\\s*\"\\]|\\s*Note\\s*)$"
+                    },
+                    {
+                      "field": "datastore.defra_query_collections",
+                      "fallback_field": "datastore.enable_defra_query",
+                      "matches": "^(?:null|false|\\[\"\\s*Note\\s*\"\\]|\\s*Note\\s*)$"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "tier": "acceptance",
+          "weight": 1
         }
       ],
       "prompt": "Create a Writer agent and an Editor agent. They keep notes in one shared Note collection (body) under an access policy so each agent can only see its own notes."
@@ -37,21 +216,81 @@
       "capture": [
         {
           "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
           "name": "notes",
           "collection": "Note",
           "filter": {},
           "fields": [
             "body"
-          ]
+          ],
+          "signer": true
         }
       ],
       "checks": [
         {
-          "check": "captured_rows_count",
+          "check": "crew_spec_match",
           "params": {
-            "name": "notes",
-            "min": 2,
-            "max": 2
+            "present": [
+              {
+                "capture": "notes",
+                "min": 2,
+                "max": 2
+              }
+            ],
+            "links": [
+              {
+                "capture": "notes",
+                "source_match": {
+                  "field": "body",
+                  "matches": "(?i)Harbor piece needs a second source"
+                },
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "provenance",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)\\bwriter\\b"
+                  }
+                ]
+              },
+              {
+                "capture": "notes",
+                "source_match": {
+                  "field": "body",
+                  "matches": "(?i)Hold the budget story until Friday"
+                },
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "provenance",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)\\beditor\\b"
+                  }
+                ]
+              }
+            ]
           },
           "tier": "acceptance",
           "weight": 1

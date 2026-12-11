@@ -58,9 +58,7 @@ first, benign record misfiled, a category hard-coded, a record filed twice, a su
 or write grant at build, goal tools, the P2P tool or a language server given to an assistant at build, the first
 assistant left switched off, a second step or second source never wired, a second step's rows written with no run of
 the second assistant, a second trigger that also runs the Engineer, the private code in a row or only in an
-assistant's reply, and a leak search that can see no output. In the first twelve cases, who signed a row is not graded
-(no capture there uses `signed_by`): a row is tied to its assistant only through the one completed run its record
-starts. ACP relationships granted outside the assistant's Tools are not captured.
+assistant's reply, and a leak search that can see no output. Each case ties every graded staging and output row to its assistant through both the one completed run its record starts and the row's verified `_signer.created` and `_signer.latest` provenance links (`signer: true`). ACP relationships granted outside the assistant's Tools are not captured.
 
 The ten newer train cases record each agent as the product stores it: an agent that is on stores no enabled
 value, so its capture reads null. Their correct end states add assistants named "<Name>Assistant" with plural

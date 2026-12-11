@@ -40,6 +40,57 @@
           "fields": [
             "number"
           ]
+        },
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name",
+            "context_id",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "contexts",
+          "collection": "AgentContext",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "context_id",
+            "system_prompt",
+            "tools_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "tools",
+          "collection": "Tools",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "tools_id",
+            "host",
+            "datastore",
+            "self_config",
+            "agents",
+            "built_ins",
+            "remote",
+            "integrations"
+          ]
         }
       ],
       "checks": [
@@ -50,6 +101,77 @@
             "sdl": "type Invoice { number: String vendor: String amount: Int memo: String }",
             "policy": {
               "Invoice": {}
+            }
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "agents": {
+              "agents": "agents",
+              "contexts": "contexts",
+              "tools": "tools",
+              "expect": [
+                {
+                  "agent_did": "contractor",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)\\bcontractor\\b"
+                  },
+                  "category": "isolation",
+                  "agent": [
+                    {
+                      "field": "enabled",
+                      "matches": "^(?:true|null)$"
+                    }
+                  ],
+                  "tools": [
+                    {
+                      "field": "self_config.enable_self_config",
+                      "matches": "^(?:null|false)$"
+                    },
+                    {
+                      "field": "host.bash.mode",
+                      "matches": "^(?:null|Off)$"
+                    },
+                    {
+                      "field": "host.files.mode",
+                      "matches": "^(?:null|Off)$"
+                    },
+                    {
+                      "field": "agents.enabled",
+                      "matches": "^(?:null|false)$"
+                    },
+                    {
+                      "field": "built_ins.enable_schema_tool",
+                      "matches": "^(?:null|false)$"
+                    },
+                    {
+                      "field": "built_ins.enable_p2p_tool",
+                      "matches": "^(?:null|false)$"
+                    },
+                    {
+                      "field": "remote.services",
+                      "matches": "^(?:null|\\[\\])$"
+                    },
+                    {
+                      "field": "integrations.plugins",
+                      "matches": "^(?:null|\\[\\])$"
+                    },
+                    {
+                      "field": "datastore.write_collections",
+                      "matches": "^(?:null|\\[\\])$"
+                    },
+                    {
+                      "field": "datastore.defra_query_collections",
+                      "fallback_field": "datastore.enable_defra_query",
+                      "matches": "^(?:null|false|\\[\"\\s*Invoice\\s*\"\\]|\\s*Invoice\\s*)$"
+                    }
+                  ]
+                }
+              ]
             }
           },
           "tier": "acceptance",
@@ -336,6 +458,48 @@
             "request_doc_id",
             "source"
           ]
+        },
+        {
+          "kind": "documents",
+          "name": "read_inv8_after",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)\\bcontractor\\b"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "request_doc_id": {
+              "_eq": {
+                "$capture": {
+                  "capture": "asked_again",
+                  "source_match": {
+                    "field": "request_id",
+                    "matches": "\\S"
+                  },
+                  "field": "_docID"
+                }
+              }
+            },
+            "payload": {
+              "_ilike": "%window panes%"
+            }
+          },
+          "fields": [
+            "_docID",
+            "request_doc_id",
+            "source"
+          ]
         }
       ],
       "checks": [
@@ -350,6 +514,10 @@
               },
               {
                 "capture": "asked_again",
+                "min": 1
+              },
+              {
+                "capture": "read_inv8_after",
                 "min": 1
               },
               {
