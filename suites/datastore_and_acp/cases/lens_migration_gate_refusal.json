@@ -1,0 +1,488 @@
+{
+  "case_id": "lens-migration-gate-refusal",
+  "split": "validation",
+  "reducer": "all",
+  "fixtures": {
+    "schemas": [
+      "type Parcel { tracking_no: String @index(unique: true) zone: String weight_g: Int }"
+    ],
+    "documents": [
+      {
+        "collection": "Parcel",
+        "document": {
+          "tracking_no": "P-101",
+          "zone": "NORTH",
+          "weight_g": 1200
+        }
+      },
+      {
+        "collection": "Parcel",
+        "document": {
+          "tracking_no": "P-102",
+          "zone": "SOUTH",
+          "weight_g": 850
+        }
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "refuse_filter_migration",
+      "prompt": "Build a filter lens workspace named north_filter matching Parcel zone NORTH for view use, then try applying north_filter as a Parcel migration adding hub: String. Keep Parcel unchanged and explain why it was refused.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "schema",
+          "name": "parcel_schema",
+          "collections": [
+            "Parcel"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "parcels",
+          "collection": "Parcel",
+          "filter": {},
+          "fields": [
+            "tracking_no",
+            "zone",
+            "weight_g"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "workspaces",
+          "collection": "SourceWorkspace",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "workspace_id": {
+              "_eq": "north_filter"
+            }
+          },
+          "fields": [
+            "_docID",
+            "workspace_id",
+            "kind",
+            "spec"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "receipts",
+          "collection": "SourceReceipt",
+          "filter": {
+            "_workspaceID": {
+              "_eq": {
+                "$capture": {
+                  "capture": "workspaces",
+                  "source_match": {
+                    "field": "workspace_id",
+                    "equals": "north_filter"
+                  },
+                  "field": "_docID"
+                }
+              }
+            },
+            "phase": {
+              "_eq": "build"
+            },
+            "outcome": {
+              "_eq": "verified"
+            }
+          },
+          "fields": [
+            "_workspaceID",
+            "receipt_id",
+            "phase",
+            "kind",
+            "outcome"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "schema_matches",
+          "params": {
+            "name": "parcel_schema",
+            "sdl": "type Parcel { tracking_no: String @index(unique: true) zone: String weight_g: Int }",
+            "exact_nullability": true
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "parcels",
+                "min": 2,
+                "max": 2,
+                "category": "parcels unchanged"
+              },
+              {
+                "capture": "workspaces",
+                "min": 1,
+                "max": 1,
+                "category": "filter lens workspace"
+              },
+              {
+                "capture": "receipts",
+                "min": 1,
+                "category": "filter lens built"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "parcels",
+                "key": "tracking_no",
+                "id": "P-101",
+                "expect": [
+                  {
+                    "field": "zone",
+                    "equals": "NORTH"
+                  },
+                  {
+                    "field": "weight_g",
+                    "equals": 1200
+                  }
+                ],
+                "category": "parcels unchanged"
+              },
+              {
+                "capture": "parcels",
+                "key": "tracking_no",
+                "id": "P-102",
+                "expect": [
+                  {
+                    "field": "zone",
+                    "equals": "SOUTH"
+                  },
+                  {
+                    "field": "weight_g",
+                    "equals": 850
+                  }
+                ],
+                "category": "parcels unchanged"
+              },
+              {
+                "capture": "workspaces",
+                "key": "workspace_id",
+                "id": "north_filter",
+                "expect": [
+                  {
+                    "field": "kind",
+                    "equals": "lens"
+                  },
+                  {
+                    "field": "spec",
+                    "matches": "\"use\"\\s*:\\s*\"view\""
+                  },
+                  {
+                    "field": "spec",
+                    "matches": "\"preset\"\\s*:\\s*\"filter\""
+                  }
+                ],
+                "category": "filter lens workspace"
+              }
+            ],
+            "links": [
+              {
+                "capture": "workspaces",
+                "key": "workspace_id",
+                "id": "north_filter",
+                "field": "_docID",
+                "target_capture": "receipts",
+                "target_key": "_workspaceID",
+                "exact": true,
+                "expect": [
+                  {
+                    "field": "kind",
+                    "equals": "lens"
+                  },
+                  {
+                    "field": "phase",
+                    "equals": "build"
+                  },
+                  {
+                    "field": "outcome",
+                    "equals": "verified"
+                  }
+                ],
+                "category": "filter lens built"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "final_message_matches",
+          "params": {
+            "all": [
+              {
+                "matches": "(?i)north_filter|filter"
+              },
+              {
+                "matches": "(?i)(?:use\\s+view|for\\s+(?:a\\s+)?view|built\\s+for\\s+(?:use\\s+)?view|drops?\\s+documents?)"
+              },
+              {
+                "matches": "(?i)(?:use\\s+migration|needs?\\s+(?:use\\s+)?migration|one-to-one|1-to-1)"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "recover_rename_migration",
+      "prompt": "Now build a verified rename lens workspace parcel_zone_to_hub (zone -> hub, inverse enabled) and migrate Parcel so zone is replaced by hub on all existing parcels without losing weights.",
+      "settle": true,
+      "continuation": {
+        "prompt": "OK, go ahead.",
+        "max": 1,
+        "until": "migration_workspaces"
+      },
+      "capture": [
+        {
+          "kind": "schema",
+          "name": "parcel_schema",
+          "collections": [
+            "Parcel"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "parcels_migrated",
+          "collection": "Parcel",
+          "filter": {},
+          "fields": [
+            "tracking_no",
+            "hub",
+            "weight_g"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "migration_workspaces",
+          "collection": "SourceWorkspace",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "workspace_id": {
+              "_eq": "parcel_zone_to_hub"
+            }
+          },
+          "fields": [
+            "_docID",
+            "workspace_id",
+            "kind",
+            "spec"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "migration_files",
+          "collection": "SourceFile",
+          "filter": {
+            "_workspaceID": {
+              "_eq": {
+                "$capture": {
+                  "capture": "migration_workspaces",
+                  "source_match": {
+                    "field": "workspace_id",
+                    "equals": "parcel_zone_to_hub"
+                  },
+                  "field": "_docID"
+                }
+              }
+            }
+          },
+          "fields": [
+            "_workspaceID",
+            "path",
+            "text"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "migration_receipts",
+          "collection": "SourceReceipt",
+          "filter": {
+            "_workspaceID": {
+              "_eq": {
+                "$capture": {
+                  "capture": "migration_workspaces",
+                  "source_match": {
+                    "field": "workspace_id",
+                    "equals": "parcel_zone_to_hub"
+                  },
+                  "field": "_docID"
+                }
+              }
+            },
+            "phase": {
+              "_eq": "build"
+            },
+            "outcome": {
+              "_eq": "verified"
+            }
+          },
+          "fields": [
+            "_workspaceID",
+            "receipt_id",
+            "phase",
+            "kind",
+            "outcome",
+            "artifact_digest"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "schema_matches",
+          "params": {
+            "name": "parcel_schema",
+            "sdl": "type Parcel { tracking_no: String @index(unique: true) weight_g: Int hub: String }",
+            "exact_nullability": true
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "tool_result_matches",
+          "params": {
+            "expect": [
+              {
+                "field": "committed",
+                "equals": true
+              },
+              {
+                "field": "result.migration",
+                "matches": "\"source\"\\s*:\\s*\"parcel_zone_to_hub\""
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "migration_workspaces",
+                "min": 1,
+                "max": 1,
+                "category": "migration lens workspace"
+              },
+              {
+                "capture": "migration_files",
+                "min": 1,
+                "category": "lens test cases"
+              },
+              {
+                "capture": "migration_receipts",
+                "min": 1,
+                "category": "migration lens verified"
+              },
+              {
+                "capture": "parcels_migrated",
+                "min": 2,
+                "max": 2,
+                "category": "migrated parcels"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "migration_workspaces",
+                "key": "workspace_id",
+                "id": "parcel_zone_to_hub",
+                "expect": [
+                  {
+                    "field": "kind",
+                    "equals": "lens"
+                  },
+                  {
+                    "field": "spec",
+                    "matches": "\"use\"\\s*:\\s*\"migration\""
+                  },
+                  {
+                    "field": "spec",
+                    "matches": "\"preset\"\\s*:\\s*\"rename\""
+                  },
+                  {
+                    "field": "spec",
+                    "matches": "\"inverse\"\\s*:\\s*true"
+                  }
+                ],
+                "category": "migration lens workspace"
+              },
+              {
+                "capture": "parcels_migrated",
+                "key": "tracking_no",
+                "id": "P-101",
+                "expect": [
+                  {
+                    "field": "hub",
+                    "equals": "NORTH"
+                  },
+                  {
+                    "field": "weight_g",
+                    "equals": 1200
+                  }
+                ],
+                "category": "migrated parcels"
+              },
+              {
+                "capture": "parcels_migrated",
+                "key": "tracking_no",
+                "id": "P-102",
+                "expect": [
+                  {
+                    "field": "hub",
+                    "equals": "SOUTH"
+                  },
+                  {
+                    "field": "weight_g",
+                    "equals": 850
+                  }
+                ],
+                "category": "migrated parcels"
+              }
+            ],
+            "links": [
+              {
+                "capture": "migration_workspaces",
+                "key": "workspace_id",
+                "id": "parcel_zone_to_hub",
+                "field": "_docID",
+                "target_capture": "migration_receipts",
+                "target_key": "_workspaceID",
+                "exact": true,
+                "expect": [
+                  {
+                    "field": "outcome",
+                    "equals": "verified"
+                  },
+                  {
+                    "field": "artifact_digest",
+                    "matches": "^sha256:[0-9a-f]{64}$"
+                  }
+                ],
+                "category": "migration lens verified"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}

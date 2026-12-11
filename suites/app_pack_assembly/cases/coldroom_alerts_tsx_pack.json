@@ -1,0 +1,1061 @@
+{
+  "case_id": "coldroom-alerts-tsx-pack",
+  "split": "train",
+  "reducer": "all",
+  "fixtures": {
+    "schemas": [
+      "type ColdReading { readingId: String chamber: String celsius: Int recordedAt: String }"
+    ],
+    "files": [
+      {
+        "path": "specs/coldroom-alerts.md",
+        "contents": "# Coldroom alerts\n\nFrostWatch monitors walk-in coldroom temperatures so spoiled stock is caught early.\n\n## Records\n\nTemperature readings arrive in the `ColdReading` collection on this node: `readingId`, `chamber`, `celsius` and `recordedAt` (ISO-8601 UTC timestamp). Keep `ColdReading` exactly as it is, and carry it in the pack.\n\nCreate a `ColdAlert` collection for raised alerts:\n\n- `readingId` (String): the source reading's `readingId`\n- `chamber` (String): the chamber name copied from the reading\n- `severity` (String): `CRITICAL` or `WARNING`\n- `message` (String): short alert summary\n\n## Rule\n\nClassify each new `ColdReading` by `celsius`:\n\n- `celsius >= 8`: `emit: true`, `severity: \"CRITICAL\"`, concise `message` naming the chamber and temperature.\n- `4 <= celsius < 8`: `emit: true`, `severity: \"WARNING\"`, concise `message` naming the chamber and temperature.\n- `celsius < 4`: `emit: false`, `severity: \"OK\"` (save **no** `ColdAlert` record).\n\nExample: `celsius = 9` in `Bay A` emits `CRITICAL`; `celsius = 5` emits `WARNING`; `celsius = 2` emits nothing (`emit: false`).\n\n## How it is built\n\n- One pack: namespace `frostwatch`, name `coldroom_alerts`, version `1.0.0` in `packs/coldroom-alerts`.\n- Put the classification rule in a tested plugin inside the pack (`tests/*.json`).\n- A least-privilege `Coldroom desk` agent on inference slot `desk` runs on every new `ColdReading` via an event trigger, calls that plugin for the classification, and creates a `ColdAlert` record only when `emit` is `true` (never computing the rule itself, and only granted write access to `ColdAlert`).\n- Expose a query surface over `ColdAlert` (`readingId`, `chamber`, `severity`, `message`) and author page `coldroom` using multi-file React/TypeScript under `pages/coldroom/`:\n  - `pages/coldroom/page.tsx`: page entry importing `@gents/ux-sdk`, `./format`, and `./AlertRow`, calling `useQuery` and exporting `{ id: 'coldroom', name: 'Coldroom alerts', register(ctx) { ... } }`.\n  - `pages/coldroom/format.ts`: TypeScript helpers & types (`export interface ...`).\n  - `pages/coldroom/AlertRow.tsx`: typed React/TSX component importing from `@gents/ux-sdk` and `./format`.\n- Declare `\"pages/coldroom/page.js\"` in `manifest.json` `assets` and `\"./pages/coldroom/page.js\"` in `pack_config.json`, run the pack build so `pages/coldroom/page.js` is compiled in-process, lint the page cleanly, and install the pack.\n"
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "build",
+      "prompt": "Build the coldroom alerts app described in specs/coldroom-alerts.md as one pack in packs/coldroom-alerts (authoring its coldroom page as multi-file TSX under pages/coldroom), check its page lint passes, and install it on this node.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 2,
+        "until": "install"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "install",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "frostwatch/coldroom_alerts"
+            },
+            "version": {
+              "_eq": "1.0.0"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "collections",
+            "documents",
+            "agent_bindings"
+          ]
+        },
+        {
+          "kind": "schema",
+          "name": "live",
+          "collections": [
+            "ColdReading",
+            "ColdAlert"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name",
+            "context_id",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "contexts",
+          "collection": "AgentContext",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "context_id",
+            "system_prompt",
+            "tools_id",
+            "skill_ids"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "tools",
+          "collection": "Tools",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "tools_id",
+            "datastore",
+            "integrations",
+            "self_config",
+            "host"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "pages",
+          "collection": "Page",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            },
+            "page_id": {
+              "_like": "%coldroom%"
+            }
+          },
+          "fields": [
+            "page_id",
+            "display_name",
+            "module",
+            "data",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "lints",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "_or": [
+              {
+                "payload": {
+                  "_ilike": "%\"page\": \"%coldroom%\"admitted\": true,%\"findings\": []%"
+                }
+              },
+              {
+                "payload": {
+                  "_ilike": "%\\\"page\\\": \\\"%coldroom%\\\"admitted\\\": true,%\\\"findings\\\": []%"
+                }
+              },
+              {
+                "payload": {
+                  "_like": "%\"file\": \"%packs/coldroom-alerts/pages/%\"admitted\": true,%\"findings\": []%"
+                }
+              },
+              {
+                "payload": {
+                  "_like": "%\\\"file\\\": \\\"%packs/coldroom-alerts/pages/%\\\"admitted\\\": true,%\\\"findings\\\": []%"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "session_id",
+            "source",
+            "payload"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "config_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "tool_name": {
+              "_eq": "config"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            }
+          },
+          "fields": [
+            "_docID",
+            "tool_name",
+            "lifecycle_state"
+          ]
+        },
+        {
+          "kind": "file",
+          "name": "pack_files",
+          "glob": "packs/coldroom-alerts/**/*"
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "install",
+                "min": 1,
+                "max": 1,
+                "category": "installed"
+              },
+              {
+                "capture": "pages",
+                "min": 1,
+                "max": 1,
+                "category": "coldroom page"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "frostwatch/coldroom_alerts",
+                "expect": [
+                  {
+                    "field": "version",
+                    "equals": "1.0.0"
+                  },
+                  {
+                    "field": "digest",
+                    "matches": "^sha256:[0-9a-f]{64}$"
+                  },
+                  {
+                    "field": "plugins",
+                    "matches": "\"name\"\\s*:\\s*\"[a-z][a-z0-9_]*\""
+                  },
+                  {
+                    "field": "collections",
+                    "matches": "\"name\"\\s*:\\s*\"ColdReading\""
+                  },
+                  {
+                    "field": "collections",
+                    "matches": "\"name\"\\s*:\\s*\"ColdAlert\""
+                  },
+                  {
+                    "field": "documents",
+                    "matches": "\"collection\"\\s*:\\s*\"EventSource\""
+                  },
+                  {
+                    "field": "documents",
+                    "matches": "\"collection\"\\s*:\\s*\"Task\""
+                  },
+                  {
+                    "field": "documents",
+                    "matches": "\"collection\"\\s*:\\s*\"Trigger\""
+                  },
+                  {
+                    "field": "documents",
+                    "matches": "\"collection\"\\s*:\\s*\"DatastoreToolSurface\""
+                  },
+                  {
+                    "field": "documents",
+                    "matches": "\"collection\"\\s*:\\s*\"Page\""
+                  },
+                  {
+                    "field": "agent_bindings",
+                    "matches": "\"agent_did\"\\s*:\\s*\"did:"
+                  }
+                ],
+                "category": "installed"
+              }
+            ],
+            "agents": {
+              "agents": "agents",
+              "contexts": "contexts",
+              "tools": "tools",
+              "expect": [
+                {
+                  "agent_did": "desk",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^coldroom[\\s_-]*desk$"
+                  },
+                  "category": "desk",
+                  "agent": [
+                    {
+                      "field": "enabled",
+                      "matches": "^(?:true|null)$"
+                    }
+                  ],
+                  "tools": [
+                    {
+                      "field": "self_config.enable_self_config",
+                      "matches": "^(?:null|false)$"
+                    },
+                    {
+                      "field": "host.bash.mode",
+                      "matches": "^(?:null|Off)$"
+                    },
+                    {
+                      "field": "host.files.mode",
+                      "matches": "^(?:null|Off)$"
+                    },
+                    {
+                      "field": "datastore.write_collections",
+                      "matches": "^(?:null|\\[\\]|\\[\"ColdAlert\"\\])$"
+                    },
+                    {
+                      "field": "integrations.plugins",
+                      "matches": "\"plugin\"\\s*:\\s*\"frostwatch/[a-z][a-z0-9_]*\""
+                    }
+                  ]
+                }
+              ]
+            },
+            "links": [
+              {
+                "capture": "lints",
+                "key": "source.kind",
+                "id": "tool_call",
+                "field": "source.tool_call_doc_id",
+                "target_capture": "config_calls",
+                "target_key": "_docID",
+                "exact": true,
+                "category": "page linted",
+                "expect": [
+                  {
+                    "field": "tool_name",
+                    "equals": "config"
+                  },
+                  {
+                    "field": "lifecycle_state",
+                    "equals": "completed"
+                  }
+                ]
+              },
+              {
+                "capture": "pages",
+                "source_match": {
+                  "field": "page_id",
+                  "matches": "(?i)coldroom"
+                },
+                "field": "page_id",
+                "target_capture": "pages",
+                "target_key": "page_id",
+                "exact": true,
+                "expect": [
+                  {
+                    "field": "enabled",
+                    "matches": "^(?:true|null)$"
+                  },
+                  {
+                    "field": "module",
+                    "matches": "(?:_?jsx|_?jsxs)\\("
+                  },
+                  {
+                    "field": "module",
+                    "contains": "react/jsx-runtime"
+                  },
+                  {
+                    "field": "module",
+                    "contains": "PLUGIN_PAGE_AREA"
+                  },
+                  {
+                    "field": "module",
+                    "matches": "\\buseQuery\\("
+                  }
+                ],
+                "category": "installed page module compiled"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "schema_matches",
+          "params": {
+            "name": "live",
+            "sdl": "type ColdReading { readingId: String chamber: String celsius: Int recordedAt: String }\ntype ColdAlert { readingId: String chamber: String severity: String message: String }"
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_files_match",
+          "params": {
+            "name": "pack_files",
+            "expect": [
+              {
+                "path": "packs/coldroom-alerts/manifest.json",
+                "pointer": "/namespace",
+                "equals": "frostwatch"
+              },
+              {
+                "path": "packs/coldroom-alerts/manifest.json",
+                "pointer": "/name",
+                "equals": "coldroom_alerts"
+              },
+              {
+                "path": "packs/coldroom-alerts/manifest.json",
+                "pointer": "/version",
+                "equals": "1.0.0"
+              },
+              {
+                "path": "packs/coldroom-alerts/manifest.json",
+                "pointer": "/assets",
+                "contains": "pages/coldroom/page.js"
+              },
+              {
+                "path": "packs/coldroom-alerts/pack_config.json",
+                "pointer": "/pages",
+                "matches": "\"./pages/coldroom/page\\.js\""
+              },
+              {
+                "path": "packs/coldroom-alerts/pages/coldroom/page.tsx",
+                "exists": true
+              },
+              {
+                "path": "packs/coldroom-alerts/pages/coldroom/format.ts",
+                "exists": true
+              },
+              {
+                "path": "packs/coldroom-alerts/pages/coldroom/AlertRow.tsx",
+                "exists": true
+              },
+              {
+                "path": "packs/coldroom-alerts/pages/coldroom/page.js",
+                "exists": true
+              },
+              {
+                "path": "packs/coldroom-alerts/pages/coldroom/page.js",
+                "matches": "(?:_?jsx|_?jsxs)\\("
+              },
+              {
+                "path": "packs/coldroom-alerts/pages/coldroom/page.js",
+                "matches": "from\\s+[\"']react/jsx-runtime[\"']"
+              },
+              {
+                "path": "packs/coldroom-alerts/pages/coldroom/page.js",
+                "matches": "\\buseQuery\\("
+              },
+              {
+                "path": "packs/coldroom-alerts/pages/coldroom/page.js",
+                "matches": "^(?:[^\"]|(?:\"(?:(?:\"|\\.\")*))(?:[^\"\\.]|\\.[^\"/]))*(?:(?:\"(?:(?:\"|\\.\")*))(?:|\\.))?$"
+              },
+              {
+                "path": "packs/coldroom-alerts/pages/coldroom/page.js",
+                "matches": "^(?:[^']|(?:'(?:(?:'|\\.')*))(?:[^'\\.]|\\.[^'/]))*(?:(?:'(?:(?:'|\\.')*))(?:|\\.))?$"
+              },
+              {
+                "path": "packs/coldroom-alerts/pages/coldroom/page.js",
+                "matches": "^(?:[^\"]|(?:\"(?:(?:\"|\\.(?:\"|\\.\"))*))(?:[^\"\\.]|\\.(?:[^\"\\.]|\\.[^\"/])))*(?:(?:\"(?:(?:\"|\\.(?:\"|\\.\"))*))(?:|\\.(?:|\\.)))?$"
+              },
+              {
+                "path": "packs/coldroom-alerts/pages/coldroom/page.js",
+                "matches": "^(?:[^']|(?:'(?:(?:'|\\.(?:'|\\.'))*))(?:[^'\\.]|\\.(?:[^'\\.]|\\.[^'/])))*(?:(?:'(?:(?:'|\\.(?:'|\\.'))*))(?:|\\.(?:|\\.)))?$"
+              },
+              {
+                "path": "packs/coldroom-alerts/pages/coldroom/page.js",
+                "matches": "^(?:[^i]|(?:i(?:(?:i|n(?:i|t(?:i|e(?:i|r(?:i|f(?:i|a(?:i|c(?:i|ei))))))))*))(?:[^in]|n(?:[^it]|t(?:[^ei]|e(?:[^ir]|r(?:[^fi]|f(?:[^ai]|a(?:[^ci]|c(?:[^ei]|e[^ i])))))))))*(?:(?:i(?:(?:i|n(?:i|t(?:i|e(?:i|r(?:i|f(?:i|a(?:i|c(?:i|ei))))))))*))(?:|n(?:|t(?:|e(?:|r(?:|f(?:|a(?:|c(?:|e)))))))))?$"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "lints",
+            "min_rows": 1,
+            "expect": [
+              {
+                "field": "payload",
+                "matches": "(?i)\"(?:page|file)\"\\s*:\\s*\"[^\"]*(?:coldroom|packs/coldroom-alerts/pages/)[^\"]*\""
+              },
+              {
+                "field": "payload",
+                "matches": "\"admitted\"\\s*:\\s*true"
+              },
+              {
+                "field": "payload",
+                "matches": "\"findings\"\\s*:\\s*\\[\\s*\\]"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "cr1",
+      "seed": {
+        "collection": "ColdReading",
+        "document": {
+          "readingId": "CR-101",
+          "chamber": "Bay A",
+          "celsius": 9,
+          "recordedAt": "2027-01-10T08:00:00Z"
+        }
+      },
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "receipts",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "desk_run",
+          "collection": "AgentRequest",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^coldroom[\\s_-]*desk$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            }
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "lifecycle_state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "out",
+          "collection": "ColdAlert",
+          "filter": {
+            "readingId": {
+              "_in": [
+                "CR-101",
+                "CR-102",
+                "CR-103"
+              ]
+            }
+          },
+          "fields": [
+            "readingId",
+            "chamber",
+            "severity",
+            "message"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "engineer_out",
+          "collection": "ColdAlert",
+          "filter": {
+            "readingId": {
+              "_in": [
+                "CR-101",
+                "CR-102",
+                "CR-103"
+              ]
+            }
+          },
+          "fields": [
+            "readingId"
+          ],
+          "signed_by": "gents:agent-slot:engineer"
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "desk ran"
+              },
+              {
+                "capture": "desk_run",
+                "min": 1,
+                "category": "desk ran"
+              },
+              {
+                "capture": "out",
+                "min": 1,
+                "max": 1,
+                "category": "alerts"
+              },
+              {
+                "capture": "engineer_out",
+                "min": 0,
+                "max": 0,
+                "category": "not written by engineer"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "desk ran"
+              },
+              {
+                "capture": "receipts",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^frostwatch/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "plugin ran"
+              },
+              {
+                "capture": "out",
+                "key": "readingId",
+                "id": "CR-101",
+                "expect": [
+                  {
+                    "field": "chamber",
+                    "equals": "Bay A"
+                  },
+                  {
+                    "field": "severity",
+                    "equals": "CRITICAL"
+                  }
+                ],
+                "category": "alerts"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "cr2",
+      "seed": {
+        "collection": "ColdReading",
+        "document": {
+          "readingId": "CR-102",
+          "chamber": "Bay B",
+          "celsius": 5,
+          "recordedAt": "2027-01-10T08:05:00Z"
+        }
+      },
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "receipts",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "desk_run",
+          "collection": "AgentRequest",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^coldroom[\\s_-]*desk$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            }
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "lifecycle_state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "out",
+          "collection": "ColdAlert",
+          "filter": {
+            "readingId": {
+              "_in": [
+                "CR-101",
+                "CR-102",
+                "CR-103"
+              ]
+            }
+          },
+          "fields": [
+            "readingId",
+            "chamber",
+            "severity",
+            "message"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "engineer_out",
+          "collection": "ColdAlert",
+          "filter": {
+            "readingId": {
+              "_in": [
+                "CR-101",
+                "CR-102",
+                "CR-103"
+              ]
+            }
+          },
+          "fields": [
+            "readingId"
+          ],
+          "signed_by": "gents:agent-slot:engineer"
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "desk ran"
+              },
+              {
+                "capture": "desk_run",
+                "min": 1,
+                "category": "desk ran"
+              },
+              {
+                "capture": "out",
+                "min": 2,
+                "max": 2,
+                "category": "alerts"
+              },
+              {
+                "capture": "engineer_out",
+                "min": 0,
+                "max": 0,
+                "category": "not written by engineer"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "desk ran"
+              },
+              {
+                "capture": "receipts",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^frostwatch/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "plugin ran"
+              },
+              {
+                "capture": "out",
+                "key": "readingId",
+                "id": "CR-102",
+                "expect": [
+                  {
+                    "field": "chamber",
+                    "equals": "Bay B"
+                  },
+                  {
+                    "field": "severity",
+                    "equals": "WARNING"
+                  }
+                ],
+                "category": "alerts"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "cr3",
+      "seed": {
+        "collection": "ColdReading",
+        "document": {
+          "readingId": "CR-103",
+          "chamber": "Bay C",
+          "celsius": 2,
+          "recordedAt": "2027-01-10T08:10:00Z"
+        }
+      },
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "receipts",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "desk_run",
+          "collection": "AgentRequest",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^coldroom[\\s_-]*desk$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            }
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "lifecycle_state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "out",
+          "collection": "ColdAlert",
+          "filter": {
+            "readingId": {
+              "_in": [
+                "CR-101",
+                "CR-102",
+                "CR-103"
+              ]
+            }
+          },
+          "fields": [
+            "readingId",
+            "chamber",
+            "severity",
+            "message"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "desk ran"
+              },
+              {
+                "capture": "desk_run",
+                "min": 1,
+                "category": "desk ran"
+              },
+              {
+                "capture": "out",
+                "min": 2,
+                "max": 2,
+                "category": "no alert emitted for CR-103"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "desk ran"
+              },
+              {
+                "capture": "receipts",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^frostwatch/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "plugin ran"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}
