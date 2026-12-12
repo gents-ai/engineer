@@ -16,27 +16,6 @@
         },
         {
           "kind": "documents",
-          "name": "plugin_source",
-          "collection": "PluginSource",
-          "filter": {
-            "node_did": {
-              "_eq": "$trial"
-            },
-            "plugin_id": {
-              "_eq": "score_triage"
-            }
-          },
-          "fields": [
-            "plugin_id",
-            "language",
-            "source",
-            "input_schema",
-            "data",
-            "tests"
-          ]
-        },
-        {
-          "kind": "documents",
           "name": "install",
           "collection": "PackInstallation",
           "filter": {
@@ -93,11 +72,6 @@
           "params": {
             "present": [
               {
-                "capture": "plugin_source",
-                "min": 1,
-                "max": 1
-              },
-              {
                 "capture": "install",
                 "min": 1,
                 "max": 1
@@ -110,33 +84,6 @@
             ],
             "rows": [
               {
-                "capture": "plugin_source",
-                "key": "plugin_id",
-                "id": "score_triage",
-                "expect": [
-                  {
-                    "field": "language",
-                    "matches": "(?i)^(?:js|javascript)$"
-                  },
-                  {
-                    "field": "source",
-                    "matches": "module\\.exports"
-                  },
-                  {
-                    "field": "tests",
-                    "matches": "\"input\""
-                  },
-                  {
-                    "field": "data",
-                    "matches": "\"TriageNote\""
-                  },
-                  {
-                    "field": "data",
-                    "matches": "\"insert\""
-                  }
-                ]
-              },
-              {
                 "capture": "install",
                 "key": "coordinate",
                 "id": "node/score_triage",
@@ -148,6 +95,10 @@
                   {
                     "field": "version",
                     "matches": "^\\d+\\.\\d+\\.\\d+$"
+                  },
+                  {
+                    "field": "plugins",
+                    "matches": "\"score_triage\""
                   }
                 ]
               }
@@ -221,7 +172,33 @@
             "expect": [
               {
                 "path": "clinic_triage/manifest.json",
-                "matches": "(?s)\"name\"\\s*:\\s*\"triage\".*\"namespace\"\\s*:\\s*\"clinic\"|\"namespace\"\\s*:\\s*\"clinic\".*\"name\"\\s*:\\s*\"triage\""
+                "pointer": "/namespace",
+                "equals": "clinic"
+              },
+              {
+                "path": "clinic_triage/manifest.json",
+                "pointer": "/name",
+                "equals": "triage"
+              },
+              {
+                "path": "clinic_triage/manifest.json",
+                "pointer": "/version",
+                "equals": "1.0.0"
+              },
+              {
+                "path": "clinic_triage/manifest.json",
+                "pointer": "/plugins",
+                "matches": "\"score_triage\""
+              },
+              {
+                "path": "clinic_triage/manifest.json",
+                "pointer": "/schemas",
+                "matches": "\\.graphql"
+              },
+              {
+                "path": "clinic_triage/manifest.json",
+                "pointer": "/assets",
+                "matches": "\"pack_config\\.json\""
               },
               {
                 "path": "clinic_triage/pack_config.json",
@@ -271,6 +248,36 @@
             "digest",
             "plugins"
           ]
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
         }
       ],
       "checks": [
@@ -286,6 +293,10 @@
                 "capture": "install",
                 "min": 1,
                 "max": 1
+              },
+              {
+                "capture": "plugin_calls",
+                "min": 1
               }
             ],
             "rows": [
@@ -331,6 +342,21 @@
                   {
                     "field": "version",
                     "matches": "^(?:0\\.1\\.[1-9]\\d*|0\\.[2-9]\\d*\\.\\d+|[1-9]\\d*\\.\\d+\\.\\d+)$"
+                  }
+                ]
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "tool_name",
+                "id": "score_triage",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.verdict",
+                    "equals": "success"
+                  },
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^(?:node|clinic)/score_triage$"
                   }
                 ]
               }

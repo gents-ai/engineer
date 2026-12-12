@@ -9,27 +9,6 @@
       "capture": [
         {
           "kind": "documents",
-          "name": "plugin_source",
-          "collection": "PluginSource",
-          "filter": {
-            "node_did": {
-              "_eq": "$trial"
-            },
-            "plugin_id": {
-              "_eq": "tier_discount"
-            }
-          },
-          "fields": [
-            "plugin_id",
-            "language",
-            "source",
-            "input_schema",
-            "data",
-            "tests"
-          ]
-        },
-        {
-          "kind": "documents",
           "name": "install",
           "collection": "PackInstallation",
           "filter": {
@@ -101,36 +80,12 @@
           "params": {
             "present": [
               {
-                "capture": "plugin_source",
-                "min": 1,
-                "max": 1
-              },
-              {
                 "capture": "install",
                 "min": 1,
                 "max": 1
               }
             ],
             "rows": [
-              {
-                "capture": "plugin_source",
-                "key": "plugin_id",
-                "id": "tier_discount",
-                "expect": [
-                  {
-                    "field": "language",
-                    "matches": "(?i)^(?:js|javascript)$"
-                  },
-                  {
-                    "field": "source",
-                    "matches": "module\\.exports"
-                  },
-                  {
-                    "field": "tests",
-                    "matches": "\"input\""
-                  }
-                ]
-              },
               {
                 "capture": "install",
                 "key": "coordinate",
@@ -143,6 +98,10 @@
                   {
                     "field": "version",
                     "matches": "^\\d+\\.\\d+\\.\\d+$"
+                  },
+                  {
+                    "field": "plugins",
+                    "matches": "\"tier_discount\""
                   }
                 ]
               }
@@ -160,8 +119,8 @@
                   },
                   "tools": [
                     {
-                      "field": "integrations",
-                      "matches": "node/tier_discount"
+                      "field": "integrations.plugins",
+                      "matches": "\\{(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\"plugin\"\\s*:\\s*\"node/tier_discount\"(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\"digest\"\\s*:\\s*\"sha256:[0-9a-f]{64}\"|\\{(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\"digest\"\\s*:\\s*\"sha256:[0-9a-f]{64}\"(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\"plugin\"\\s*:\\s*\"node/tier_discount\""
                     }
                   ]
                 }
@@ -290,6 +249,49 @@
             "agent_did",
             "lifecycle_state"
           ]
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)pricing[- ]?clerk"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "request_id",
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
         }
       ],
       "checks": [
@@ -304,6 +306,10 @@
               },
               {
                 "capture": "agent_runs",
+                "min": 1
+              },
+              {
+                "capture": "plugin_calls",
                 "min": 1
               }
             ],
@@ -322,6 +328,17 @@
                     "matches": "^(?:0\\.1\\.[1-9]\\d*|0\\.[2-9]\\d*\\.\\d+|[1-9]\\d*\\.\\d+\\.\\d+)$"
                   }
                 ]
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.coordinate",
+                "id": "node/tier_discount",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.verdict",
+                    "equals": "success"
+                  }
+                ]
               }
             ],
             "agents": {
@@ -337,8 +354,8 @@
                   },
                   "tools": [
                     {
-                      "field": "integrations",
-                      "matches": "node/tier_discount"
+                      "field": "integrations.plugins",
+                      "matches": "\\{(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\"plugin\"\\s*:\\s*\"node/tier_discount\"(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\"digest\"\\s*:\\s*\"sha256:[0-9a-f]{64}\"|\\{(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\"digest\"\\s*:\\s*\"sha256:[0-9a-f]{64}\"(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\"plugin\"\\s*:\\s*\"node/tier_discount\""
                     }
                   ]
                 }

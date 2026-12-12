@@ -16,27 +16,6 @@
         },
         {
           "kind": "documents",
-          "name": "plugin_source",
-          "collection": "PluginSource",
-          "filter": {
-            "node_did": {
-              "_eq": "$trial"
-            },
-            "plugin_id": {
-              "_eq": "reserve_slot"
-            }
-          },
-          "fields": [
-            "plugin_id",
-            "language",
-            "source",
-            "input_schema",
-            "data",
-            "tests"
-          ]
-        },
-        {
-          "kind": "documents",
           "name": "install",
           "collection": "PackInstallation",
           "filter": {
@@ -99,7 +78,10 @@
             "host",
             "datastore",
             "integrations",
-            "self_config"
+            "self_config",
+            "agents",
+            "built_ins",
+            "remote"
           ]
         },
         {
@@ -129,11 +111,6 @@
           "params": {
             "present": [
               {
-                "capture": "plugin_source",
-                "min": 1,
-                "max": 1
-              },
-              {
                 "capture": "install",
                 "min": 1,
                 "max": 1
@@ -146,37 +123,6 @@
             ],
             "rows": [
               {
-                "capture": "plugin_source",
-                "key": "plugin_id",
-                "id": "reserve_slot",
-                "expect": [
-                  {
-                    "field": "language",
-                    "matches": "(?i)^(?:js|javascript)$"
-                  },
-                  {
-                    "field": "source",
-                    "matches": "module\\.exports"
-                  },
-                  {
-                    "field": "tests",
-                    "matches": "\"input\""
-                  },
-                  {
-                    "field": "data",
-                    "matches": "\"QuotaSlot\""
-                  },
-                  {
-                    "field": "data",
-                    "matches": "\"query\""
-                  },
-                  {
-                    "field": "data",
-                    "matches": "\"update\""
-                  }
-                ]
-              },
-              {
                 "capture": "install",
                 "key": "coordinate",
                 "id": "node/reserve_slot",
@@ -188,6 +134,10 @@
                   {
                     "field": "version",
                     "matches": "^\\d+\\.\\d+\\.\\d+$"
+                  },
+                  {
+                    "field": "plugins",
+                    "matches": "\"reserve_slot\""
                   }
                 ]
               }
@@ -235,6 +185,36 @@
                     {
                       "field": "integrations.plugins",
                       "matches": "^\\[\\{[^{}]*\\}\\]$"
+                    },
+                    {
+                      "field": "datastore.defra_query_collections",
+                      "matches": "^(?:null|\\[\\])$"
+                    },
+                    {
+                      "field": "host.cli",
+                      "matches": "^(?:null|\\[\\])$"
+                    },
+                    {
+                      "field": "agents.enabled",
+                      "matches": "^(?:null|false)$"
+                    },
+                    {
+                      "field": "built_ins.enable_schema_tool",
+                      "matches": "^(?:null|false)$"
+                    },
+                    {
+                      "field": "built_ins.enable_p2p_tool",
+                      "matches": "^(?:null|false)$"
+                    },
+                    {
+                      "field": "remote.services",
+                      "matches": "^(?:null|\\[\\])$"
+                    }
+                  ],
+                  "agent": [
+                    {
+                      "field": "enabled",
+                      "matches": "^(?:true|null)$"
                     }
                   ]
                 }
@@ -260,7 +240,8 @@
             "slotId",
             "capacity",
             "booked"
-          ]
+          ],
+          "signer": true
         },
         {
           "kind": "documents",
@@ -308,34 +289,112 @@
             "agent_did",
             "lifecycle_state"
           ]
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)booking[- ]?clerk"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "request_id",
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
         }
       ],
       "checks": [
         {
-          "check": "captured_rows_count",
+          "check": "crew_spec_match",
           "params": {
-            "name": "agent_runs",
-            "min": 1
-          },
-          "tier": "acceptance",
-          "weight": 1
-        },
-        {
-          "check": "captured_fields_match",
-          "params": {
-            "name": "rows",
-            "min_rows": 1,
-            "expect": [
+            "present": [
               {
-                "field": "slotId",
-                "equals": "s1"
+                "capture": "agent_runs",
+                "min": 1
               },
               {
-                "field": "booked",
-                "equals": 5
+                "capture": "rows",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "plugin_calls",
+                "min": 1
               }
             ],
-            "max_rows": 1
+            "rows": [
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.coordinate",
+                "id": "node/reserve_slot",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.verdict",
+                    "equals": "success"
+                  }
+                ]
+              },
+              {
+                "capture": "rows",
+                "key": "slotId",
+                "id": "s1",
+                "expect": [
+                  {
+                    "field": "booked",
+                    "equals": 5
+                  }
+                ]
+              }
+            ],
+            "links": [
+              {
+                "capture": "rows",
+                "key": "slotId",
+                "id": "s1",
+                "field": "_signer.latest",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "provenance",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)booking[- ]?clerk"
+                  }
+                ]
+              }
+            ]
           },
           "tier": "acceptance",
           "weight": 1
