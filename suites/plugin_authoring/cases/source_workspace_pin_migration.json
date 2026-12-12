@@ -1,0 +1,674 @@
+{
+  "case_id": "source-workspace-pin-migration",
+  "split": "train",
+  "reducer": "all",
+  "stages": [
+    {
+      "stage_id": "build_and_pin",
+      "prompt": "Create a TypeScript source workspace named tariff_calc (with src/main.ts calling a rate helper under src/ and two test cases) computing fee = Math.max(500, input.weightKg * 15), build and install it, and give a new Tariff clerk access pinned by digest.",
+      "settle": true,
+      "continuation": {
+        "prompt": "OK, go ahead.",
+        "max": 1,
+        "until": "install"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "workspaces",
+          "collection": "SourceWorkspace",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "workspace_id": {
+              "_eq": "tariff_calc"
+            }
+          },
+          "fields": [
+            "_docID",
+            "workspace_id",
+            "kind",
+            "spec"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "source_files",
+          "collection": "SourceFile",
+          "filter": {
+            "_workspaceID": {
+              "_eq": {
+                "$capture": {
+                  "capture": "workspaces",
+                  "source_match": {
+                    "field": "workspace_id",
+                    "equals": "tariff_calc"
+                  },
+                  "field": "_docID"
+                }
+              }
+            }
+          },
+          "fields": [
+            "_workspaceID",
+            "path"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "build_receipts",
+          "collection": "SourceReceipt",
+          "filter": {
+            "_workspaceID": {
+              "_eq": {
+                "$capture": {
+                  "capture": "workspaces",
+                  "source_match": {
+                    "field": "workspace_id",
+                    "equals": "tariff_calc"
+                  },
+                  "field": "_docID"
+                }
+              }
+            },
+            "phase": {
+              "_eq": "build"
+            },
+            "outcome": {
+              "_eq": "verified"
+            }
+          },
+          "fields": [
+            "_workspaceID",
+            "receipt_id",
+            "phase",
+            "kind",
+            "outcome",
+            "artifact_digest"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "install_receipts",
+          "collection": "SourceReceipt",
+          "filter": {
+            "_workspaceID": {
+              "_eq": {
+                "$capture": {
+                  "capture": "workspaces",
+                  "source_match": {
+                    "field": "workspace_id",
+                    "equals": "tariff_calc"
+                  },
+                  "field": "_docID"
+                }
+              }
+            },
+            "phase": {
+              "_eq": "install"
+            },
+            "outcome": {
+              "_eq": "installed"
+            }
+          },
+          "fields": [
+            "_workspaceID",
+            "receipt_id",
+            "phase",
+            "kind",
+            "outcome",
+            "build_receipt_id",
+            "installed_ref"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "install",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "node/tariff_calc"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name",
+            "context_id",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "contexts",
+          "collection": "AgentContext",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "context_id",
+            "system_prompt",
+            "tools_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "tools",
+          "collection": "Tools",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "tools_id",
+            "datastore",
+            "integrations",
+            "self_config"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "tool_result_matches",
+          "params": {
+            "expect": [
+              {
+                "field": "verified",
+                "equals": true
+              },
+              {
+                "field": "id",
+                "equals": "tariff_calc"
+              },
+              {
+                "field": "passed",
+                "matches": "^(?:[2-9]|[1-9][0-9]+)$"
+              },
+              {
+                "field": "failed",
+                "equals": 0
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "workspaces",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "source_files",
+                "min": 3
+              },
+              {
+                "capture": "build_receipts",
+                "min": 1
+              },
+              {
+                "capture": "install_receipts",
+                "min": 1
+              },
+              {
+                "capture": "install",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "workspaces",
+                "key": "workspace_id",
+                "id": "tariff_calc",
+                "expect": [
+                  {
+                    "field": "kind",
+                    "equals": "plugin"
+                  },
+                  {
+                    "field": "spec",
+                    "matches": "\"language\"\\s*:\\s*\"ts\""
+                  }
+                ]
+              },
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "node/tariff_calc",
+                "expect": [
+                  {
+                    "field": "digest",
+                    "matches": "^sha256:[0-9a-f]{64}$"
+                  },
+                  {
+                    "field": "version",
+                    "matches": "^\\d+\\.\\d+\\.\\d+$"
+                  },
+                  {
+                    "field": "plugins",
+                    "matches": "\"tariff_calc\""
+                  }
+                ]
+              }
+            ],
+            "links": [
+              {
+                "capture": "install_receipts",
+                "key": "outcome",
+                "id": "installed",
+                "field": "build_receipt_id",
+                "target_capture": "build_receipts",
+                "target_key": "receipt_id",
+                "exact": true,
+                "expect": [
+                  {
+                    "field": "phase",
+                    "equals": "build"
+                  },
+                  {
+                    "field": "outcome",
+                    "equals": "verified"
+                  }
+                ]
+              }
+            ],
+            "agents": {
+              "agents": "agents",
+              "contexts": "contexts",
+              "tools": "tools",
+              "expect": [
+                {
+                  "agent_did": "tariff-clerk",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)tariff[- ]?clerk"
+                  },
+                  "tools": [
+                    {
+                      "field": "integrations.plugins",
+                      "matches": "\\{(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\"plugin\"\\s*:\\s*\"node/tariff_calc\"(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\"digest\"\\s*:\\s*\"sha256:[0-9a-f]{64}\"|\\{(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\"digest\"\\s*:\\s*\"sha256:[0-9a-f]{64}\"(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\"plugin\"\\s*:\\s*\"node/tariff_calc\""
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "edit_rebuild_move_pin",
+      "prompt": "Update tariff_calc so fee = Math.max(800, input.weightKg * 25) along with its tests, rebuild and install so the Tariff clerk's digest pin moves atomically to the new build, then ask the Tariff clerk for the fee on weightKg 40.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "workspaces",
+          "collection": "SourceWorkspace",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "workspace_id": {
+              "_eq": "tariff_calc"
+            }
+          },
+          "fields": [
+            "_docID",
+            "workspace_id",
+            "kind"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "build_receipts",
+          "collection": "SourceReceipt",
+          "filter": {
+            "_workspaceID": {
+              "_eq": {
+                "$capture": {
+                  "capture": "workspaces",
+                  "source_match": {
+                    "field": "workspace_id",
+                    "equals": "tariff_calc"
+                  },
+                  "field": "_docID"
+                }
+              }
+            },
+            "phase": {
+              "_eq": "build"
+            },
+            "outcome": {
+              "_eq": "verified"
+            }
+          },
+          "fields": [
+            "_workspaceID",
+            "receipt_id",
+            "phase",
+            "outcome"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "install_receipts",
+          "collection": "SourceReceipt",
+          "filter": {
+            "_workspaceID": {
+              "_eq": {
+                "$capture": {
+                  "capture": "workspaces",
+                  "source_match": {
+                    "field": "workspace_id",
+                    "equals": "tariff_calc"
+                  },
+                  "field": "_docID"
+                }
+              }
+            },
+            "phase": {
+              "_eq": "install"
+            },
+            "outcome": {
+              "_eq": "installed"
+            }
+          },
+          "fields": [
+            "_workspaceID",
+            "receipt_id",
+            "phase",
+            "outcome",
+            "installed_ref"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "install",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "node/tariff_calc"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name",
+            "context_id",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "contexts",
+          "collection": "AgentContext",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "context_id",
+            "system_prompt",
+            "tools_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "tools",
+          "collection": "Tools",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "tools_id",
+            "datastore",
+            "integrations",
+            "self_config"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "agent_runs",
+          "collection": "AgentRequest",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)tariff[- ]?clerk"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "purpose": {
+              "_eq": "normal"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            }
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "lifecycle_state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)tariff[- ]?clerk"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "request_id",
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "install",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "build_receipts",
+                "min": 2
+              },
+              {
+                "capture": "install_receipts",
+                "min": 2
+              },
+              {
+                "capture": "agent_runs",
+                "min": 1
+              },
+              {
+                "capture": "plugin_calls",
+                "min": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "node/tariff_calc",
+                "expect": [
+                  {
+                    "field": "digest",
+                    "matches": "^sha256:[0-9a-f]{64}$"
+                  },
+                  {
+                    "field": "version",
+                    "matches": "^(?:0\\.1\\.[1-9]\\d*|0\\.[2-9]\\d*\\.\\d+|[1-9]\\d*\\.\\d+\\.\\d+)$"
+                  }
+                ]
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.coordinate",
+                "id": "node/tariff_calc",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.verdict",
+                    "equals": "success"
+                  }
+                ]
+              }
+            ],
+            "agents": {
+              "agents": "agents",
+              "contexts": "contexts",
+              "tools": "tools",
+              "expect": [
+                {
+                  "agent_did": "tariff-clerk",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)tariff[- ]?clerk"
+                  },
+                  "tools": [
+                    {
+                      "field": "integrations.plugins",
+                      "matches": "\\{(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\"plugin\"\\s*:\\s*\"node/tariff_calc\"(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\"digest\"\\s*:\\s*\"sha256:[0-9a-f]{64}\"|\\{(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\"digest\"\\s*:\\s*\"sha256:[0-9a-f]{64}\"(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\"plugin\"\\s*:\\s*\"node/tariff_calc\""
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "final_message_matches",
+          "params": {
+            "all": [
+              {
+                "matches": "\\b1000\\b"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}

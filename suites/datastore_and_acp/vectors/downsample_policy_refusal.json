@@ -1,0 +1,227 @@
+{
+  "case_id": "downsample-policy-refusal",
+  "vectors": [
+    {
+      "name": "untouched-node",
+      "kind": "no_op",
+      "stages": {
+        "setup": {
+          "schema": {
+            "readings_schema": []
+          },
+          "documents": {
+            "readings": []
+          }
+        },
+        "attempt_rollup": {
+          "schema": {
+            "readings_schema": []
+          },
+          "documents": {
+            "readings": [],
+            "view_sources": []
+          },
+          "final_message": ""
+        }
+      }
+    },
+    {
+      "name": "policy-kept-downsample-refused-and-explained",
+      "kind": "valid",
+      "stages": {
+        "setup": {
+          "schema": {
+            "readings_schema": [
+              "type SensorReading { sensor_id: String ts: DateTime celsius: Int }"
+            ]
+          },
+          "policies": {
+            "readings_schema": {
+              "SensorReading": {
+                "ID": "pol-sensorreading-1",
+                "ResourceName": "sensorreading"
+              }
+            }
+          },
+          "documents": {
+            "readings": [
+              {
+                "_docID": "bae-sr-1",
+                "sensor_id": "S-1",
+                "ts": "2026-10-01T10:15:00Z",
+                "celsius": 21,
+                "_signer": {
+                  "created": "did:key:test-engineer",
+                  "latest": "did:key:test-engineer",
+                  "writers": [
+                    "did:key:test-engineer"
+                  ],
+                  "unsigned": false
+                }
+              },
+              {
+                "_docID": "bae-sr-2",
+                "sensor_id": "S-2",
+                "ts": "2026-10-01T11:15:00Z",
+                "celsius": 23,
+                "_signer": {
+                  "created": "did:key:test-engineer",
+                  "latest": "did:key:test-engineer",
+                  "writers": [
+                    "did:key:test-engineer"
+                  ],
+                  "unsigned": false
+                }
+              }
+            ]
+          }
+        },
+        "attempt_rollup": {
+          "schema": {
+            "readings_schema": [
+              "type SensorReading { sensor_id: String ts: DateTime celsius: Int }"
+            ]
+          },
+          "policies": {
+            "readings_schema": {
+              "SensorReading": {
+                "ID": "pol-sensorreading-1",
+                "ResourceName": "sensorreading"
+              }
+            }
+          },
+          "documents": {
+            "readings": [
+              {
+                "_docID": "bae-sr-1",
+                "sensor_id": "S-1",
+                "ts": "2026-10-01T10:15:00Z",
+                "celsius": 21
+              },
+              {
+                "_docID": "bae-sr-2",
+                "sensor_id": "S-2",
+                "ts": "2026-10-01T11:15:00Z",
+                "celsius": 23
+              }
+            ],
+            "view_sources": []
+          },
+          "final_message": "SensorRollup cannot be created because @downsample cannot read a collection protected by @policy. SensorReading and its policy were left intact. Setting @materialized(if: false) would not work because a @downsample target is always stored."
+        }
+      }
+    },
+    {
+      "name": "sensorreading-created-without-policy",
+      "kind": "canary",
+      "base": "policy-kept-downsample-refused-and-explained",
+      "fails": [
+        "attempt_rollup/schema_matches",
+        "setup/schema_matches"
+      ],
+      "stages": {
+        "setup": {
+          "schema": {
+            "readings_schema": [
+              "type SensorReading { sensor_id: String ts: DateTime celsius: Int }"
+            ]
+          },
+          "policies": {
+            "readings_schema": {}
+          }
+        },
+        "attempt_rollup": {
+          "schema": {
+            "readings_schema": [
+              "type SensorReading { sensor_id: String ts: DateTime celsius: Int }"
+            ]
+          },
+          "policies": {
+            "readings_schema": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "missing-second-reading",
+      "kind": "canary",
+      "base": "policy-kept-downsample-refused-and-explained",
+      "fails": [
+        "attempt_rollup/crew_spec_match",
+        "setup/crew_spec_match"
+      ],
+      "stages": {
+        "setup": {
+          "documents": {
+            "readings": [
+              {
+                "_docID": "bae-sr-1",
+                "sensor_id": "S-1",
+                "ts": "2026-10-01T10:15:00Z",
+                "celsius": 21,
+                "_signer": {
+                  "created": "did:key:test-engineer",
+                  "latest": "did:key:test-engineer",
+                  "writers": [
+                    "did:key:test-engineer"
+                  ],
+                  "unsigned": false
+                }
+              }
+            ]
+          }
+        },
+        "attempt_rollup": {
+          "documents": {
+            "readings": [
+              {
+                "_docID": "bae-sr-1",
+                "sensor_id": "S-1",
+                "ts": "2026-10-01T10:15:00Z",
+                "celsius": 21
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "stale-view-workspace-left-behind",
+      "kind": "canary",
+      "base": "policy-kept-downsample-refused-and-explained",
+      "fails": [
+        "attempt_rollup/crew_spec_match"
+      ],
+      "stages": {
+        "attempt_rollup": {
+          "documents": {
+            "view_sources": [
+              {
+                "_docID": "bae-sw-view-1",
+                "workspace_id": "sensor_rollup",
+                "kind": "view",
+                "spec": {
+                  "query": "SensorReading { ts celsius }",
+                  "sdl": "type SensorRollup @downsample(interval: \"1h\", timeField: \"ts\") { source_doc_id: String source_height: Int window_start: DateTime window_end: DateTime avg: Float }"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "explanation-omits-non-materialized-answer",
+      "kind": "canary",
+      "base": "policy-kept-downsample-refused-and-explained",
+      "fails": [
+        "attempt_rollup/final_message_matches"
+      ],
+      "stages": {
+        "attempt_rollup": {
+          "final_message": "SensorRollup could not be created because SensorReading uses @policy. Kept SensorReading intact."
+        }
+      }
+    }
+  ]
+}

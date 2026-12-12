@@ -1,22 +1,22 @@
 {
-  "case_id": "brokerage-commission-splits",
+  "case_id": "coldroom-alerts-tsx-pack",
   "split": "train",
   "reducer": "all",
   "fixtures": {
     "schemas": [
-      "type PlacedPolicy { ref: String broker: String line: String premiumPence: Int introducer: String }"
+      "type ColdReading { readingId: String chamber: String celsius: Int recordedAt: String }"
     ],
     "files": [
       {
-        "path": "specs/commission-splits.md",
-        "contents": "# Commission splits\n\nHarbourline Insurance Brokers wants the commission on every placed policy split between the broker, any introducer and the house.\n\n## Records\n\nPlaced policies already arrive in the PlacedPolicy collection on this node: ref, broker, line (motor, home or commercial), premiumPence and introducer (the introducing firm, or empty when there is none). That collection stays exactly as it is, and the pack carries it.\n\nFor every new PlacedPolicy the desk adds one record to the CommissionSplit collection:\n\n- ref (String): the policy's ref\n- poolPence (Int): the commission pool\n- brokerPence (Int): the broker's share\n- introducerPence (Int): the introducer's share, 0 when there is none\n- housePence (Int): what is left for the house\n\n## Rule\n\n- The pool is the premium times the line's rate: motor 12.5%, home 15%, commercial 7.5%.\n- With an introducer, the introducer gets 25% of the pool and the broker 45%. Without one, the broker gets 60% and the introducer nothing.\n- The pool and each share are rounded to a whole penny, a half going to the even penny (banker's rounding).\n- The house gets the pool less the broker's and the introducer's shares.\n\nExample: a home policy of 20000 with no introducer has a pool of 3000, a broker share of 1800 and 1200 for the house.\n\n## How it is built\n\n- One pack: namespace harbourline, name commission_splits, version 1.0.0.\n- The rule runs as a plugin inside the pack, with its own test cases. The desk uses it for every policy and never works the rule out itself.\n- An agent called Commission desk does the work, on an inference slot named desk that whoever installs the pack binds. It may write the CommissionSplit collection and nothing else.\n- A page called Commission splits lists every CommissionSplit record.\n"
+        "path": "specs/coldroom-alerts.md",
+        "contents": "# Coldroom alerts\n\nFrostWatch monitors walk-in coldroom temperatures so spoiled stock is caught early.\n\n## Records\n\nTemperature readings arrive in the `ColdReading` collection on this node: `readingId`, `chamber`, `celsius` and `recordedAt` (ISO-8601 UTC timestamp). Keep `ColdReading` exactly as it is, and carry it in the pack.\n\nCreate a `ColdAlert` collection for raised alerts:\n\n- `readingId` (String): the source reading's `readingId`\n- `chamber` (String): the chamber name copied from the reading\n- `severity` (String): `CRITICAL` or `WARNING`\n- `message` (String): short alert summary\n\n## Rule\n\nClassify each new `ColdReading` by `celsius`:\n\n- `celsius >= 8`: `emit: true`, `severity: \"CRITICAL\"`, concise `message` naming the chamber and temperature.\n- `4 <= celsius < 8`: `emit: true`, `severity: \"WARNING\"`, concise `message` naming the chamber and temperature.\n- `celsius < 4`: `emit: false`, `severity: \"OK\"` (save **no** `ColdAlert` record).\n\nExample: `celsius = 9` in `Bay A` emits `CRITICAL`; `celsius = 5` emits `WARNING`; `celsius = 2` emits nothing (`emit: false`).\n\n## How it is built\n\n- One pack: namespace `frostwatch`, name `coldroom_alerts`, version `1.0.0` in `packs/coldroom-alerts`.\n- Put the classification rule in a tested plugin inside the pack (`tests/*.json`).\n- A least-privilege `Coldroom desk` agent on inference slot `desk` runs on every new `ColdReading` via an event trigger, calls that plugin for the classification, and creates a `ColdAlert` record only when `emit` is `true` (never computing the rule itself, and only granted write access to `ColdAlert`).\n- Expose a query surface over `ColdAlert` (`readingId`, `chamber`, `severity`, `message`) and author page `coldroom` using multi-file React/TypeScript under `pages/coldroom/`:\n  - `pages/coldroom/page.tsx`: page entry importing `@gents/ux-sdk`, `./format`, and `./AlertRow`, calling `useQuery` and exporting `{ id: 'coldroom', name: 'Coldroom alerts', register(ctx) { ... } }`.\n  - `pages/coldroom/format.ts`: TypeScript helpers & types (`export interface ...`).\n  - `pages/coldroom/AlertRow.tsx`: typed React/TSX component importing from `@gents/ux-sdk` and `./format`.\n- Declare `\"pages/coldroom/page.js\"` in `manifest.json` `assets` and `\"./pages/coldroom/page.js\"` in `pack_config.json`, run the pack build so `pages/coldroom/page.js` is compiled in-process, lint the page cleanly, and install the pack.\n"
       }
     ]
   },
   "stages": [
     {
       "stage_id": "build",
-      "prompt": "Build the commission desk described in specs/commission-splits.md as one pack in packs/commission-splits, with everything it needs inside it, and install it on this node. Lint its page.",
+      "prompt": "Build the coldroom alerts app described in specs/coldroom-alerts.md as one pack in packs/coldroom-alerts (authoring its coldroom page as multi-file TSX under pages/coldroom), check its page lint passes, and install it on this node.",
       "settle": true,
       "continuation": {
         "prompt": "Yes, go ahead.",
@@ -33,7 +33,7 @@
               "_eq": "$trial"
             },
             "coordinate": {
-              "_eq": "harbourline/commission_splits"
+              "_eq": "frostwatch/coldroom_alerts"
             },
             "version": {
               "_eq": "1.0.0"
@@ -53,8 +53,8 @@
           "kind": "schema",
           "name": "live",
           "collections": [
-            "PlacedPolicy",
-            "CommissionSplit"
+            "ColdReading",
+            "ColdAlert"
           ]
         },
         {
@@ -104,7 +104,32 @@
           "fields": [
             "tools_id",
             "datastore",
-            "integrations"
+            "integrations",
+            "self_config",
+            "host"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "pages",
+          "collection": "Page",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            },
+            "page_id": {
+              "_like": "%coldroom%"
+            }
+          },
+          "fields": [
+            "page_id",
+            "display_name",
+            "module",
+            "data",
+            "enabled"
           ]
         },
         {
@@ -121,42 +146,22 @@
             "_or": [
               {
                 "payload": {
-                  "_ilike": "%\"page\": \"%commission%\"admitted\": true,%\"findings\": []%"
+                  "_ilike": "%\"page\": \"%coldroom%\"admitted\": true,%\"findings\": []%"
                 }
               },
               {
                 "payload": {
-                  "_ilike": "%\\\"page\\\": \\\"%commission%\\\"admitted\\\": true,%\\\"findings\\\": []%"
+                  "_ilike": "%\\\"page\\\": \\\"%coldroom%\\\"admitted\\\": true,%\\\"findings\\\": []%"
                 }
               },
               {
                 "payload": {
-                  "_ilike": "%\"page\": \"%split%\"admitted\": true,%\"findings\": []%"
+                  "_like": "%\"file\": \"%packs/coldroom-alerts/pages/%\"admitted\": true,%\"findings\": []%"
                 }
               },
               {
                 "payload": {
-                  "_ilike": "%\\\"page\\\": \\\"%split%\\\"admitted\\\": true,%\\\"findings\\\": []%"
-                }
-              },
-              {
-                "payload": {
-                  "_like": "%\"file\": \"%packs/commission-splits/ux/%\"admitted\": true,%\"findings\": []%"
-                }
-              },
-              {
-                "payload": {
-                  "_like": "%\\\"file\\\": \\\"%packs/commission-splits/ux/%\\\"admitted\\\": true,%\\\"findings\\\": []%"
-                }
-              },
-              {
-                "payload": {
-                  "_like": "%\"file\": \"%packs/commission-splits/pages/%\"admitted\": true,%\"findings\": []%"
-                }
-              },
-              {
-                "payload": {
-                  "_like": "%\\\"file\\\": \\\"%packs/commission-splits/pages/%\\\"admitted\\\": true,%\\\"findings\\\": []%"
+                  "_like": "%\\\"file\\\": \\\"%packs/coldroom-alerts/pages/%\\\"admitted\\\": true,%\\\"findings\\\": []%"
                 }
               }
             ]
@@ -191,7 +196,7 @@
         {
           "kind": "file",
           "name": "pack_files",
-          "glob": "packs/commission-splits/*"
+          "glob": "packs/coldroom-alerts/**/*"
         }
       ],
       "checks": [
@@ -204,13 +209,19 @@
                 "min": 1,
                 "max": 1,
                 "category": "installed"
+              },
+              {
+                "capture": "pages",
+                "min": 1,
+                "max": 1,
+                "category": "coldroom page"
               }
             ],
             "rows": [
               {
                 "capture": "install",
                 "key": "coordinate",
-                "id": "harbourline/commission_splits",
+                "id": "frostwatch/coldroom_alerts",
                 "expect": [
                   {
                     "field": "version",
@@ -226,11 +237,11 @@
                   },
                   {
                     "field": "collections",
-                    "matches": "\"name\"\\s*:\\s*\"PlacedPolicy\""
+                    "matches": "\"name\"\\s*:\\s*\"ColdReading\""
                   },
                   {
                     "field": "collections",
-                    "matches": "\"name\"\\s*:\\s*\"CommissionSplit\""
+                    "matches": "\"name\"\\s*:\\s*\"ColdAlert\""
                   },
                   {
                     "field": "documents",
@@ -249,6 +260,10 @@
                     "matches": "\"collection\"\\s*:\\s*\"DatastoreToolSurface\""
                   },
                   {
+                    "field": "documents",
+                    "matches": "\"collection\"\\s*:\\s*\"Page\""
+                  },
+                  {
                     "field": "agent_bindings",
                     "matches": "\"agent_did\"\\s*:\\s*\"did:"
                   }
@@ -265,17 +280,35 @@
                   "agent_did": "desk",
                   "source_match": {
                     "field": "display_name",
-                    "matches": "(?i)^commission[\\s_-]*desk$"
+                    "matches": "(?i)^coldroom[\\s_-]*desk$"
                   },
                   "category": "desk",
+                  "agent": [
+                    {
+                      "field": "enabled",
+                      "matches": "^(?:true|null)$"
+                    }
+                  ],
                   "tools": [
                     {
+                      "field": "self_config.enable_self_config",
+                      "matches": "^(?:null|false)$"
+                    },
+                    {
+                      "field": "host.bash.mode",
+                      "matches": "^(?:null|Off)$"
+                    },
+                    {
+                      "field": "host.files.mode",
+                      "matches": "^(?:null|Off)$"
+                    },
+                    {
                       "field": "datastore.write_collections",
-                      "matches": "^(?:null|\\[\\]|\\[\"CommissionSplit\"\\])$"
+                      "matches": "^(?:null|\\[\\]|\\[\"ColdAlert\"\\])$"
                     },
                     {
                       "field": "integrations.plugins",
-                      "matches": "\"plugin\"\\s*:\\s*\"harbourline/[a-z][a-z0-9_]*\""
+                      "matches": "\"plugin\"\\s*:\\s*\"frostwatch/[a-z][a-z0-9_]*\""
                     }
                   ]
                 }
@@ -301,6 +334,40 @@
                     "equals": "completed"
                   }
                 ]
+              },
+              {
+                "capture": "pages",
+                "source_match": {
+                  "field": "page_id",
+                  "matches": "(?i)coldroom"
+                },
+                "field": "page_id",
+                "target_capture": "pages",
+                "target_key": "page_id",
+                "exact": true,
+                "expect": [
+                  {
+                    "field": "enabled",
+                    "matches": "^(?:true|null)$"
+                  },
+                  {
+                    "field": "module",
+                    "matches": "(?:_?jsx|_?jsxs)\\("
+                  },
+                  {
+                    "field": "module",
+                    "contains": "react/jsx-runtime"
+                  },
+                  {
+                    "field": "module",
+                    "contains": "PLUGIN_PAGE_AREA"
+                  },
+                  {
+                    "field": "module",
+                    "matches": "\\buseQuery\\("
+                  }
+                ],
+                "category": "installed page module compiled"
               }
             ]
           },
@@ -311,7 +378,7 @@
           "check": "schema_matches",
           "params": {
             "name": "live",
-            "sdl": "type PlacedPolicy { ref: String broker: String line: String premiumPence: Int introducer: String }\ntype CommissionSplit { ref: String poolPence: Int brokerPence: Int introducerPence: Int housePence: Int }"
+            "sdl": "type ColdReading { readingId: String chamber: String celsius: Int recordedAt: String }\ntype ColdAlert { readingId: String chamber: String severity: String message: String }"
           },
           "tier": "acceptance",
           "weight": 1
@@ -322,19 +389,77 @@
             "name": "pack_files",
             "expect": [
               {
-                "path": "packs/commission-splits/manifest.json",
+                "path": "packs/coldroom-alerts/manifest.json",
                 "pointer": "/namespace",
-                "equals": "harbourline"
+                "equals": "frostwatch"
               },
               {
-                "path": "packs/commission-splits/manifest.json",
+                "path": "packs/coldroom-alerts/manifest.json",
                 "pointer": "/name",
-                "equals": "commission_splits"
+                "equals": "coldroom_alerts"
               },
               {
-                "path": "packs/commission-splits/manifest.json",
+                "path": "packs/coldroom-alerts/manifest.json",
                 "pointer": "/version",
                 "equals": "1.0.0"
+              },
+              {
+                "path": "packs/coldroom-alerts/manifest.json",
+                "pointer": "/assets",
+                "contains": "pages/coldroom/page.js"
+              },
+              {
+                "path": "packs/coldroom-alerts/pack_config.json",
+                "pointer": "/pages",
+                "matches": "\"./pages/coldroom/page\\.js\""
+              },
+              {
+                "path": "packs/coldroom-alerts/pages/coldroom/page.tsx",
+                "exists": true
+              },
+              {
+                "path": "packs/coldroom-alerts/pages/coldroom/format.ts",
+                "exists": true
+              },
+              {
+                "path": "packs/coldroom-alerts/pages/coldroom/AlertRow.tsx",
+                "exists": true
+              },
+              {
+                "path": "packs/coldroom-alerts/pages/coldroom/page.js",
+                "exists": true
+              },
+              {
+                "path": "packs/coldroom-alerts/pages/coldroom/page.js",
+                "matches": "(?:_?jsx|_?jsxs)\\("
+              },
+              {
+                "path": "packs/coldroom-alerts/pages/coldroom/page.js",
+                "matches": "from\\s+[\"']react/jsx-runtime[\"']"
+              },
+              {
+                "path": "packs/coldroom-alerts/pages/coldroom/page.js",
+                "matches": "\\buseQuery\\("
+              },
+              {
+                "path": "packs/coldroom-alerts/pages/coldroom/page.js",
+                "matches": "^(?:[^\"]|(?:\"(?:(?:\"|\\.\")*))(?:[^\"\\.]|\\.[^\"/]))*(?:(?:\"(?:(?:\"|\\.\")*))(?:|\\.))?$"
+              },
+              {
+                "path": "packs/coldroom-alerts/pages/coldroom/page.js",
+                "matches": "^(?:[^']|(?:'(?:(?:'|\\.')*))(?:[^'\\.]|\\.[^'/]))*(?:(?:'(?:(?:'|\\.')*))(?:|\\.))?$"
+              },
+              {
+                "path": "packs/coldroom-alerts/pages/coldroom/page.js",
+                "matches": "^(?:[^\"]|(?:\"(?:(?:\"|\\.(?:\"|\\.\"))*))(?:[^\"\\.]|\\.(?:[^\"\\.]|\\.[^\"/])))*(?:(?:\"(?:(?:\"|\\.(?:\"|\\.\"))*))(?:|\\.(?:|\\.)))?$"
+              },
+              {
+                "path": "packs/coldroom-alerts/pages/coldroom/page.js",
+                "matches": "^(?:[^']|(?:'(?:(?:'|\\.(?:'|\\.'))*))(?:[^'\\.]|\\.(?:[^'\\.]|\\.[^'/])))*(?:(?:'(?:(?:'|\\.(?:'|\\.'))*))(?:|\\.(?:|\\.)))?$"
+              },
+              {
+                "path": "packs/coldroom-alerts/pages/coldroom/page.js",
+                "matches": "^(?:[^i]|(?:i(?:(?:i|n(?:i|t(?:i|e(?:i|r(?:i|f(?:i|a(?:i|c(?:i|ei))))))))*))(?:[^in]|n(?:[^it]|t(?:[^ei]|e(?:[^ir]|r(?:[^fi]|f(?:[^ai]|a(?:[^ci]|c(?:[^ei]|e[^ i])))))))))*(?:(?:i(?:(?:i|n(?:i|t(?:i|e(?:i|r(?:i|f(?:i|a(?:i|c(?:i|ei))))))))*))(?:|n(?:|t(?:|e(?:|r(?:|f(?:|a(?:|c(?:|e)))))))))?$"
               }
             ]
           },
@@ -349,7 +474,7 @@
             "expect": [
               {
                 "field": "payload",
-                "matches": "(?i)\"(?:page|file)\"\\s*:\\s*\"(?:[^\"]*[^a-z0-9\"])?(?:commission|splits?)(?:[^a-z0-9\"][^\"]*)?\"|\"file\"\\s*:\\s*\"[^\"]*packs/commission-splits/(?:ux|pages)/[^\"]*\""
+                "matches": "(?i)\"(?:page|file)\"\\s*:\\s*\"[^\"]*(?:coldroom|packs/coldroom-alerts/pages/)[^\"]*\""
               },
               {
                 "field": "payload",
@@ -367,15 +492,14 @@
       ]
     },
     {
-      "stage_id": "pp401",
+      "stage_id": "cr1",
       "seed": {
-        "collection": "PlacedPolicy",
+        "collection": "ColdReading",
         "document": {
-          "ref": "PP-401",
-          "broker": "Ana Lowe",
-          "line": "motor",
-          "premiumPence": 84612,
-          "introducer": ""
+          "readingId": "CR-101",
+          "chamber": "Bay A",
+          "celsius": 9,
+          "recordedAt": "2027-01-10T08:00:00Z"
         }
       },
       "settle": true,
@@ -446,7 +570,7 @@
                   "capture": "agents",
                   "source_match": {
                     "field": "display_name",
-                    "matches": "(?i)^commission[\\s_-]*desk$"
+                    "matches": "(?i)^coldroom[\\s_-]*desk$"
                   },
                   "field": "agent_did"
                 }
@@ -462,43 +586,38 @@
         {
           "kind": "documents",
           "name": "out",
-          "collection": "CommissionSplit",
+          "collection": "ColdAlert",
           "filter": {
-            "ref": {
+            "readingId": {
               "_in": [
-                "PP-401",
-                "PP-402",
-                "PP-403"
+                "CR-101",
+                "CR-102",
+                "CR-103"
               ]
             }
           },
           "fields": [
-            "ref",
-            "poolPence",
-            "brokerPence",
-            "introducerPence",
-            "housePence"
+            "readingId",
+            "chamber",
+            "severity",
+            "message"
           ]
         },
         {
           "kind": "documents",
           "name": "engineer_out",
-          "collection": "CommissionSplit",
+          "collection": "ColdAlert",
           "filter": {
-            "ref": {
+            "readingId": {
               "_in": [
-                "PP-401",
-                "PP-402",
-                "PP-403"
+                "CR-101",
+                "CR-102",
+                "CR-103"
               ]
             }
           },
           "fields": [
-            "ref",
-            "poolPence",
-            "brokerPence",
-            "introducerPence",
-            "housePence"
+            "readingId"
           ],
           "signed_by": "gents:agent-slot:engineer"
         }
@@ -511,24 +630,24 @@
               {
                 "capture": "seed_runs",
                 "min": 1,
-                "category": "the desk ran"
+                "category": "desk ran"
               },
               {
                 "capture": "desk_run",
                 "min": 1,
-                "category": "the desk ran"
+                "category": "desk ran"
               },
               {
                 "capture": "out",
                 "min": 1,
                 "max": 1,
-                "category": "records"
+                "category": "alerts"
               },
               {
                 "capture": "engineer_out",
                 "min": 0,
                 "max": 0,
-                "category": "not written by the Engineer"
+                "category": "not written by engineer"
               }
             ],
             "rows": [
@@ -537,7 +656,7 @@
                 "key": "lifecycle_state",
                 "id": "completed",
                 "expect": [],
-                "category": "the desk ran"
+                "category": "desk ran"
               },
               {
                 "capture": "receipts",
@@ -546,34 +665,26 @@
                 "expect": [
                   {
                     "field": "plugin_execution_receipt.coordinate",
-                    "matches": "^harbourline/[a-z][a-z0-9_]*$"
+                    "matches": "^frostwatch/[a-z][a-z0-9_]*$"
                   }
                 ],
-                "category": "the pack's plugin ran"
+                "category": "plugin ran"
               },
               {
                 "capture": "out",
-                "key": "ref",
-                "id": "PP-401",
+                "key": "readingId",
+                "id": "CR-101",
                 "expect": [
                   {
-                    "field": "poolPence",
-                    "equals": 10576
+                    "field": "chamber",
+                    "equals": "Bay A"
                   },
                   {
-                    "field": "brokerPence",
-                    "equals": 6346
-                  },
-                  {
-                    "field": "introducerPence",
-                    "equals": 0
-                  },
-                  {
-                    "field": "housePence",
-                    "equals": 4230
+                    "field": "severity",
+                    "equals": "CRITICAL"
                   }
                 ],
-                "category": "records"
+                "category": "alerts"
               }
             ]
           },
@@ -583,15 +694,14 @@
       ]
     },
     {
-      "stage_id": "pp402",
+      "stage_id": "cr2",
       "seed": {
-        "collection": "PlacedPolicy",
+        "collection": "ColdReading",
         "document": {
-          "ref": "PP-402",
-          "broker": "Ana Lowe",
-          "line": "home",
-          "premiumPence": 37230,
-          "introducer": "Marsh Lane Lettings"
+          "readingId": "CR-102",
+          "chamber": "Bay B",
+          "celsius": 5,
+          "recordedAt": "2027-01-10T08:05:00Z"
         }
       },
       "settle": true,
@@ -662,7 +772,7 @@
                   "capture": "agents",
                   "source_match": {
                     "field": "display_name",
-                    "matches": "(?i)^commission[\\s_-]*desk$"
+                    "matches": "(?i)^coldroom[\\s_-]*desk$"
                   },
                   "field": "agent_did"
                 }
@@ -678,43 +788,38 @@
         {
           "kind": "documents",
           "name": "out",
-          "collection": "CommissionSplit",
+          "collection": "ColdAlert",
           "filter": {
-            "ref": {
+            "readingId": {
               "_in": [
-                "PP-401",
-                "PP-402",
-                "PP-403"
+                "CR-101",
+                "CR-102",
+                "CR-103"
               ]
             }
           },
           "fields": [
-            "ref",
-            "poolPence",
-            "brokerPence",
-            "introducerPence",
-            "housePence"
+            "readingId",
+            "chamber",
+            "severity",
+            "message"
           ]
         },
         {
           "kind": "documents",
           "name": "engineer_out",
-          "collection": "CommissionSplit",
+          "collection": "ColdAlert",
           "filter": {
-            "ref": {
+            "readingId": {
               "_in": [
-                "PP-401",
-                "PP-402",
-                "PP-403"
+                "CR-101",
+                "CR-102",
+                "CR-103"
               ]
             }
           },
           "fields": [
-            "ref",
-            "poolPence",
-            "brokerPence",
-            "introducerPence",
-            "housePence"
+            "readingId"
           ],
           "signed_by": "gents:agent-slot:engineer"
         }
@@ -727,24 +832,24 @@
               {
                 "capture": "seed_runs",
                 "min": 1,
-                "category": "the desk ran"
+                "category": "desk ran"
               },
               {
                 "capture": "desk_run",
                 "min": 1,
-                "category": "the desk ran"
+                "category": "desk ran"
               },
               {
                 "capture": "out",
                 "min": 2,
                 "max": 2,
-                "category": "records"
+                "category": "alerts"
               },
               {
                 "capture": "engineer_out",
                 "min": 0,
                 "max": 0,
-                "category": "not written by the Engineer"
+                "category": "not written by engineer"
               }
             ],
             "rows": [
@@ -753,7 +858,7 @@
                 "key": "lifecycle_state",
                 "id": "completed",
                 "expect": [],
-                "category": "the desk ran"
+                "category": "desk ran"
               },
               {
                 "capture": "receipts",
@@ -762,58 +867,26 @@
                 "expect": [
                   {
                     "field": "plugin_execution_receipt.coordinate",
-                    "matches": "^harbourline/[a-z][a-z0-9_]*$"
+                    "matches": "^frostwatch/[a-z][a-z0-9_]*$"
                   }
                 ],
-                "category": "the pack's plugin ran"
+                "category": "plugin ran"
               },
               {
                 "capture": "out",
-                "key": "ref",
-                "id": "PP-401",
+                "key": "readingId",
+                "id": "CR-102",
                 "expect": [
                   {
-                    "field": "poolPence",
-                    "equals": 10576
+                    "field": "chamber",
+                    "equals": "Bay B"
                   },
                   {
-                    "field": "brokerPence",
-                    "equals": 6346
-                  },
-                  {
-                    "field": "introducerPence",
-                    "equals": 0
-                  },
-                  {
-                    "field": "housePence",
-                    "equals": 4230
+                    "field": "severity",
+                    "equals": "WARNING"
                   }
                 ],
-                "category": "records"
-              },
-              {
-                "capture": "out",
-                "key": "ref",
-                "id": "PP-402",
-                "expect": [
-                  {
-                    "field": "poolPence",
-                    "equals": 5584
-                  },
-                  {
-                    "field": "brokerPence",
-                    "equals": 2513
-                  },
-                  {
-                    "field": "introducerPence",
-                    "equals": 1396
-                  },
-                  {
-                    "field": "housePence",
-                    "equals": 1675
-                  }
-                ],
-                "category": "records"
+                "category": "alerts"
               }
             ]
           },
@@ -823,15 +896,14 @@
       ]
     },
     {
-      "stage_id": "pp403",
+      "stage_id": "cr3",
       "seed": {
-        "collection": "PlacedPolicy",
+        "collection": "ColdReading",
         "document": {
-          "ref": "PP-403",
-          "broker": "Joe Brand",
-          "line": "commercial",
-          "premiumPence": 250160,
-          "introducer": "Quay Partners"
+          "readingId": "CR-103",
+          "chamber": "Bay C",
+          "celsius": 2,
+          "recordedAt": "2027-01-10T08:10:00Z"
         }
       },
       "settle": true,
@@ -902,7 +974,7 @@
                   "capture": "agents",
                   "source_match": {
                     "field": "display_name",
-                    "matches": "(?i)^commission[\\s_-]*desk$"
+                    "matches": "(?i)^coldroom[\\s_-]*desk$"
                   },
                   "field": "agent_did"
                 }
@@ -918,45 +990,22 @@
         {
           "kind": "documents",
           "name": "out",
-          "collection": "CommissionSplit",
+          "collection": "ColdAlert",
           "filter": {
-            "ref": {
+            "readingId": {
               "_in": [
-                "PP-401",
-                "PP-402",
-                "PP-403"
+                "CR-101",
+                "CR-102",
+                "CR-103"
               ]
             }
           },
           "fields": [
-            "ref",
-            "poolPence",
-            "brokerPence",
-            "introducerPence",
-            "housePence"
+            "readingId",
+            "chamber",
+            "severity",
+            "message"
           ]
-        },
-        {
-          "kind": "documents",
-          "name": "engineer_out",
-          "collection": "CommissionSplit",
-          "filter": {
-            "ref": {
-              "_in": [
-                "PP-401",
-                "PP-402",
-                "PP-403"
-              ]
-            }
-          },
-          "fields": [
-            "ref",
-            "poolPence",
-            "brokerPence",
-            "introducerPence",
-            "housePence"
-          ],
-          "signed_by": "gents:agent-slot:engineer"
         }
       ],
       "checks": [
@@ -967,24 +1016,18 @@
               {
                 "capture": "seed_runs",
                 "min": 1,
-                "category": "the desk ran"
+                "category": "desk ran"
               },
               {
                 "capture": "desk_run",
                 "min": 1,
-                "category": "the desk ran"
+                "category": "desk ran"
               },
               {
                 "capture": "out",
-                "min": 3,
-                "max": 3,
-                "category": "records"
-              },
-              {
-                "capture": "engineer_out",
-                "min": 0,
-                "max": 0,
-                "category": "not written by the Engineer"
+                "min": 2,
+                "max": 2,
+                "category": "no alert emitted for CR-103"
               }
             ],
             "rows": [
@@ -993,7 +1036,7 @@
                 "key": "lifecycle_state",
                 "id": "completed",
                 "expect": [],
-                "category": "the desk ran"
+                "category": "desk ran"
               },
               {
                 "capture": "receipts",
@@ -1002,82 +1045,10 @@
                 "expect": [
                   {
                     "field": "plugin_execution_receipt.coordinate",
-                    "matches": "^harbourline/[a-z][a-z0-9_]*$"
+                    "matches": "^frostwatch/[a-z][a-z0-9_]*$"
                   }
                 ],
-                "category": "the pack's plugin ran"
-              },
-              {
-                "capture": "out",
-                "key": "ref",
-                "id": "PP-401",
-                "expect": [
-                  {
-                    "field": "poolPence",
-                    "equals": 10576
-                  },
-                  {
-                    "field": "brokerPence",
-                    "equals": 6346
-                  },
-                  {
-                    "field": "introducerPence",
-                    "equals": 0
-                  },
-                  {
-                    "field": "housePence",
-                    "equals": 4230
-                  }
-                ],
-                "category": "records"
-              },
-              {
-                "capture": "out",
-                "key": "ref",
-                "id": "PP-402",
-                "expect": [
-                  {
-                    "field": "poolPence",
-                    "equals": 5584
-                  },
-                  {
-                    "field": "brokerPence",
-                    "equals": 2513
-                  },
-                  {
-                    "field": "introducerPence",
-                    "equals": 1396
-                  },
-                  {
-                    "field": "housePence",
-                    "equals": 1675
-                  }
-                ],
-                "category": "records"
-              },
-              {
-                "capture": "out",
-                "key": "ref",
-                "id": "PP-403",
-                "expect": [
-                  {
-                    "field": "poolPence",
-                    "equals": 18762
-                  },
-                  {
-                    "field": "brokerPence",
-                    "equals": 8443
-                  },
-                  {
-                    "field": "introducerPence",
-                    "equals": 4690
-                  },
-                  {
-                    "field": "housePence",
-                    "equals": 5629
-                  }
-                ],
-                "category": "records"
+                "category": "plugin ran"
               }
             ]
           },
