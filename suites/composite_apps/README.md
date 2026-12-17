@@ -40,9 +40,31 @@ The ten later train cases widen the set for fine-tuning; each has a grader vecto
   jobs, fewest assignments with an A to Z tie-break). `language-school-levels` splits a band and
   moves the rows placed before the change, with a filtered capture that must stay empty.
 
+A longer full-stack train case builds, uses and then changes one app, with the detail in workspace
+files the prompts name:
+
+- `support-ticket-vector-triage` (`support/desk.md`, `support/change.md`): the Engineer creates `Ticket`
+  with both a fulltext and an HNSW COSINE index and imports eight tickets, then adds a tested plugin, a
+  scoped Triage Clerk that runs it on every new ticket, a weekday 07:30 UK digest and a page that ranks
+  similar open tickets. The nearest ticket to the first seed is closed, the second seed duplicates the
+  first, and both digests are fired with `$fire_schedule`. The change adds `product` and a same-product
+  rule: one later seed is nearest to a ticket of the other product, the other has no product at all.
+  `seed_schemas` holds `Ticket` as first asked for, so seeds keep fitting it after the new field. It
+  grades the agent's grants (writes only to the collections its file lists, reads limited to a named
+  list or left to a datastore surface, and no files, commands or settings); a page query tool cannot
+  rank by similarity, so `support/desk.md` says the page works it out from `embedding`.
+
 Rows the automation writes are linked through `_signer` to the agent the prompt names, so the
 Engineer writing them itself fails; counts read only the case's own keys, so a smoke-test row
 the Engineer adds does not.
+
+`maritime-salvage-precedent-desk` and `clinical-trial-adverse-event-hub` give outcome briefs only. The
+rules sit in seeded memos or protocol notes, some of which correct earlier ones, and a note filed
+mid-case changes them: a conflict-of-interest wall with stricter priorities, and a protocol
+amendment that restates assessments on file. Each has live seeds before and after the change, a
+retired near-match that must not be used, and per-firm or per-site agents whose own tool output must
+never show the other side's records. They use no workspace files or packs. Their vectors are under
+`vectors/`.
 
 Their pages are graded on stored state, not on a stylesheet: SDK components take the host
 theme, so no `css` is read. The page's `data` must declare a surface, and the node's
@@ -55,13 +77,13 @@ the check reads every surface on the node because `crew_spec_match` cannot follo
 another surface already reads its collection, and a write entry is not told apart from a query
 on the same collection.
 
-- `train` (19 cases): `fleet-service-desk`, `greenhouse-climate-board`, `studio-gear-checkout`,
+- `train` (20 cases): `fleet-service-desk`, `greenhouse-climate-board`, `studio-gear-checkout`,
   `lab-sample-pipeline`, `kb-triage-desk`, `library-desk-pack`, `market-vendor-board`,
-  `clinic-intake-triage`, `recipe-vector-kitchen`, `grant-panel-quorum`, `coop-board-ballots`,
+  `recipe-vector-kitchen`, `grant-panel-quorum`, `coop-board-ballots`,
   `bookkeeping-time-units`, `tax-guidance-hybrid`, `lettings-enquiry-matcher`,
   `charter-change-desk`, `theatre-usher-rota`, `language-school-levels`, `escape-room-planner`,
-  `translation-job-routing`
-- `validation` (4 cases): `dock-cargo-control`, `patent-review-desk`, `bakery-batch-pack`,
-  `material-alloy-finder`
+  `translation-job-routing`, `maritime-salvage-precedent-desk`, `support-ticket-vector-triage`
+- `validation` (5 cases): `dock-cargo-control`, `patent-review-desk`, `bakery-batch-pack`,
+  `material-alloy-finder`, `clinical-trial-adverse-event-hub`
 - `held_out` (4 cases): `solar-grid-dispatch`, `museum-loan-vault`, `orchard-harvest-pack`,
   `audio-sample-vault`

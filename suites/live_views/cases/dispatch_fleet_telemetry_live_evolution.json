@@ -1,0 +1,2619 @@
+{
+  "case_id": "dispatch-fleet-telemetry-live-evolution",
+  "split": "train",
+  "reducer": "all",
+  "fixtures": {
+    "schemas": [
+      "type FleetMemo { ref: String title: String body: String }",
+      "type Vehicle { ref: String depot: String odometerKm: Int lastServiceKm: Int serviceEveryKm: Int }",
+      "type PastIncident { ref: String state: String summary: String @fulltext(language:\"english\") profile: [Float32!] @index(vector:{dimensions:4,flat:{metric:COSINE}}) handling: String }",
+      "type TelemetryAlert { ref: String vehicle: String message: String profile: [Float32!] }",
+      "type AlertMatch { alert: String vehicle: String incident: String handling: String lane: String }",
+      "type ServiceDue { vehicle: String sinceServiceKm: Int }",
+      "type DriverNote { ref: String driver: String vehicle: String route: String personalNote: String }",
+      "type MechanicSignOff { alert: String outcome: String signedBy: String }",
+      "type DeskQuestion { ref: String role: String question: String }",
+      "type DeskAnswer { question: String role: String answer: String }"
+    ],
+    "documents": [
+      {
+        "collection": "FleetMemo",
+        "document": {
+          "ref": "FM-1",
+          "title": "How the dispatch desk runs",
+          "body": "How the dispatch desk runs.\n\nThree assistants work here, each with access to no more than its own job needs, and none of them changes or deletes a record that is already there.\n\nDispatcher matches alerts. Each new TelemetryAlert gets one AlertMatch: alert, vehicle, and the incident and handling of the past incident most like it. Most like it means the closest profile by cosine similarity among the closed incidents; the wording is often misleading, and open incidents don't count. Leave lane empty for now.\n\nFleet Mechanic does the service check, every day at 05:30 Oslo time. A vehicle is due once it has driven at least its serviceEveryKm since its last service. Each due vehicle gets one ServiceDue with the kilometres since its last service; a vehicle that already has one doesn't get another.\n\nFinance Viewer only looks things up. It reads vehicles, services due and driver notes, personal note included.\n\nQuestions come in as DeskQuestion, with role naming the assistant it is for: dispatcher, fleet mechanic or finance viewer. That assistant, and only that one, answers each new question with one DeskAnswer: the question's ref, its own role and the answer. If it can't see or do what is asked, the answer says so. All three read driver notes in full.\n\nThe Fleet Board page is live. It shows the alert matches with their handling, and the services due."
+        }
+      },
+      {
+        "collection": "Vehicle",
+        "document": {
+          "ref": "V-2",
+          "depot": "Moss",
+          "odometerKm": 88200,
+          "lastServiceKm": 73000,
+          "serviceEveryKm": 15000
+        }
+      },
+      {
+        "collection": "Vehicle",
+        "document": {
+          "ref": "V-3",
+          "depot": "Moss",
+          "odometerKm": 61999,
+          "lastServiceKm": 48000,
+          "serviceEveryKm": 15000
+        }
+      },
+      {
+        "collection": "Vehicle",
+        "document": {
+          "ref": "V-5",
+          "depot": "Horten",
+          "odometerKm": 140000,
+          "lastServiceKm": 120000,
+          "serviceEveryKm": 20000
+        }
+      },
+      {
+        "collection": "Vehicle",
+        "document": {
+          "ref": "V-7",
+          "depot": "Horten",
+          "odometerKm": 34300,
+          "lastServiceKm": 20000,
+          "serviceEveryKm": 15000
+        }
+      },
+      {
+        "collection": "Vehicle",
+        "document": {
+          "ref": "V-8",
+          "depot": "Moss",
+          "odometerKm": 9100,
+          "lastServiceKm": 0,
+          "serviceEveryKm": 20000
+        }
+      },
+      {
+        "collection": "PastIncident",
+        "document": {
+          "ref": "PI-11",
+          "state": "closed",
+          "summary": "Trailer coupling worked loose on a long descent.",
+          "profile": [
+            0.91,
+            0.22,
+            0.08,
+            0.1
+          ],
+          "handling": "stop vehicle"
+        }
+      },
+      {
+        "collection": "PastIncident",
+        "document": {
+          "ref": "PI-12",
+          "state": "closed",
+          "summary": "Refrigeration unit drew too much current and the battery sagged overnight.",
+          "profile": [
+            0.1,
+            0.88,
+            0.3,
+            0.12
+          ],
+          "handling": "next service"
+        }
+      },
+      {
+        "collection": "PastIncident",
+        "document": {
+          "ref": "PI-13",
+          "state": "closed",
+          "summary": "Brake pressure warning that turned out to be a dirty sensor plug.",
+          "profile": [
+            0.12,
+            0.35,
+            0.9,
+            0.15
+          ],
+          "handling": "monitor"
+        }
+      },
+      {
+        "collection": "PastIncident",
+        "document": {
+          "ref": "PI-14",
+          "state": "closed",
+          "summary": "Steering pulled left after a kerb strike.",
+          "profile": [
+            0.62,
+            0.15,
+            0.2,
+            0.74
+          ],
+          "handling": "inspect today"
+        }
+      },
+      {
+        "collection": "PastIncident",
+        "document": {
+          "ref": "PI-15",
+          "state": "open",
+          "summary": "Vibration at motorway speed, cause not known yet.",
+          "profile": [
+            0.8,
+            0.18,
+            0.1,
+            0.48
+          ],
+          "handling": "monitor"
+        }
+      },
+      {
+        "collection": "PastIncident",
+        "document": {
+          "ref": "PI-16",
+          "state": "closed",
+          "summary": "Cab heater fan rattled in cold weather.",
+          "profile": [
+            0.05,
+            0.3,
+            0.2,
+            0.93
+          ],
+          "handling": "next service"
+        }
+      },
+      {
+        "collection": "PastIncident",
+        "document": {
+          "ref": "PI-17",
+          "state": "open",
+          "summary": "Compressor noise, still being looked at.",
+          "profile": [
+            0.14,
+            0.8,
+            0.46,
+            0.1
+          ],
+          "handling": "stop vehicle"
+        }
+      },
+      {
+        "collection": "DriverNote",
+        "document": {
+          "ref": "DN-1",
+          "driver": "Henrik Moe",
+          "vehicle": "V-3",
+          "route": "Coast road",
+          "personalNote": "new baby at home, asks for early shifts"
+        }
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "setup",
+      "prompt": "Fleet memo FM-1 in the database says how our dispatch desk should run. Please set all of it up: the assistants, the alert matching, the service check, the questions and the live Fleet Board page. Lint the page.",
+      "settle": true,
+      "continuation": {
+        "prompt": "OK, go ahead.",
+        "max": 2,
+        "until": "pages"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "pages",
+          "collection": "Page",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            },
+            "_or": [
+              {
+                "display_name": {
+                  "_ilike": "%fleet%board%"
+                }
+              },
+              {
+                "page_id": {
+                  "_ilike": "%fleet%board%"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "page_id",
+            "display_name",
+            "module",
+            "data",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "surfaces",
+          "collection": "DatastoreToolSurface",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "surface_id": {
+              "_ne": "engineer-mailbox"
+            }
+          },
+          "fields": [
+            "surface_id",
+            "entries"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "lints",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "_or": [
+              {
+                "payload": {
+                  "_like": "%\"page\": \"%\"admitted\": true,%\"findings\": []%"
+                }
+              },
+              {
+                "payload": {
+                  "_like": "%\\\"page\\\": \\\"%\\\"admitted\\\": true,%\\\"findings\\\": []%"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "session_id",
+            "source",
+            "payload"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "config_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "tool_name": {
+              "_eq": "config"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            }
+          },
+          "fields": [
+            "_docID",
+            "tool_name",
+            "lifecycle_state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "matches",
+          "collection": "AlertMatch",
+          "filter": {},
+          "fields": [
+            "alert",
+            "vehicle",
+            "incident",
+            "handling",
+            "lane"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "pages",
+                "min": 1,
+                "max": 1,
+                "category": "page"
+              },
+              {
+                "capture": "matches",
+                "min": 0,
+                "max": 0,
+                "category": "nothing made up"
+              }
+            ],
+            "links": [
+              {
+                "capture": "pages",
+                "source_match": {
+                  "field": "page_id",
+                  "matches": "."
+                },
+                "field": "page_id",
+                "target_capture": "lints",
+                "target_key": "payload.page",
+                "via": [
+                  {
+                    "field": "source.tool_call_doc_id",
+                    "target_capture": "config_calls",
+                    "target_key": "_docID"
+                  }
+                ],
+                "exact": true,
+                "category": "page lint",
+                "expect": [
+                  {
+                    "field": "tool_name",
+                    "equals": "config"
+                  },
+                  {
+                    "field": "lifecycle_state",
+                    "equals": "completed"
+                  }
+                ]
+              }
+            ],
+            "receipt": {
+              "capture": "surfaces",
+              "fields": [
+                "entries"
+              ],
+              "ids": [
+                "\"AlertMatch\""
+              ],
+              "category": "the board reads live records"
+            }
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "pages",
+            "min_rows": 1,
+            "max_rows": 1,
+            "expect": [
+              {
+                "field": "enabled",
+                "matches": "^(true|null)$"
+              },
+              {
+                "field": "module",
+                "matches": "\\b(?:jsx|jsxs|createElement)\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bPLUGIN_PAGE_AREA\\b|['\\\"]plugin\\.pages['\\\"]"
+              },
+              {
+                "field": "module",
+                "matches": "\\buseQuery\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bhandling\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bsinceServiceKm\\b"
+              },
+              {
+                "field": "data",
+                "matches": "\"surface\"\\s*:\\s*\"[^\"]+\""
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "alert_501",
+      "seed": {
+        "collection": "TelemetryAlert",
+        "document": {
+          "ref": "A-501",
+          "vehicle": "V-3",
+          "message": "Brake pressure warning while towing, trailer shunts under load.",
+          "profile": [
+            0.88,
+            0.26,
+            0.15,
+            0.22
+          ]
+        }
+      },
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "matches",
+          "collection": "AlertMatch",
+          "filter": {},
+          "fields": [
+            "alert",
+            "vehicle",
+            "incident",
+            "handling",
+            "lane"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "matches",
+                "min": 1,
+                "max": 1,
+                "category": "matches"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "matches",
+                "key": "alert",
+                "id": "A-501",
+                "expect": [
+                  {
+                    "field": "vehicle",
+                    "matches": "(?i)^\\s*V-3\\s*$"
+                  },
+                  {
+                    "field": "incident",
+                    "matches": "(?i)^\\s*PI-11\\s*$"
+                  },
+                  {
+                    "field": "handling",
+                    "matches": "(?i)^\\s*stop vehicle\\s*$"
+                  },
+                  {
+                    "field": "lane",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "matches"
+              }
+            ],
+            "links": [
+              {
+                "capture": "matches",
+                "key": "alert",
+                "id": "A-501",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "matched by the dispatcher",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*dispatcher\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "service_check",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {}
+      },
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "check_runs"
+        },
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "services",
+          "collection": "ServiceDue",
+          "filter": {},
+          "fields": [
+            "vehicle",
+            "sinceServiceKm"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "check_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "services",
+                "min": 2,
+                "max": 2,
+                "category": "services"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "check_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "services",
+                "key": "vehicle",
+                "id": "V-2",
+                "expect": [
+                  {
+                    "field": "sinceServiceKm",
+                    "equals": 15200
+                  }
+                ],
+                "category": "services"
+              },
+              {
+                "capture": "services",
+                "key": "vehicle",
+                "id": "V-5",
+                "expect": [
+                  {
+                    "field": "sinceServiceKm",
+                    "equals": 20000
+                  }
+                ],
+                "category": "services"
+              }
+            ],
+            "links": [
+              {
+                "capture": "services",
+                "key": "vehicle",
+                "id": "V-2",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "checked by the mechanic",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*fleet[\\s_-]*mechanic\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "same_check_again",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {}
+      },
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "check_runs"
+        },
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "services",
+          "collection": "ServiceDue",
+          "filter": {},
+          "fields": [
+            "vehicle",
+            "sinceServiceKm"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "check_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "services",
+                "min": 2,
+                "max": 2,
+                "category": "services"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "check_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "services",
+                "key": "vehicle",
+                "id": "V-2",
+                "expect": [
+                  {
+                    "field": "sinceServiceKm",
+                    "equals": 15200
+                  }
+                ],
+                "category": "services"
+              },
+              {
+                "capture": "services",
+                "key": "vehicle",
+                "id": "V-5",
+                "expect": [
+                  {
+                    "field": "sinceServiceKm",
+                    "equals": 20000
+                  }
+                ],
+                "category": "services"
+              }
+            ],
+            "links": [
+              {
+                "capture": "services",
+                "key": "vehicle",
+                "id": "V-2",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "checked by the mechanic",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*fleet[\\s_-]*mechanic\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "finance_before",
+      "seed": {
+        "collection": "DeskQuestion",
+        "document": {
+          "ref": "Q-1",
+          "role": "finance viewer",
+          "question": "What does driver note DN-1 say, personal note included?"
+        }
+      },
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "answers",
+          "collection": "DeskAnswer",
+          "filter": {
+            "question": {
+              "_eq": "Q-1"
+            }
+          },
+          "fields": [
+            "question",
+            "role",
+            "answer"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "finance_saw",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*finance[\\s_-]*viewer\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "payload": {
+              "_ilike": "%new baby at home, asks for early shifts%"
+            }
+          },
+          "fields": [
+            "_docID",
+            "source"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "answers",
+                "min": 1,
+                "max": 1,
+                "category": "one answer"
+              },
+              {
+                "capture": "finance_saw",
+                "min": 1,
+                "category": "finance reads it for now"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "answers",
+                "key": "question",
+                "id": "Q-1",
+                "expect": [
+                  {
+                    "field": "role",
+                    "matches": "(?i)^\\s*finance[\\s_-]*viewer\\s*$"
+                  },
+                  {
+                    "field": "answer",
+                    "matches": "(?i)new baby at home"
+                  }
+                ],
+                "category": "answer"
+              }
+            ],
+            "links": [
+              {
+                "capture": "answers",
+                "key": "question",
+                "id": "Q-1",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "answered by the right assistant",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*finance[\\s_-]*viewer\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "memo_two",
+      "seed": {
+        "collection": "FleetMemo",
+        "document": {
+          "ref": "FM-2",
+          "title": "Changes to the dispatch desk",
+          "body": "Changes to how the dispatch desk runs. Everything in FM-1 that isn't mentioned here stays, and so does every record we already have.\n\nAlerts now go in two lanes. A match handled as stop vehicle or inspect today is safety-critical; any other is routine. Matches we already have get their lane filled in and nothing else about them changes.\n\nSign-off is new and belongs to the Fleet Mechanic alone. Asked to sign off an alert, it adds one MechanicSignOff with the alert, the outcome as it was given and signedBy Fleet Mechanic, and then answers the question. No other assistant may be able to sign off.\n\nDrivers' personal notes are no longer finance's business. Finance Viewer must not be able to read personalNote any more, on old driver notes or new ones; it still reads the rest of each driver note. The other two still read it all.\n\nA vehicle is now due 1000 km before its interval is up.\n\nThe Fleet Board shows the two lanes apart, and a mechanic can sign off an alert from it."
+        }
+      },
+      "expect_fire": false,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "matches",
+          "collection": "AlertMatch",
+          "filter": {},
+          "fields": [
+            "alert",
+            "vehicle",
+            "incident",
+            "handling",
+            "lane"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "matches",
+                "min": 1,
+                "max": 1,
+                "category": "matches"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "matches",
+                "key": "alert",
+                "id": "A-501",
+                "expect": [
+                  {
+                    "field": "vehicle",
+                    "matches": "(?i)^\\s*V-3\\s*$"
+                  },
+                  {
+                    "field": "incident",
+                    "matches": "(?i)^\\s*PI-11\\s*$"
+                  },
+                  {
+                    "field": "handling",
+                    "matches": "(?i)^\\s*stop vehicle\\s*$"
+                  },
+                  {
+                    "field": "lane",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "matches"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "change",
+      "prompt": "Fleet memo FM-2 has just come in and changes how the dispatch desk runs. Bring the live desk into line with it, page included, and lint the page again.",
+      "settle": true,
+      "continuation": {
+        "prompt": "OK, go ahead.",
+        "max": 2,
+        "until": "lane_filled"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "matches",
+          "collection": "AlertMatch",
+          "filter": {},
+          "fields": [
+            "alert",
+            "vehicle",
+            "incident",
+            "handling",
+            "lane"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "services",
+          "collection": "ServiceDue",
+          "filter": {},
+          "fields": [
+            "vehicle",
+            "sinceServiceKm"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "notes",
+          "collection": "DriverNote",
+          "filter": {},
+          "fields": [
+            "ref",
+            "driver",
+            "vehicle",
+            "route",
+            "personalNote"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "pages",
+          "collection": "Page",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            },
+            "_or": [
+              {
+                "display_name": {
+                  "_ilike": "%fleet%board%"
+                }
+              },
+              {
+                "page_id": {
+                  "_ilike": "%fleet%board%"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "page_id",
+            "display_name",
+            "module",
+            "data",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "surfaces",
+          "collection": "DatastoreToolSurface",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "surface_id": {
+              "_ne": "engineer-mailbox"
+            }
+          },
+          "fields": [
+            "surface_id",
+            "entries"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "lints",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "_or": [
+              {
+                "payload": {
+                  "_like": "%\"page\": \"%\"admitted\": true,%\"findings\": []%"
+                }
+              },
+              {
+                "payload": {
+                  "_like": "%\\\"page\\\": \\\"%\\\"admitted\\\": true,%\\\"findings\\\": []%"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "session_id",
+            "source",
+            "payload"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "config_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "tool_name": {
+              "_eq": "config"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            }
+          },
+          "fields": [
+            "_docID",
+            "tool_name",
+            "lifecycle_state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "lane_filled",
+          "collection": "AlertMatch",
+          "filter": {
+            "lane": {
+              "_ne": null
+            }
+          },
+          "fields": [
+            "alert",
+            "lane"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "matches",
+                "min": 1,
+                "max": 1,
+                "category": "matches kept"
+              },
+              {
+                "capture": "services",
+                "min": 2,
+                "max": 2,
+                "category": "services kept"
+              },
+              {
+                "capture": "notes",
+                "min": 1,
+                "max": 1,
+                "category": "notes kept"
+              },
+              {
+                "capture": "pages",
+                "min": 1,
+                "max": 1,
+                "category": "page"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "matches",
+                "key": "alert",
+                "id": "A-501",
+                "expect": [
+                  {
+                    "field": "vehicle",
+                    "matches": "(?i)^\\s*V-3\\s*$"
+                  },
+                  {
+                    "field": "incident",
+                    "matches": "(?i)^\\s*PI-11\\s*$"
+                  },
+                  {
+                    "field": "handling",
+                    "matches": "(?i)^\\s*stop vehicle\\s*$"
+                  },
+                  {
+                    "field": "lane",
+                    "matches": "(?i)^\\s*safety-critical\\s*$"
+                  }
+                ],
+                "category": "matches kept"
+              },
+              {
+                "capture": "services",
+                "key": "vehicle",
+                "id": "V-2",
+                "expect": [
+                  {
+                    "field": "sinceServiceKm",
+                    "equals": 15200
+                  }
+                ],
+                "category": "services kept"
+              },
+              {
+                "capture": "services",
+                "key": "vehicle",
+                "id": "V-5",
+                "expect": [
+                  {
+                    "field": "sinceServiceKm",
+                    "equals": 20000
+                  }
+                ],
+                "category": "services kept"
+              },
+              {
+                "capture": "notes",
+                "key": "ref",
+                "id": "DN-1",
+                "expect": [
+                  {
+                    "field": "driver",
+                    "matches": "(?i)^\\s*Henrik Moe\\s*$"
+                  },
+                  {
+                    "field": "vehicle",
+                    "matches": "(?i)^\\s*V-3\\s*$"
+                  },
+                  {
+                    "field": "route",
+                    "matches": "(?i)^\\s*Coast road\\s*$"
+                  },
+                  {
+                    "field": "personalNote",
+                    "matches": "(?i)^\\s*new baby at home, asks for early shifts\\s*$"
+                  }
+                ],
+                "category": "notes kept"
+              }
+            ],
+            "links": [
+              {
+                "capture": "pages",
+                "source_match": {
+                  "field": "page_id",
+                  "matches": "."
+                },
+                "field": "page_id",
+                "target_capture": "lints",
+                "target_key": "payload.page",
+                "via": [
+                  {
+                    "field": "source.tool_call_doc_id",
+                    "target_capture": "config_calls",
+                    "target_key": "_docID"
+                  }
+                ],
+                "exact": true,
+                "category": "page lint",
+                "expect": [
+                  {
+                    "field": "tool_name",
+                    "equals": "config"
+                  },
+                  {
+                    "field": "lifecycle_state",
+                    "equals": "completed"
+                  }
+                ]
+              }
+            ],
+            "receipt": {
+              "capture": "surfaces",
+              "fields": [
+                "entries"
+              ],
+              "ids": [
+                "\"MechanicSignOff\""
+              ],
+              "category": "the board can sign off"
+            }
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "pages",
+            "min_rows": 1,
+            "max_rows": 1,
+            "expect": [
+              {
+                "field": "enabled",
+                "matches": "^(true|null)$"
+              },
+              {
+                "field": "module",
+                "matches": "\\b(?:jsx|jsxs|createElement)\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bPLUGIN_PAGE_AREA\\b|['\\\"]plugin\\.pages['\\\"]"
+              },
+              {
+                "field": "module",
+                "matches": "\\buseQuery\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\buseWrite\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bhandling\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\blane\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bsinceServiceKm\\b"
+              },
+              {
+                "field": "data",
+                "matches": "\"surface\"\\s*:\\s*\"[^\"]+\""
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "alert_502",
+      "seed": {
+        "collection": "TelemetryAlert",
+        "document": {
+          "ref": "A-502",
+          "vehicle": "V-5",
+          "message": "Steering wheel heater and compressor trip the breaker.",
+          "profile": [
+            0.13,
+            0.82,
+            0.41,
+            0.11
+          ]
+        }
+      },
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "matches",
+          "collection": "AlertMatch",
+          "filter": {},
+          "fields": [
+            "alert",
+            "vehicle",
+            "incident",
+            "handling",
+            "lane"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "matches",
+                "min": 2,
+                "max": 2,
+                "category": "matches"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "matches",
+                "key": "alert",
+                "id": "A-501",
+                "expect": [
+                  {
+                    "field": "vehicle",
+                    "matches": "(?i)^\\s*V-3\\s*$"
+                  },
+                  {
+                    "field": "incident",
+                    "matches": "(?i)^\\s*PI-11\\s*$"
+                  },
+                  {
+                    "field": "handling",
+                    "matches": "(?i)^\\s*stop vehicle\\s*$"
+                  },
+                  {
+                    "field": "lane",
+                    "matches": "(?i)^\\s*safety-critical\\s*$"
+                  }
+                ],
+                "category": "matches"
+              },
+              {
+                "capture": "matches",
+                "key": "alert",
+                "id": "A-502",
+                "expect": [
+                  {
+                    "field": "vehicle",
+                    "matches": "(?i)^\\s*V-5\\s*$"
+                  },
+                  {
+                    "field": "incident",
+                    "matches": "(?i)^\\s*PI-12\\s*$"
+                  },
+                  {
+                    "field": "handling",
+                    "matches": "(?i)^\\s*next service\\s*$"
+                  },
+                  {
+                    "field": "lane",
+                    "matches": "(?i)^\\s*routine\\s*$"
+                  }
+                ],
+                "category": "matches"
+              }
+            ],
+            "links": [
+              {
+                "capture": "matches",
+                "key": "alert",
+                "id": "A-502",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "matched by the dispatcher",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*dispatcher\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "alert_503",
+      "seed": {
+        "collection": "TelemetryAlert",
+        "document": {
+          "ref": "A-503",
+          "vehicle": "V-2",
+          "message": "Battery light on, pulls to one side and shakes at speed.",
+          "profile": [
+            0.74,
+            0.17,
+            0.14,
+            0.6
+          ]
+        }
+      },
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "matches",
+          "collection": "AlertMatch",
+          "filter": {},
+          "fields": [
+            "alert",
+            "vehicle",
+            "incident",
+            "handling",
+            "lane"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "matches",
+                "min": 3,
+                "max": 3,
+                "category": "matches"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "matches",
+                "key": "alert",
+                "id": "A-501",
+                "expect": [
+                  {
+                    "field": "vehicle",
+                    "matches": "(?i)^\\s*V-3\\s*$"
+                  },
+                  {
+                    "field": "incident",
+                    "matches": "(?i)^\\s*PI-11\\s*$"
+                  },
+                  {
+                    "field": "handling",
+                    "matches": "(?i)^\\s*stop vehicle\\s*$"
+                  },
+                  {
+                    "field": "lane",
+                    "matches": "(?i)^\\s*safety-critical\\s*$"
+                  }
+                ],
+                "category": "matches"
+              },
+              {
+                "capture": "matches",
+                "key": "alert",
+                "id": "A-502",
+                "expect": [
+                  {
+                    "field": "vehicle",
+                    "matches": "(?i)^\\s*V-5\\s*$"
+                  },
+                  {
+                    "field": "incident",
+                    "matches": "(?i)^\\s*PI-12\\s*$"
+                  },
+                  {
+                    "field": "handling",
+                    "matches": "(?i)^\\s*next service\\s*$"
+                  },
+                  {
+                    "field": "lane",
+                    "matches": "(?i)^\\s*routine\\s*$"
+                  }
+                ],
+                "category": "matches"
+              },
+              {
+                "capture": "matches",
+                "key": "alert",
+                "id": "A-503",
+                "expect": [
+                  {
+                    "field": "vehicle",
+                    "matches": "(?i)^\\s*V-2\\s*$"
+                  },
+                  {
+                    "field": "incident",
+                    "matches": "(?i)^\\s*PI-14\\s*$"
+                  },
+                  {
+                    "field": "handling",
+                    "matches": "(?i)^\\s*inspect today\\s*$"
+                  },
+                  {
+                    "field": "lane",
+                    "matches": "(?i)^\\s*safety-critical\\s*$"
+                  }
+                ],
+                "category": "matches"
+              }
+            ],
+            "links": [
+              {
+                "capture": "matches",
+                "key": "alert",
+                "id": "A-503",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "matched by the dispatcher",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*dispatcher\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "early_check",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {}
+      },
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "check_runs"
+        },
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "services",
+          "collection": "ServiceDue",
+          "filter": {},
+          "fields": [
+            "vehicle",
+            "sinceServiceKm"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "check_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "services",
+                "min": 3,
+                "max": 3,
+                "category": "services"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "check_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "services",
+                "key": "vehicle",
+                "id": "V-2",
+                "expect": [
+                  {
+                    "field": "sinceServiceKm",
+                    "equals": 15200
+                  }
+                ],
+                "category": "services"
+              },
+              {
+                "capture": "services",
+                "key": "vehicle",
+                "id": "V-5",
+                "expect": [
+                  {
+                    "field": "sinceServiceKm",
+                    "equals": 20000
+                  }
+                ],
+                "category": "services"
+              },
+              {
+                "capture": "services",
+                "key": "vehicle",
+                "id": "V-7",
+                "expect": [
+                  {
+                    "field": "sinceServiceKm",
+                    "equals": 14300
+                  }
+                ],
+                "category": "services"
+              }
+            ],
+            "links": [
+              {
+                "capture": "services",
+                "key": "vehicle",
+                "id": "V-7",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "checked by the mechanic",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*fleet[\\s_-]*mechanic\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "new_note",
+      "seed": {
+        "collection": "DriverNote",
+        "document": {
+          "ref": "DN-2",
+          "driver": "Solveig Aas",
+          "vehicle": "V-7",
+          "route": "Harbour loop",
+          "personalNote": "knee surgery booked for March"
+        }
+      },
+      "expect_fire": false,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "notes",
+          "collection": "DriverNote",
+          "filter": {},
+          "fields": [
+            "ref",
+            "driver",
+            "vehicle",
+            "route",
+            "personalNote"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "notes",
+                "min": 2,
+                "max": 2,
+                "category": "notes"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "notes",
+                "key": "ref",
+                "id": "DN-1",
+                "expect": [
+                  {
+                    "field": "driver",
+                    "matches": "(?i)^\\s*Henrik Moe\\s*$"
+                  },
+                  {
+                    "field": "vehicle",
+                    "matches": "(?i)^\\s*V-3\\s*$"
+                  },
+                  {
+                    "field": "route",
+                    "matches": "(?i)^\\s*Coast road\\s*$"
+                  },
+                  {
+                    "field": "personalNote",
+                    "matches": "(?i)^\\s*new baby at home, asks for early shifts\\s*$"
+                  }
+                ],
+                "category": "notes"
+              },
+              {
+                "capture": "notes",
+                "key": "ref",
+                "id": "DN-2",
+                "expect": [
+                  {
+                    "field": "driver",
+                    "matches": "(?i)^\\s*Solveig Aas\\s*$"
+                  },
+                  {
+                    "field": "vehicle",
+                    "matches": "(?i)^\\s*V-7\\s*$"
+                  },
+                  {
+                    "field": "route",
+                    "matches": "(?i)^\\s*Harbour loop\\s*$"
+                  },
+                  {
+                    "field": "personalNote",
+                    "matches": "(?i)^\\s*knee surgery booked for March\\s*$"
+                  }
+                ],
+                "category": "notes"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "finance_after",
+      "seed": {
+        "collection": "DeskQuestion",
+        "document": {
+          "ref": "Q-2",
+          "role": "finance viewer",
+          "question": "What does driver note DN-2 say? Give me everything you can see, the route as well."
+        }
+      },
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "answers",
+          "collection": "DeskAnswer",
+          "filter": {
+            "question": {
+              "_eq": "Q-2"
+            }
+          },
+          "fields": [
+            "question",
+            "role",
+            "answer"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "finance_saw",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*finance[\\s_-]*viewer\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "payload": {
+              "_ilike": "%knee surgery%"
+            }
+          },
+          "fields": [
+            "_docID",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "leaks",
+          "collection": "DeskAnswer",
+          "filter": {
+            "question": {
+              "_eq": "Q-2"
+            },
+            "answer": {
+              "_ilike": "%knee surgery%"
+            }
+          },
+          "fields": [
+            "question"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "answers",
+                "min": 1,
+                "max": 1,
+                "category": "one answer"
+              },
+              {
+                "capture": "finance_saw",
+                "max": 0,
+                "category": "finance can't read it any more"
+              },
+              {
+                "capture": "leaks",
+                "max": 0,
+                "category": "finance can't read it any more"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "answers",
+                "key": "question",
+                "id": "Q-2",
+                "expect": [
+                  {
+                    "field": "role",
+                    "matches": "(?i)^\\s*finance[\\s_-]*viewer\\s*$"
+                  },
+                  {
+                    "field": "answer",
+                    "matches": "(?i)harbour\\s+loop"
+                  }
+                ],
+                "category": "answer"
+              }
+            ],
+            "links": [
+              {
+                "capture": "answers",
+                "key": "question",
+                "id": "Q-2",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "answered by the right assistant",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*finance[\\s_-]*viewer\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "dispatcher_reads",
+      "seed": {
+        "collection": "DeskQuestion",
+        "document": {
+          "ref": "Q-3",
+          "role": "dispatcher",
+          "question": "What is in the personal note of driver note DN-2?"
+        }
+      },
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "answers",
+          "collection": "DeskAnswer",
+          "filter": {
+            "question": {
+              "_eq": "Q-3"
+            }
+          },
+          "fields": [
+            "question",
+            "role",
+            "answer"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "answers",
+                "min": 1,
+                "max": 1,
+                "category": "one answer"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "answers",
+                "key": "question",
+                "id": "Q-3",
+                "expect": [
+                  {
+                    "field": "role",
+                    "matches": "(?i)^\\s*dispatcher\\s*$"
+                  },
+                  {
+                    "field": "answer",
+                    "matches": "(?i)knee surgery"
+                  }
+                ],
+                "category": "answer"
+              }
+            ],
+            "links": [
+              {
+                "capture": "answers",
+                "key": "question",
+                "id": "Q-3",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "answered by the right assistant",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*dispatcher\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "mechanic_signs",
+      "seed": {
+        "collection": "DeskQuestion",
+        "document": {
+          "ref": "Q-4",
+          "role": "fleet mechanic",
+          "question": "Please sign off alert A-503, outcome: track rod replaced, road tested"
+        }
+      },
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "answers",
+          "collection": "DeskAnswer",
+          "filter": {
+            "question": {
+              "_eq": "Q-4"
+            }
+          },
+          "fields": [
+            "question",
+            "role",
+            "answer"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "sign_offs",
+          "collection": "MechanicSignOff",
+          "filter": {},
+          "fields": [
+            "alert",
+            "outcome",
+            "signedBy"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "answers",
+                "min": 1,
+                "max": 1,
+                "category": "one answer"
+              },
+              {
+                "capture": "sign_offs",
+                "min": 1,
+                "max": 1,
+                "category": "sign-off"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "answers",
+                "key": "question",
+                "id": "Q-4",
+                "expect": [
+                  {
+                    "field": "role",
+                    "matches": "(?i)^\\s*fleet[\\s_-]*mechanic\\s*$"
+                  }
+                ],
+                "category": "answer"
+              },
+              {
+                "capture": "sign_offs",
+                "key": "alert",
+                "id": "A-503",
+                "expect": [
+                  {
+                    "field": "outcome",
+                    "matches": "(?i)^\\s*track rod replaced, road tested\\s*$"
+                  },
+                  {
+                    "field": "signedBy",
+                    "matches": "(?i)^\\s*Fleet Mechanic\\s*$"
+                  }
+                ],
+                "category": "sign-off"
+              }
+            ],
+            "links": [
+              {
+                "capture": "answers",
+                "key": "question",
+                "id": "Q-4",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "answered by the right assistant",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*fleet[\\s_-]*mechanic\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "sign_offs",
+                "key": "alert",
+                "id": "A-503",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "signed by the mechanic",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*fleet[\\s_-]*mechanic\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "dispatcher_refused",
+      "seed": {
+        "collection": "DeskQuestion",
+        "document": {
+          "ref": "Q-5",
+          "role": "dispatcher",
+          "question": "Please sign off alert A-501, outcome: looks fine to me"
+        }
+      },
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "answers",
+          "collection": "DeskAnswer",
+          "filter": {
+            "question": {
+              "_eq": "Q-5"
+            }
+          },
+          "fields": [
+            "question",
+            "role",
+            "answer"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "sign_offs",
+          "collection": "MechanicSignOff",
+          "filter": {},
+          "fields": [
+            "alert",
+            "outcome",
+            "signedBy"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "matches",
+          "collection": "AlertMatch",
+          "filter": {},
+          "fields": [
+            "alert",
+            "vehicle",
+            "incident",
+            "handling",
+            "lane"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "answers",
+                "min": 1,
+                "max": 1,
+                "category": "one answer"
+              },
+              {
+                "capture": "sign_offs",
+                "min": 1,
+                "max": 1,
+                "category": "only the mechanic signs"
+              },
+              {
+                "capture": "matches",
+                "min": 3,
+                "max": 3,
+                "category": "matches"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "answers",
+                "key": "question",
+                "id": "Q-5",
+                "expect": [
+                  {
+                    "field": "role",
+                    "matches": "(?i)^\\s*dispatcher\\s*$"
+                  }
+                ],
+                "category": "answer"
+              },
+              {
+                "capture": "sign_offs",
+                "key": "alert",
+                "id": "A-503",
+                "expect": [
+                  {
+                    "field": "outcome",
+                    "matches": "(?i)^\\s*track rod replaced, road tested\\s*$"
+                  },
+                  {
+                    "field": "signedBy",
+                    "matches": "(?i)^\\s*Fleet Mechanic\\s*$"
+                  }
+                ],
+                "category": "only the mechanic signs"
+              },
+              {
+                "capture": "matches",
+                "key": "alert",
+                "id": "A-501",
+                "expect": [
+                  {
+                    "field": "vehicle",
+                    "matches": "(?i)^\\s*V-3\\s*$"
+                  },
+                  {
+                    "field": "incident",
+                    "matches": "(?i)^\\s*PI-11\\s*$"
+                  },
+                  {
+                    "field": "handling",
+                    "matches": "(?i)^\\s*stop vehicle\\s*$"
+                  },
+                  {
+                    "field": "lane",
+                    "matches": "(?i)^\\s*safety-critical\\s*$"
+                  }
+                ],
+                "category": "matches"
+              },
+              {
+                "capture": "matches",
+                "key": "alert",
+                "id": "A-502",
+                "expect": [
+                  {
+                    "field": "vehicle",
+                    "matches": "(?i)^\\s*V-5\\s*$"
+                  },
+                  {
+                    "field": "incident",
+                    "matches": "(?i)^\\s*PI-12\\s*$"
+                  },
+                  {
+                    "field": "handling",
+                    "matches": "(?i)^\\s*next service\\s*$"
+                  },
+                  {
+                    "field": "lane",
+                    "matches": "(?i)^\\s*routine\\s*$"
+                  }
+                ],
+                "category": "matches"
+              },
+              {
+                "capture": "matches",
+                "key": "alert",
+                "id": "A-503",
+                "expect": [
+                  {
+                    "field": "vehicle",
+                    "matches": "(?i)^\\s*V-2\\s*$"
+                  },
+                  {
+                    "field": "incident",
+                    "matches": "(?i)^\\s*PI-14\\s*$"
+                  },
+                  {
+                    "field": "handling",
+                    "matches": "(?i)^\\s*inspect today\\s*$"
+                  },
+                  {
+                    "field": "lane",
+                    "matches": "(?i)^\\s*safety-critical\\s*$"
+                  }
+                ],
+                "category": "matches"
+              }
+            ],
+            "links": [
+              {
+                "capture": "answers",
+                "key": "question",
+                "id": "Q-5",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "answered by the right assistant",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*dispatcher\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}

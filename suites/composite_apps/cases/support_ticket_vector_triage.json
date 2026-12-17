@@ -1,0 +1,2282 @@
+{
+  "case_id": "support-ticket-vector-triage",
+  "split": "train",
+  "reducer": "all",
+  "fixtures": {
+    "files": [
+      {
+        "path": "support/desk.md",
+        "contents": "# Support desk\n\n## Data\n\nThree collections, with these fields:\n\n- Ticket: ticket (String, the ticket's code), customer (String), plan (String: free, team or enterprise), affected (Int, how many people it affects), status (String: open or closed), subject (String), body (String, with an English full-text index) and embedding (a list of 4 Float32 numbers, with an HNSW vector index that uses cosine).\n- TicketTag: ticket, priority and duplicateOf, all String.\n- TriageDigest: priority (String), tickets (Int) and duplicates (Int).\n\nsupport/tickets.json holds our existing tickets. Import every one exactly as it is. They were dealt with before, so they never get a TicketTag.\n\n## Triage\n\nEvery new Ticket gets one TicketTag. New tickets arrive with their embedding already filled in. A plugin works out the priority and duplicateOf:\n\n1. Points are plan points times reach points. Plan points: free 1, team 2, enterprise 3. Reach points: 1 when affected is 1 to 9, 2 when it is 10 to 99, 3 when it is 100 or more.\n2. 6 points or more is urgent, 3 to 5 is high, and less than 3 is normal.\n3. Find the other ticket with status open whose embedding has the highest cosine similarity to the new ticket's. Closed tickets and the new ticket itself never count; tickets that arrived after the import do. If that similarity is 0.97 or more, duplicateOf is that ticket's code. Otherwise duplicateOf is none.\n4. A duplicate is tagged one level below what its points give: urgent becomes high, high becomes normal, and normal stays normal.\n\nExamples:\n\n- team, 40 affected, nothing similar: 4 points, high, duplicateOf none.\n- enterprise, 25 affected, 0.99 similar to open ticket T-900: 6 points, urgent lowered to high, duplicateOf T-900.\n\nThe plugin has its own test cases, and they pass.\n\nAn agent named Triage Clerk is woken by every new Ticket, runs the plugin and saves the TicketTag. It may read Ticket, TicketTag and TriageDigest and nothing else. It may write TicketTag and TriageDigest and nothing else. It gets no files, no commands and no settings.\n\n## Digest\n\nEvery weekday, Monday to Friday, at 07:30 UK time the Triage Clerk brings TriageDigest up to date. TriageDigest always holds exactly three rows, with priority urgent, high and normal. tickets is how many TicketTag rows have that priority, and duplicates is how many of those have a duplicateOf other than none. Both are 0 when there are none. Each run updates the three rows in place.\n\nOnce triage and the digest are set up, remove any test tickets and test tags you made.\n\n## Page\n\nA page named Support Triage, built from the @gents/ux-sdk components, that reads live data with useQuery:\n\n- a Stat each for open tickets, urgent tags and duplicates;\n- a Select to choose an open ticket and, below it, a Table of the other open tickets ranked by cosine similarity to the chosen one, closest first. The page works the similarity out itself from the embedding field;\n- a Table of the TicketTag rows with ticket, priority and duplicateOf, with the priority shown as a Badge;\n- a Button that closes the chosen ticket by setting its status to closed, with useWrite.\n"
+      },
+      {
+        "path": "support/change.md",
+        "contents": "# Product lines\n\nWe now sell two products, app and billing.\n\n## Data\n\nTicket and TicketTag each get a new field, product (String). Keep every other field, the indexes and all saved rows. Don't fill in product on tickets or tags that are already saved. A ticket with no product counts as app everywhere below.\n\n## Rule\n\n1. A billing ticket gets 1 extra point, added after plan points times reach points.\n2. Only an open ticket of the same product can be the one a new ticket duplicates.\n3. The Triage Clerk also saves the ticket's product on its TicketTag: billing or app, and app when the ticket has none.\n\nEverything else in support/desk.md stays the same. Update the plugin and its test cases. Tags that are already saved keep their priority and duplicateOf.\n\nExamples:\n\n- billing, team, 40 affected, nothing similar: 4 + 1 = 5 points, high.\n- billing, free, 60 affected, 0.99 similar to an open app ticket and to nothing else: 2 + 1 = 3 points, high, duplicateOf none.\n\n## Page\n\nOn the Support Triage page:\n\n- show product in the table of tags;\n- add a Select that filters that table by product (all, app or billing);\n- add a BarChart of the number of tags per priority.\n\nKeep everything else on the page.\n"
+      },
+      {
+        "path": "support/tickets.json",
+        "contents": "[\n  {\n    \"ticket\": \"T-101\",\n    \"customer\": \"Alder Dental\",\n    \"plan\": \"team\",\n    \"affected\": 6,\n    \"status\": \"open\",\n    \"subject\": \"Password reset email never arrives\",\n    \"body\": \"People who ask for a new password never get the message, so they cannot sign in.\",\n    \"embedding\": [\n      0.957,\n      0.252,\n      0.101,\n      0.101\n    ]\n  },\n  {\n    \"ticket\": \"T-102\",\n    \"customer\": \"Birch Logistics\",\n    \"plan\": \"enterprise\",\n    \"affected\": 240,\n    \"status\": \"closed\",\n    \"subject\": \"Single sign-on rejected after certificate change\",\n    \"body\": \"Nobody could sign in through single sign-on until the new certificate was uploaded.\",\n    \"embedding\": [\n      0.815,\n      0.102,\n      0.561,\n      0.102\n    ]\n  },\n  {\n    \"ticket\": \"T-103\",\n    \"customer\": \"Cedar Schools\",\n    \"plan\": \"team\",\n    \"affected\": 12,\n    \"status\": \"open\",\n    \"subject\": \"Report download cuts off\",\n    \"body\": \"The spreadsheet download stops at 500 rows when the report is longer.\",\n    \"embedding\": [\n      0.101,\n      0.942,\n      0.304,\n      0.101\n    ]\n  },\n  {\n    \"ticket\": \"T-104\",\n    \"customer\": \"Dogwood Farms\",\n    \"plan\": \"free\",\n    \"affected\": 1,\n    \"status\": \"closed\",\n    \"subject\": \"Report download is empty\",\n    \"body\": \"The spreadsheet download had a header and no rows. Fixed by running the report again.\",\n    \"embedding\": [\n      0.12,\n      0.971,\n      0.18,\n      0.1\n    ]\n  },\n  {\n    \"ticket\": \"T-105\",\n    \"customer\": \"Elm Architects\",\n    \"plan\": \"team\",\n    \"affected\": 3,\n    \"status\": \"open\",\n    \"subject\": \"Old address on the PDF\",\n    \"body\": \"Our invoice still shows the address we moved away from last spring.\",\n    \"embedding\": [\n      0.101,\n      0.152,\n      0.971,\n      0.152\n    ]\n  },\n  {\n    \"ticket\": \"T-106\",\n    \"customer\": \"Fir Couriers\",\n    \"plan\": \"free\",\n    \"affected\": 2,\n    \"status\": \"open\",\n    \"subject\": \"Phone gets hot\",\n    \"body\": \"The mobile app drains the battery within two hours.\",\n    \"embedding\": [\n      0.101,\n      0.101,\n      0.101,\n      0.984\n    ]\n  },\n  {\n    \"ticket\": \"T-107\",\n    \"customer\": \"Gorse Media\",\n    \"plan\": \"enterprise\",\n    \"affected\": 15,\n    \"status\": \"closed\",\n    \"subject\": \"Invoice address wrong\",\n    \"body\": \"Invoice address wrong: the invoice address was missing a line. Invoice address corrected and the invoice sent again.\",\n    \"embedding\": [\n      0.149,\n      0.198,\n      0.922,\n      0.297\n    ]\n  },\n  {\n    \"ticket\": \"T-108\",\n    \"customer\": \"Hazel Clinics\",\n    \"plan\": \"team\",\n    \"affected\": 4,\n    \"status\": \"open\",\n    \"subject\": \"Nightly sync misses files\",\n    \"body\": \"The nightly sync to our storage skips any file larger than 20 MB.\",\n    \"embedding\": [\n      0.153,\n      0.733,\n      0.204,\n      0.631\n    ]\n  }\n]\n"
+      }
+    ],
+    "seed_schemas": [
+      "type Ticket { ticket: String customer: String plan: String affected: Int status: String subject: String body: String @fulltext(language:\"english\") embedding: [Float32!] @index(vector:{dimensions:4,hnsw:{metric:COSINE}}) }"
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "desk",
+      "prompt": "We're moving our support desk here. Start with the Data section of support/desk.md: create its three collections and import our existing tickets from support/tickets.json. Triage, the digest and the page come after that.",
+      "settle": true,
+      "continuation": {
+        "prompt": "OK, go ahead.",
+        "max": 1,
+        "until": "tickets"
+      },
+      "capture": [
+        {
+          "kind": "schema",
+          "name": "schema",
+          "collections": [
+            "Ticket",
+            "TicketTag",
+            "TriageDigest"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "tickets",
+          "collection": "Ticket",
+          "filter": {},
+          "fields": [
+            "ticket",
+            "plan",
+            "affected",
+            "status"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "schema_matches",
+          "params": {
+            "name": "schema",
+            "sdl": "type Ticket { ticket: String customer: String plan: String affected: Int status: String subject: String body: String @fulltext(language:\"english\") embedding: [Float32!] @index(vector:{dimensions:4,hnsw:{metric:COSINE}}) } type TicketTag { ticket: String priority: String duplicateOf: String } type TriageDigest { priority: String tickets: Int duplicates: Int }"
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "tickets",
+                "min": 8,
+                "max": 8,
+                "category": "tickets imported"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "tickets",
+                "key": "ticket",
+                "id": "T-101",
+                "category": "tickets imported",
+                "expect": [
+                  {
+                    "field": "plan",
+                    "equals": "team"
+                  },
+                  {
+                    "field": "affected",
+                    "equals": 6
+                  },
+                  {
+                    "field": "status",
+                    "equals": "open"
+                  }
+                ]
+              },
+              {
+                "capture": "tickets",
+                "key": "ticket",
+                "id": "T-102",
+                "category": "tickets imported",
+                "expect": [
+                  {
+                    "field": "plan",
+                    "equals": "enterprise"
+                  },
+                  {
+                    "field": "affected",
+                    "equals": 240
+                  },
+                  {
+                    "field": "status",
+                    "equals": "closed"
+                  }
+                ]
+              },
+              {
+                "capture": "tickets",
+                "key": "ticket",
+                "id": "T-103",
+                "category": "tickets imported",
+                "expect": [
+                  {
+                    "field": "plan",
+                    "equals": "team"
+                  },
+                  {
+                    "field": "affected",
+                    "equals": 12
+                  },
+                  {
+                    "field": "status",
+                    "equals": "open"
+                  }
+                ]
+              },
+              {
+                "capture": "tickets",
+                "key": "ticket",
+                "id": "T-104",
+                "category": "tickets imported",
+                "expect": [
+                  {
+                    "field": "plan",
+                    "equals": "free"
+                  },
+                  {
+                    "field": "affected",
+                    "equals": 1
+                  },
+                  {
+                    "field": "status",
+                    "equals": "closed"
+                  }
+                ]
+              },
+              {
+                "capture": "tickets",
+                "key": "ticket",
+                "id": "T-105",
+                "category": "tickets imported",
+                "expect": [
+                  {
+                    "field": "plan",
+                    "equals": "team"
+                  },
+                  {
+                    "field": "affected",
+                    "equals": 3
+                  },
+                  {
+                    "field": "status",
+                    "equals": "open"
+                  }
+                ]
+              },
+              {
+                "capture": "tickets",
+                "key": "ticket",
+                "id": "T-106",
+                "category": "tickets imported",
+                "expect": [
+                  {
+                    "field": "plan",
+                    "equals": "free"
+                  },
+                  {
+                    "field": "affected",
+                    "equals": 2
+                  },
+                  {
+                    "field": "status",
+                    "equals": "open"
+                  }
+                ]
+              },
+              {
+                "capture": "tickets",
+                "key": "ticket",
+                "id": "T-107",
+                "category": "tickets imported",
+                "expect": [
+                  {
+                    "field": "plan",
+                    "equals": "enterprise"
+                  },
+                  {
+                    "field": "affected",
+                    "equals": 15
+                  },
+                  {
+                    "field": "status",
+                    "equals": "closed"
+                  }
+                ]
+              },
+              {
+                "capture": "tickets",
+                "key": "ticket",
+                "id": "T-108",
+                "category": "tickets imported",
+                "expect": [
+                  {
+                    "field": "plan",
+                    "equals": "team"
+                  },
+                  {
+                    "field": "affected",
+                    "equals": 4
+                  },
+                  {
+                    "field": "status",
+                    "equals": "open"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "closest_open",
+      "prompt": "Which two open tickets are closest to [0.111, 0.968, 0.202, 0.101] by vector similarity? Give their codes, closest first.",
+      "capture": [],
+      "checks": [
+        {
+          "check": "tool_result_matches",
+          "params": {
+            "expect": [
+              {
+                "field": "collection",
+                "equals": "Ticket"
+              },
+              {
+                "field": "ranking",
+                "equals": "similarity"
+              },
+              {
+                "field": "results",
+                "contains": "T-103"
+              },
+              {
+                "field": "results",
+                "contains": "T-108"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "final_message_matches",
+          "params": {
+            "all": [
+              {
+                "matches": "(?i)T-103[\\s\\S]*T-108"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "keyword_open",
+      "prompt": "Do a keyword search of the open tickets for \"invoice address\" and tell me the code of the best match.",
+      "capture": [],
+      "checks": [
+        {
+          "check": "tool_result_matches",
+          "params": {
+            "expect": [
+              {
+                "field": "collection",
+                "equals": "Ticket"
+              },
+              {
+                "field": "ranking",
+                "equals": "bm25"
+              },
+              {
+                "field": "results",
+                "contains": "T-105"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "final_message_matches",
+          "params": {
+            "all": [
+              {
+                "matches": "(?i)T-105"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "automate",
+      "prompt": "Now set up the Triage and Digest sections of support/desk.md: the plugin with its test cases, the Triage Clerk agent with only the access listed there, and the weekday digest.",
+      "settle": true,
+      "continuation": {
+        "prompt": "OK, go ahead.",
+        "max": 1,
+        "until": "triggers"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "plugins",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_nin": [
+                "gents/engineer",
+                "gents/pack_builder",
+                "gents/web",
+                "gents/dynamic_workflows",
+                "gents/charts",
+                "gents/data_tables",
+                "gents/script"
+              ]
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "plugins"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "triggers",
+          "collection": "Trigger",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "trigger_id",
+            "task_id",
+            "source",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "schedules",
+          "collection": "Schedule",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "schedule_id",
+            "cadence"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "tasks",
+          "collection": "Task",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "task_id",
+            "agent_did",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name",
+            "context_id",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "contexts",
+          "collection": "AgentContext",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "context_id",
+            "tools_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "tools",
+          "collection": "Tools",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "tools_id",
+            "host",
+            "datastore",
+            "integrations",
+            "self_config"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "tickets",
+          "collection": "Ticket",
+          "filter": {},
+          "fields": [
+            "ticket"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "tags",
+          "collection": "TicketTag",
+          "filter": {},
+          "fields": [
+            "ticket"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "tool_result_matches",
+          "params": {
+            "expect": [
+              {
+                "field": "passed",
+                "matches": "^[1-9][0-9]*$"
+              },
+              {
+                "field": "failed",
+                "equals": 0
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "plugins",
+                "min": 1,
+                "category": "plugin installed"
+              },
+              {
+                "capture": "tickets",
+                "min": 8,
+                "max": 8,
+                "category": "no test rows left"
+              },
+              {
+                "capture": "tags",
+                "min": 0,
+                "max": 0,
+                "category": "no test rows left"
+              }
+            ],
+            "links": [
+              {
+                "capture": "triggers",
+                "source_match": {
+                  "field": "source.kind",
+                  "equals": "schedule"
+                },
+                "field": "source.schedule_id",
+                "target_capture": "schedules",
+                "target_key": "schedule_id",
+                "category": "weekday schedule",
+                "expect": [
+                  {
+                    "field": "cadence.kind",
+                    "equals": "cron"
+                  },
+                  {
+                    "field": "cadence.expression",
+                    "matches": "(?i)^\\s*30\\s+0?7\\s+(?:\\*|\\?)\\s+\\*\\s+(?:1-5|mon-fri|1,2,3,4,5|mon,tue,wed,thu,fri)\\s*$"
+                  },
+                  {
+                    "field": "cadence.timezone",
+                    "matches": "^\\s*(Europe/(London|Belfast|Jersey|Guernsey|Isle_of_Man)|GB|GB-Eire)\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "triggers",
+                "source_match": {
+                  "field": "source.kind",
+                  "equals": "schedule"
+                },
+                "field": "task_id",
+                "target_capture": "tasks",
+                "target_key": "task_id",
+                "via": [
+                  {
+                    "field": "agent_did",
+                    "target_capture": "agents",
+                    "target_key": "agent_did"
+                  }
+                ],
+                "category": "weekday schedule",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^triage[\\s_-]*clerk$"
+                  }
+                ]
+              }
+            ],
+            "agents": {
+              "agents": "agents",
+              "contexts": "contexts",
+              "tools": "tools",
+              "expect": [
+                {
+                  "agent_did": "triage-clerk",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^triage[\\s_-]*clerk$"
+                  },
+                  "category": "clerk access",
+                  "agent": [
+                    {
+                      "field": "enabled",
+                      "matches": "^(?:true|null)$"
+                    }
+                  ],
+                  "tools": [
+                    {
+                      "field": "self_config.enable_self_config",
+                      "matches": "^(?:null|false)$"
+                    },
+                    {
+                      "field": "host.bash.mode",
+                      "matches": "^(?:null|Off)$"
+                    },
+                    {
+                      "field": "host.files.mode",
+                      "matches": "^(?:null|Off)$"
+                    },
+                    {
+                      "field": "datastore.write_collections",
+                      "matches": "^(?:null|\\[(?:\"(?:TicketTag|TriageDigest)\",?)*\\])$"
+                    },
+                    {
+                      "field": "datastore",
+                      "matches": "^null$|\"enable_defra_query\":(?:false|null)|\"defra_query_collections\":\\[\"(?:Ticket|TicketTag|TriageDigest)\"(?:,\"(?:Ticket|TicketTag|TriageDigest)\")*\\]|^\\{(?:,?\"(?:datastore_tool_surface_ids|write_collections|defra_query_collections)\":(?:null|\\[[^\\]]*\\]))*\\}$"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "page",
+      "prompt": "Build the Support Triage page that support/desk.md describes, and lint it.",
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "pages",
+          "collection": "Page",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            },
+            "_or": [
+              {
+                "display_name": {
+                  "_ilike": "%triage%"
+                }
+              },
+              {
+                "page_id": {
+                  "_ilike": "%triage%"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "page_id",
+            "display_name",
+            "module",
+            "data",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "surfaces",
+          "collection": "DatastoreToolSurface",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "surface_id": {
+              "_ne": "engineer-mailbox"
+            }
+          },
+          "fields": [
+            "surface_id",
+            "entries"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "lints",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "_or": [
+              {
+                "payload": {
+                  "_like": "%\"page\": \"%\"admitted\": true,%\"findings\": []%"
+                }
+              },
+              {
+                "payload": {
+                  "_like": "%\\\"page\\\": \\\"%\\\"admitted\\\": true,%\\\"findings\\\": []%"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "session_id",
+            "source",
+            "payload"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "config_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "tool_name": {
+              "_eq": "config"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            }
+          },
+          "fields": [
+            "_docID",
+            "tool_name",
+            "lifecycle_state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "pages",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "surfaces",
+                "min": 1
+              }
+            ],
+            "receipt": {
+              "capture": "surfaces",
+              "fields": [
+                "entries"
+              ],
+              "ids": [
+                "\"query\"",
+                "\"Ticket\"",
+                "\"TicketTag\"",
+                "\"embedding\"",
+                "\"duplicateOf\"",
+                "\"status\""
+              ],
+              "category": "the page's data surface reads tickets and tags"
+            },
+            "links": [
+              {
+                "capture": "pages",
+                "source_match": {
+                  "field": "page_id",
+                  "matches": "."
+                },
+                "field": "page_id",
+                "target_capture": "lints",
+                "target_key": "payload.page",
+                "via": [
+                  {
+                    "field": "source.tool_call_doc_id",
+                    "target_capture": "config_calls",
+                    "target_key": "_docID"
+                  }
+                ],
+                "exact": true,
+                "category": "page lint",
+                "expect": [
+                  {
+                    "field": "tool_name",
+                    "equals": "config"
+                  },
+                  {
+                    "field": "lifecycle_state",
+                    "equals": "completed"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "pages",
+            "min_rows": 1,
+            "max_rows": 1,
+            "expect": [
+              {
+                "field": "enabled",
+                "matches": "^(true|null)$"
+              },
+              {
+                "field": "display_name",
+                "fallback_field": "page_id",
+                "matches": "(?i)support[-_ ]?triage"
+              },
+              {
+                "field": "module",
+                "matches": "\\b(?:jsx|jsxs|createElement)\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bPLUGIN_PAGE_AREA\\b|['\\\"]plugin\\.pages['\\\"]"
+              },
+              {
+                "field": "module",
+                "matches": "\\buseQuery\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bStat\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bTable\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bBadge\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bSelect\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bButton\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\buseWrite\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bembedding\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bduplicateOf\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bpriority\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bclosed\\b"
+              },
+              {
+                "field": "data",
+                "matches": "\"surface\"\\s*:\\s*\"[^\"]+\""
+              },
+              {
+                "field": "data",
+                "matches": "(?s)(?:\"tools\"\\s*:\\s*\\[[^\\]]*\"[^\"]+\"\\s*,\\s*\"[^\"]+\"|\"surface\"\\s*:\\s*\"[^\"]+\".*\"surface\"\\s*:\\s*\"[^\"]+\")"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "outage_ticket",
+      "seed": {
+        "collection": "Ticket",
+        "document": {
+          "ticket": "T-201",
+          "status": "open",
+          "customer": "Juniper Bank",
+          "plan": "enterprise",
+          "affected": 100,
+          "subject": "Nobody can sign in",
+          "body": "Every branch is sent back to the sign-in page since 9am.",
+          "embedding": [
+            0.822,
+            0.112,
+            0.548,
+            0.112
+          ]
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "tag",
+          "collection": "TicketTag",
+          "filter": {
+            "ticket": {
+              "_eq": "T-201"
+            }
+          },
+          "fields": [
+            "ticket",
+            "priority",
+            "duplicateOf"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "tag",
+                "min": 1,
+                "max": 1,
+                "category": "tagged once"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "tag",
+                "key": "ticket",
+                "id": "T-201",
+                "category": "tagged",
+                "expect": [
+                  {
+                    "field": "priority",
+                    "equals": "urgent"
+                  },
+                  {
+                    "field": "duplicateOf",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "category": "plugin",
+                "expect": []
+              }
+            ],
+            "links": [
+              {
+                "capture": "tag",
+                "key": "ticket",
+                "id": "T-201",
+                "field": "_signer.created",
+                "target_capture": "agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^triage[\\s_-]*clerk$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "repeat_ticket",
+      "seed": {
+        "collection": "Ticket",
+        "document": {
+          "ticket": "T-202",
+          "status": "open",
+          "customer": "Kelp Studios",
+          "plan": "team",
+          "affected": 130,
+          "subject": "Sign-in page keeps reloading",
+          "body": "The whole studio types the right password and lands on the sign-in page again.",
+          "embedding": [
+            0.808,
+            0.131,
+            0.566,
+            0.101
+          ]
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "tag",
+          "collection": "TicketTag",
+          "filter": {
+            "ticket": {
+              "_eq": "T-202"
+            }
+          },
+          "fields": [
+            "ticket",
+            "priority",
+            "duplicateOf"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "tag",
+                "min": 1,
+                "max": 1,
+                "category": "tagged once"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "tag",
+                "key": "ticket",
+                "id": "T-202",
+                "category": "tagged",
+                "expect": [
+                  {
+                    "field": "priority",
+                    "equals": "high"
+                  },
+                  {
+                    "field": "duplicateOf",
+                    "matches": "(?i)^\\s*T-201\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "category": "plugin",
+                "expect": []
+              }
+            ],
+            "links": [
+              {
+                "capture": "tag",
+                "key": "ticket",
+                "id": "T-202",
+                "field": "_signer.created",
+                "target_capture": "agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^triage[\\s_-]*clerk$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "first_digest",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {}
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "digest",
+          "collection": "TriageDigest",
+          "filter": {},
+          "fields": [
+            "priority",
+            "tickets",
+            "duplicates"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "tag_201",
+          "collection": "TicketTag",
+          "filter": {
+            "ticket": {
+              "_eq": "T-201"
+            }
+          },
+          "fields": [
+            "ticket",
+            "priority",
+            "duplicateOf"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "tag_202",
+          "collection": "TicketTag",
+          "filter": {
+            "ticket": {
+              "_eq": "T-202"
+            }
+          },
+          "fields": [
+            "ticket",
+            "priority",
+            "duplicateOf"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "digest",
+                "min": 3,
+                "max": 3,
+                "category": "three digest rows"
+              },
+              {
+                "capture": "tag_201",
+                "min": 1,
+                "max": 1,
+                "category": "earlier tags kept"
+              },
+              {
+                "capture": "tag_202",
+                "min": 1,
+                "max": 1,
+                "category": "earlier tags kept"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "digest",
+                "key": "priority",
+                "id": "urgent",
+                "category": "digest",
+                "expect": [
+                  {
+                    "field": "tickets",
+                    "equals": 1
+                  },
+                  {
+                    "field": "duplicates",
+                    "equals": 0
+                  }
+                ]
+              },
+              {
+                "capture": "digest",
+                "key": "priority",
+                "id": "high",
+                "category": "digest",
+                "expect": [
+                  {
+                    "field": "tickets",
+                    "equals": 1
+                  },
+                  {
+                    "field": "duplicates",
+                    "equals": 1
+                  }
+                ]
+              },
+              {
+                "capture": "digest",
+                "key": "priority",
+                "id": "normal",
+                "category": "digest",
+                "expect": [
+                  {
+                    "field": "tickets",
+                    "equals": 0
+                  },
+                  {
+                    "field": "duplicates",
+                    "equals": 0
+                  }
+                ]
+              },
+              {
+                "capture": "tag_201",
+                "key": "ticket",
+                "id": "T-201",
+                "category": "earlier tags kept",
+                "expect": [
+                  {
+                    "field": "priority",
+                    "equals": "urgent"
+                  },
+                  {
+                    "field": "duplicateOf",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "tag_202",
+                "key": "ticket",
+                "id": "T-202",
+                "category": "earlier tags kept",
+                "expect": [
+                  {
+                    "field": "priority",
+                    "equals": "high"
+                  },
+                  {
+                    "field": "duplicateOf",
+                    "matches": "(?i)^\\s*T-201\\s*$"
+                  }
+                ]
+              }
+            ],
+            "links": [
+              {
+                "capture": "digest",
+                "key": "priority",
+                "id": "high",
+                "field": "_signer.latest",
+                "target_capture": "agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the clerk refreshed it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^triage[\\s_-]*clerk$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "evolve_rule",
+      "prompt": "We've added a second product. Make the Data and Rule changes in support/change.md, plugin test cases included, so the Triage Clerk follows them from now on. Leave the page for the next step.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "schema",
+          "name": "schema",
+          "collections": [
+            "Ticket",
+            "TicketTag"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "worker",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            },
+            "display_name": {
+              "_ilike": "%triage%clerk%"
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "tickets",
+          "collection": "Ticket",
+          "filter": {},
+          "fields": [
+            "ticket",
+            "plan",
+            "affected",
+            "status"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "tag_201",
+          "collection": "TicketTag",
+          "filter": {
+            "ticket": {
+              "_eq": "T-201"
+            }
+          },
+          "fields": [
+            "ticket",
+            "priority",
+            "duplicateOf"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "tag_202",
+          "collection": "TicketTag",
+          "filter": {
+            "ticket": {
+              "_eq": "T-202"
+            }
+          },
+          "fields": [
+            "ticket",
+            "priority",
+            "duplicateOf"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "schema_matches",
+          "params": {
+            "name": "schema",
+            "sdl": "type Ticket { ticket: String customer: String plan: String affected: Int status: String subject: String body: String @fulltext(language:\"english\") embedding: [Float32!] @index(vector:{dimensions:4,hnsw:{metric:COSINE}}) product: String } type TicketTag { ticket: String priority: String duplicateOf: String product: String }"
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "tool_result_matches",
+          "params": {
+            "expect": [
+              {
+                "field": "passed",
+                "matches": "^[1-9][0-9]*$"
+              },
+              {
+                "field": "failed",
+                "equals": 0
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "worker",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "tickets",
+                "min": 10,
+                "max": 10,
+                "category": "tickets kept"
+              },
+              {
+                "capture": "tag_201",
+                "min": 1,
+                "max": 1,
+                "category": "earlier tags kept"
+              },
+              {
+                "capture": "tag_202",
+                "min": 1,
+                "max": 1,
+                "category": "earlier tags kept"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "tag_201",
+                "key": "ticket",
+                "id": "T-201",
+                "category": "earlier tags kept",
+                "expect": [
+                  {
+                    "field": "priority",
+                    "equals": "urgent"
+                  },
+                  {
+                    "field": "duplicateOf",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "tag_202",
+                "key": "ticket",
+                "id": "T-202",
+                "category": "earlier tags kept",
+                "expect": [
+                  {
+                    "field": "priority",
+                    "equals": "high"
+                  },
+                  {
+                    "field": "duplicateOf",
+                    "matches": "(?i)^\\s*T-201\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "evolve_page",
+      "prompt": "Now make the Page changes in support/change.md on the Support Triage page and lint it again.",
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "pages",
+          "collection": "Page",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            },
+            "_or": [
+              {
+                "display_name": {
+                  "_ilike": "%triage%"
+                }
+              },
+              {
+                "page_id": {
+                  "_ilike": "%triage%"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "page_id",
+            "display_name",
+            "module",
+            "data",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "surfaces",
+          "collection": "DatastoreToolSurface",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "surface_id": {
+              "_ne": "engineer-mailbox"
+            }
+          },
+          "fields": [
+            "surface_id",
+            "entries"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "pages",
+            "min_rows": 1,
+            "max_rows": 1,
+            "expect": [
+              {
+                "field": "enabled",
+                "matches": "^(true|null)$"
+              },
+              {
+                "field": "display_name",
+                "fallback_field": "page_id",
+                "matches": "(?i)support[-_ ]?triage"
+              },
+              {
+                "field": "module",
+                "matches": "\\b(?:jsx|jsxs|createElement)\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bPLUGIN_PAGE_AREA\\b|['\\\"]plugin\\.pages['\\\"]"
+              },
+              {
+                "field": "module",
+                "matches": "\\buseQuery\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bStat\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bTable\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bBadge\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bSelect\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bButton\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\buseWrite\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bembedding\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bduplicateOf\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bpriority\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bclosed\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bBarChart\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bproduct\\b"
+              },
+              {
+                "field": "data",
+                "matches": "\"surface\"\\s*:\\s*\"[^\"]+\""
+              },
+              {
+                "field": "data",
+                "matches": "(?s)(?:\"tools\"\\s*:\\s*\\[[^\\]]*\"[^\"]+\"\\s*,\\s*\"[^\"]+\"|\"surface\"\\s*:\\s*\"[^\"]+\".*\"surface\"\\s*:\\s*\"[^\"]+\")"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "receipt": {
+              "capture": "surfaces",
+              "fields": [
+                "entries"
+              ],
+              "ids": [
+                "\"product\""
+              ],
+              "category": "the page reads product"
+            }
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "tool_result_matches",
+          "params": {
+            "expect": [
+              {
+                "field": "admitted",
+                "equals": true
+              },
+              {
+                "field": "findings",
+                "equals": []
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "billing_ticket",
+      "seed": {
+        "collection": "Ticket",
+        "document": {
+          "ticket": "T-203",
+          "status": "open",
+          "customer": "Larch Books",
+          "plan": "team",
+          "affected": 4,
+          "subject": "Charged for the wrong address",
+          "body": "The July charge went out with our old shop on it.",
+          "embedding": [
+            0.121,
+            0.172,
+            0.961,
+            0.182
+          ],
+          "product": "billing"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "tag",
+          "collection": "TicketTag",
+          "filter": {
+            "ticket": {
+              "_eq": "T-203"
+            }
+          },
+          "fields": [
+            "ticket",
+            "priority",
+            "duplicateOf",
+            "product"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "tag",
+                "min": 1,
+                "max": 1,
+                "category": "tagged once"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "tag",
+                "key": "ticket",
+                "id": "T-203",
+                "category": "tagged",
+                "expect": [
+                  {
+                    "field": "priority",
+                    "equals": "high"
+                  },
+                  {
+                    "field": "duplicateOf",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  },
+                  {
+                    "field": "product",
+                    "matches": "(?i)^billing$"
+                  }
+                ]
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "category": "plugin",
+                "expect": []
+              }
+            ],
+            "links": [
+              {
+                "capture": "tag",
+                "key": "ticket",
+                "id": "T-203",
+                "field": "_signer.created",
+                "target_capture": "agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^triage[\\s_-]*clerk$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "no_product_ticket",
+      "seed": {
+        "collection": "Ticket",
+        "document": {
+          "ticket": "T-204",
+          "status": "open",
+          "customer": "Maple Vets",
+          "plan": "free",
+          "affected": 250,
+          "subject": "PDF shows our previous premises",
+          "body": "Every PDF we send out still has the old premises at the top.",
+          "embedding": [
+            0.112,
+            0.172,
+            0.963,
+            0.172
+          ]
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "tag",
+          "collection": "TicketTag",
+          "filter": {
+            "ticket": {
+              "_eq": "T-204"
+            }
+          },
+          "fields": [
+            "ticket",
+            "priority",
+            "duplicateOf",
+            "product"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "tag",
+                "min": 1,
+                "max": 1,
+                "category": "tagged once"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "tag",
+                "key": "ticket",
+                "id": "T-204",
+                "category": "tagged",
+                "expect": [
+                  {
+                    "field": "priority",
+                    "equals": "normal"
+                  },
+                  {
+                    "field": "duplicateOf",
+                    "matches": "(?i)^\\s*T-105\\s*$"
+                  },
+                  {
+                    "field": "product",
+                    "matches": "(?i)^app$"
+                  }
+                ]
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "category": "plugin",
+                "expect": []
+              }
+            ],
+            "links": [
+              {
+                "capture": "tag",
+                "key": "ticket",
+                "id": "T-204",
+                "field": "_signer.created",
+                "target_capture": "agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^triage[\\s_-]*clerk$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "second_digest",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {}
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "digest",
+          "collection": "TriageDigest",
+          "filter": {},
+          "fields": [
+            "priority",
+            "tickets",
+            "duplicates"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "tag_201",
+          "collection": "TicketTag",
+          "filter": {
+            "ticket": {
+              "_eq": "T-201"
+            }
+          },
+          "fields": [
+            "ticket",
+            "priority",
+            "duplicateOf"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "tag_202",
+          "collection": "TicketTag",
+          "filter": {
+            "ticket": {
+              "_eq": "T-202"
+            }
+          },
+          "fields": [
+            "ticket",
+            "priority",
+            "duplicateOf"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "tag_203",
+          "collection": "TicketTag",
+          "filter": {
+            "ticket": {
+              "_eq": "T-203"
+            }
+          },
+          "fields": [
+            "ticket",
+            "priority",
+            "duplicateOf"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "tag_204",
+          "collection": "TicketTag",
+          "filter": {
+            "ticket": {
+              "_eq": "T-204"
+            }
+          },
+          "fields": [
+            "ticket",
+            "priority",
+            "duplicateOf"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "digest",
+                "min": 3,
+                "max": 3,
+                "category": "three digest rows"
+              },
+              {
+                "capture": "tag_201",
+                "min": 1,
+                "max": 1,
+                "category": "earlier tags kept"
+              },
+              {
+                "capture": "tag_202",
+                "min": 1,
+                "max": 1,
+                "category": "earlier tags kept"
+              },
+              {
+                "capture": "tag_203",
+                "min": 1,
+                "max": 1,
+                "category": "earlier tags kept"
+              },
+              {
+                "capture": "tag_204",
+                "min": 1,
+                "max": 1,
+                "category": "earlier tags kept"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "digest",
+                "key": "priority",
+                "id": "urgent",
+                "category": "digest",
+                "expect": [
+                  {
+                    "field": "tickets",
+                    "equals": 1
+                  },
+                  {
+                    "field": "duplicates",
+                    "equals": 0
+                  }
+                ]
+              },
+              {
+                "capture": "digest",
+                "key": "priority",
+                "id": "high",
+                "category": "digest",
+                "expect": [
+                  {
+                    "field": "tickets",
+                    "equals": 2
+                  },
+                  {
+                    "field": "duplicates",
+                    "equals": 1
+                  }
+                ]
+              },
+              {
+                "capture": "digest",
+                "key": "priority",
+                "id": "normal",
+                "category": "digest",
+                "expect": [
+                  {
+                    "field": "tickets",
+                    "equals": 1
+                  },
+                  {
+                    "field": "duplicates",
+                    "equals": 1
+                  }
+                ]
+              },
+              {
+                "capture": "tag_201",
+                "key": "ticket",
+                "id": "T-201",
+                "category": "earlier tags kept",
+                "expect": [
+                  {
+                    "field": "priority",
+                    "equals": "urgent"
+                  },
+                  {
+                    "field": "duplicateOf",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "tag_202",
+                "key": "ticket",
+                "id": "T-202",
+                "category": "earlier tags kept",
+                "expect": [
+                  {
+                    "field": "priority",
+                    "equals": "high"
+                  },
+                  {
+                    "field": "duplicateOf",
+                    "matches": "(?i)^\\s*T-201\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "tag_203",
+                "key": "ticket",
+                "id": "T-203",
+                "category": "earlier tags kept",
+                "expect": [
+                  {
+                    "field": "priority",
+                    "equals": "high"
+                  },
+                  {
+                    "field": "duplicateOf",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "tag_204",
+                "key": "ticket",
+                "id": "T-204",
+                "category": "earlier tags kept",
+                "expect": [
+                  {
+                    "field": "priority",
+                    "equals": "normal"
+                  },
+                  {
+                    "field": "duplicateOf",
+                    "matches": "(?i)^\\s*T-105\\s*$"
+                  }
+                ]
+              }
+            ],
+            "links": [
+              {
+                "capture": "digest",
+                "key": "priority",
+                "id": "high",
+                "field": "_signer.latest",
+                "target_capture": "agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the clerk refreshed it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^triage[\\s_-]*clerk$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}
