@@ -126,12 +126,15 @@ fails the page check.
 | junior-football-guardians | held_out | extraction into a related collection | guardians given their own records: blank and whitespace guardians skipped, a guardian with no phone, and siblings sharing one | a new collection filled from existing records, repairing the intake to write two records and granting its agent the new collection | every player kept; one Guardian per player whose guardian name is not blank, name and phone as written (18 in all); no coach note re-sent; then a registration becomes one player, one Guardian and one coach note |
 | choir-singer-phones | held_out | extraction into a related collection | each number in two phone fields given its own record: one, both or neither set, empty and whitespace values | a new collection with several records per source record, repairing the intake and granting its agent the new collection | every singer kept; one Phone per non-blank number with its singer and kind (26 in all), none for blanks; no section note re-sent; then a joiner becomes one singer and two Phone records |
 | tool-library-member-mobiles | held_out | rename with dependents | a field renamed everywhere when another automation reads it through a lookup, the members page included, with one member's number changed on the way | a renamed field read by the clerk's lookup Task, a new-member template, a datastore surface and a page | every member's mobile copied exactly (spaced, annotated, empty and missing kept) and Nat Pryor's new number, with name; the members page, its surface and the new-member template name mobile and no longer phone; 20 members and no welcome re-sent; then a loan gets one reminder to TL-014's new mobile, which a lookup still reading a stale phone field misses, and no member text fires |
+| registry-monolith-to-split-ledger | train | one collection split in three, two of them access-controlled | vessel permits keep public hull data while inspections and tax IDs move to their own private collections | collection creation with a document policy, per-record grants for the clerk, removing fields, repairing an intake, a notice, a scheduled audit, a surface and a page | every permit, finding and tax ID, leading zeros and quotes included; both new collections have a policy; a new form gives one record in each and one notice without the tax ID; the audit lists old and new failures, then drops a permit that passed its re-inspection |
+| seismograph-station-telemetry-lens-wasm | train | mixed units normalised, with a plugin's rule changed | accelerometer readings in gal and m/s^2, several spellings and no unit, held as one number in m/s^2 with new alert levels | a plugin with test cases built and rebuilt, a Float field from value and unit, repairing an intake, a bulletin, a surface and a page | the plugin's own tests; every reading's acceleration and level; new packets in gal, in m/s^2 and with no unit each scored by the plugin and given a bulletin; the stations that reached alarm and the strongest reading |
 
-The held-out families, extraction into a related collection and a rename read through a lookup, appear in no
-train case; the validation families, merging two fields and a rename with a page, appear in no train case
-either. dog-walker-vet-details folds a related collection back into its parent, the inverse of extraction, and
-needs no new collection or grant; garage-job-vehicles and costume-hire-choices grade a page for a split, not a
-rename.
+The held-out rename-through-a-lookup family and the validation families (merging two fields and a rename with
+a page) appear in no train case. dog-walker-vet-details folds a related collection back into its parent,
+requiring no new collection or grant; garage-job-vehicles and costume-hire-choices grade a page for a split,
+not a rename; registry-monolith-to-split-ledger splits a monolith into two access-controlled collections with
+per-record grants, a scheduled audit, a surface and a page; and seismograph-station-telemetry-lens-wasm adds a
+WASM scorer plugin and unit conversion across existing and new readings.
 
 ## Wider train cases
 

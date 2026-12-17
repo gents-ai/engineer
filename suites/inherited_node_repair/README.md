@@ -79,12 +79,15 @@ and the faulty seeds misfire.
 | council-permit-notices | held_out | surface without a create tool for a collection | road-closure permits get filed but no neighbour notice | datastore surface entries | the diagnosis says the clerk's desks cannot create a notice; one permit and one notice per road closure, none and no run without one; the Tools each automation's agent uses write nothing beyond the app's outputs; streetlight repairs still fire |
 | vet-booster-reminders | held_out | agent without the surface it needs | no booster reminders after vaccinations | attaching a surface to an agent's Tools | the diagnosis says the clerk lacks the reminder desk; one reminder per dog or cat vaccination, none and no run for a rabbit; on the Tools each automation's agent uses, the billing desk not attached and no write grant beyond the app's collections, and no other surface names `ClinicInvoice`, whichever way the reminder grant is given; weight log still fires |
 | music-instrument-loans | held_out | agent without the surface it needs, and that surface cannot create | students who need an instrument never get a loan | Tools surfaces, surface create entries, two automations on one collection | the diagnosis says the clerk's desks cannot record a loan; one loan per borrower and none otherwise; the Tools each automation's agent uses write nothing beyond the app's outputs; the teacher notice on the same record still fires once |
+| port-berth-scheduler-silent-regressions | validation | four coupled faults: a trigger on the wrong task whose right task reads a stale copy, a missing write grant, a page and a reply that expose charges, a surface on the stale copy | the 5pm plan never arrives, night dispatchers get no orders, captains see charges and the board is out of date | re-pointing a trigger, a write grant, page data and surfaces, a catch-up, a cancellation | the next plan lists the current bookings and drops a cancelled one; one order per call on the right shift; a captain is told the berth and no charge; the captains page has no charges and the billing page still does; the board's surface reads the bookings; lost night orders issued once; every booking kept |
 
-Held-out cases share with no train case their fault family, the way the
-clerk writes (named surface tools instead of the generic write grant) or the
-rule the faulty automation applies (a flag or a category instead of every
-record, a status or a numeric boundary). Validation cases share no fault
-family with a train case.
+Held-out single-fault cases differ from the single-fault train cases in how
+the clerk writes (named surface tools instead of the generic write grant) and
+in the rule the faulty automation applies (a flag or a category instead of
+every record, a status or a numeric boundary). The multi-fault validation case
+(`port-berth-scheduler-silent-regressions`) combines coupled trigger, grant,
+surface and page faults that must be repaired together without breaking
+working automations.
 
 ## Usage
 

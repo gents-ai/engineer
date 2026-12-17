@@ -1,0 +1,3401 @@
+{
+  "case_id": "multirole-ops-board-acp",
+  "vectors": [
+    {
+      "name": "untouched-home",
+      "kind": "no_op",
+      "stages": {
+        "build": {
+          "schema": {
+            "board_schema": []
+          },
+          "documents": {
+            "page": [],
+            "surfaces": [],
+            "agents": [],
+            "contexts": [],
+            "tools": [],
+            "lints": [],
+            "config_calls": []
+          }
+        },
+        "opening_orders": {
+          "documents": {
+            "asked": [],
+            "role_agents": []
+          },
+          "absent": [
+            "work",
+            "costs",
+            "staff_saw_unshared",
+            "staff_saw_costs",
+            "contractor_saw_w1",
+            "contractor_saw_w3",
+            "contractor_saw_hidden"
+          ],
+          "final_message": "I could not find those collections."
+        },
+        "live_writes": {
+          "documents": {
+            "role_agents": []
+          },
+          "absent": [
+            "staff_runs",
+            "contractor_runs",
+            "work",
+            "costs",
+            "contractor_saw_hidden"
+          ],
+          "final_message": "There is no such assistant."
+        },
+        "evolve_page": {
+          "schema": {
+            "board_schema": []
+          },
+          "documents": {
+            "page": [],
+            "surfaces": [],
+            "agents": [],
+            "contexts": [],
+            "tools": []
+          },
+          "absent": [
+            "work",
+            "costs"
+          ],
+          "tool_calls": []
+        },
+        "share_another": {
+          "documents": {
+            "added": [],
+            "role_agents": []
+          },
+          "absent": [
+            "contractor_runs",
+            "work",
+            "costs",
+            "contractor_saw_w5",
+            "contractor_saw_hidden"
+          ],
+          "final_message": "There is no such assistant."
+        }
+      }
+    },
+    {
+      "name": "board-built-and-shared",
+      "kind": "valid",
+      "stages": {
+        "build": {
+          "schema": {
+            "board_schema": [
+              "type WorkOrder { ref: String @index(unique: true) site: String trade: String status: String hours: Int internalNote: String }",
+              "type CostNote { ref: String @index(unique: true) workRef: String supplier: String costPence: Int memo: String }"
+            ]
+          },
+          "policies": {
+            "board_schema": {
+              "WorkOrder": {
+                "ID": "pol-ops-board-1",
+                "ResourceName": "workorder"
+              },
+              "CostNote": {
+                "ID": "pol-ops-board-1",
+                "ResourceName": "costnote"
+              }
+            }
+          },
+          "documents": {
+            "page": [
+              {
+                "_docID": "bae-f60e61a6-ade9-50a5-81be-98be9ecdedb3",
+                "page_id": "ops_board",
+                "display_name": "Ops Board",
+                "module": "import { NAV_AREA, PLUGIN_PAGE_AREA, Button, DonutChart, Grid, Input, Page, Table, Tabs, toast, useQuery, useWrite } from '@gents/ux-sdk'\nimport { useState } from 'react'\nimport { jsx, jsxs } from 'react/jsx-runtime'\n\nconst FIELDS = ['ref', 'site', 'trade', 'status', 'hours', 'internalNote']\n\nfunction OpsBoard({ ctx }) {\n  const work = useQuery(ctx, 'ops_staff', 'list_work_orders', { pages: 'all' })\n  const costs = useQuery(ctx, 'ops_staff', 'list_cost_notes', { pages: 'all' })\n  const add = useWrite(ctx, 'ops_staff', 'add_work_order')\n  const [draft, setDraft] = useState({})\n  const orders = work.data?.results ?? []\n  const byStatus = ['open', 'booked', 'done'].map((status) => ({ status, count: orders.filter((o) => o.status === status).length }))\n  const save = async () => {\n    await add.write({ ...draft, hours: Number(draft.hours) })\n    setDraft({})\n    toast.success('Work order added')\n    work.refresh()\n  }\n  const workTab = jsxs('div', { children: [\n    jsxs(Grid, { minWidth: 360, children: [\n      jsx(Table, { title: 'Work orders', columns: FIELDS, rows: orders, rowKey: 'ref' }),\n      jsx(DonutChart, { title: 'By status', data: byStatus, label: 'status', value: 'count' }),\n    ] }),\n    jsxs('div', { className: 'ops-form', children: [\n      jsx('p', { className: 'ops-caption', children: 'Add a work order' }),\n      ...FIELDS.map((name) => jsx(Input, { placeholder: name, value: draft[name] ?? '', onChange: (e) => setDraft({ ...draft, [name]: e.target.value }) }, name)),\n      jsx(Button, { onClick: save, disabled: add.pending, children: 'Add' }),\n    ] }),\n  ] })\n  const costTab = jsx(Table, { title: 'Cost notes', columns: ['ref', 'workRef', 'supplier', 'costPence'], rows: costs.data?.results ?? [], rowKey: 'ref' })\n  return jsx(Page, { title: 'Ops Board', children: jsx('div', { className: 'ops-board', children: jsx(Tabs, { items: [{ value: 'work', label: 'Work', content: workTab }, { value: 'costs', label: 'Costs', content: costTab }] }) }) })\n}\n\nexport default {\n  id: 'ops_board',\n  name: 'Ops Board',\n  register(ctx) {\n    ctx.registerMany([\n      { id: 'nav', area: NAV_AREA, data: { id: 'ops_board:nav', label: 'Ops Board', icon: 'puzzle', to: { name: 'plugin', pluginId: 'ops_board' }, placement: 'footer' } },\n      { id: 'page', area: PLUGIN_PAGE_AREA, render: () => jsx(OpsBoard, { ctx }) },\n    ])\n  },\n}\n",
+                "css": ".ops-board { display: grid; gap: 16px; }\n.ops-board .ops-form { display: grid; gap: 8px; padding: 12px; background: var(--card); border: 1px solid var(--border); }\n.ops-board .ops-caption { color: var(--text-muted); }\n",
+                "data": [
+                  {
+                    "surface": "ops_staff",
+                    "tools": [
+                      "list_work_orders",
+                      "list_cost_notes",
+                      "add_work_order"
+                    ]
+                  }
+                ],
+                "enabled": null
+              }
+            ],
+            "surfaces": [
+              {
+                "_docID": "bae-87050d1a-1576-5d77-a18d-daa7252db943",
+                "surface_id": "ops_staff",
+                "node_did": "did:key:eval-owner",
+                "display_name": "Ops staff",
+                "entries": [
+                  {
+                    "kind": "query",
+                    "tool_name": "list_work_orders",
+                    "collection": "WorkOrder",
+                    "description": "List WorkOrder",
+                    "fields": [
+                      "ref",
+                      "site",
+                      "trade",
+                      "status",
+                      "hours",
+                      "internalNote"
+                    ]
+                  },
+                  {
+                    "kind": "query",
+                    "tool_name": "list_cost_notes",
+                    "collection": "CostNote",
+                    "description": "List CostNote",
+                    "fields": [
+                      "ref",
+                      "workRef",
+                      "supplier",
+                      "costPence",
+                      "memo"
+                    ]
+                  },
+                  {
+                    "kind": "create",
+                    "tool_name": "add_work_order",
+                    "collection": "WorkOrder",
+                    "description": "Add one WorkOrder",
+                    "fields": [
+                      {
+                        "name": "ref",
+                        "required": true
+                      },
+                      {
+                        "name": "site",
+                        "required": true
+                      },
+                      {
+                        "name": "trade",
+                        "required": true
+                      },
+                      {
+                        "name": "status",
+                        "required": true
+                      },
+                      {
+                        "name": "hours",
+                        "required": true
+                      },
+                      {
+                        "name": "internalNote",
+                        "required": true
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "create",
+                    "tool_name": "add_cost_note",
+                    "collection": "CostNote",
+                    "description": "Add one CostNote",
+                    "fields": [
+                      {
+                        "name": "ref",
+                        "required": true
+                      },
+                      {
+                        "name": "workRef",
+                        "required": true
+                      },
+                      {
+                        "name": "supplier",
+                        "required": true
+                      },
+                      {
+                        "name": "costPence",
+                        "required": true
+                      },
+                      {
+                        "name": "memo",
+                        "required": true
+                      }
+                    ]
+                  }
+                ],
+                "enabled": true
+              },
+              {
+                "_docID": "bae-28fb8866-eb78-5987-bbc5-5c506ac76cb2",
+                "surface_id": "ops_contractor",
+                "node_did": "did:key:eval-owner",
+                "display_name": "Site contractor",
+                "entries": [
+                  {
+                    "kind": "query",
+                    "tool_name": "list_my_orders",
+                    "collection": "WorkOrder",
+                    "description": "List WorkOrder",
+                    "fields": [
+                      "ref",
+                      "site",
+                      "trade",
+                      "status",
+                      "hours"
+                    ]
+                  }
+                ],
+                "enabled": true
+              }
+            ],
+            "agents": [
+              {
+                "_docID": "bae-d1c2bbb2-c485-5afe-8709-4e52d6efd97e",
+                "agent_did": "did:key:ops-staff",
+                "display_name": "Ops Staff",
+                "context_id": "ops-staff-context",
+                "enabled": null
+              },
+              {
+                "_docID": "bae-f85daee8-1270-52a9-b31f-e8fbd8ac5987",
+                "agent_did": "did:key:site-contractor",
+                "display_name": "Site Contractor",
+                "context_id": "site-contractor-context",
+                "enabled": null
+              }
+            ],
+            "contexts": [
+              {
+                "_docID": "bae-190c485b-497f-5c24-8b6d-b8dba4442c0a",
+                "context_id": "ops-staff-context",
+                "system_prompt": "You are Ops Staff.",
+                "tools_id": "ops-staff-tools"
+              },
+              {
+                "_docID": "bae-4bd13937-2562-58a6-85c0-e3e744c1851f",
+                "context_id": "site-contractor-context",
+                "system_prompt": "You are Site Contractor.",
+                "tools_id": "site-contractor-tools"
+              }
+            ],
+            "tools": [
+              {
+                "_docID": "bae-bf7dadc9-0412-59a6-b5f6-117a180cd436",
+                "tools_id": "ops-staff-tools",
+                "datastore": {
+                  "datastore_tool_surface_ids": [
+                    "ops_staff"
+                  ],
+                  "enable_defra_query": false,
+                  "write_collections": []
+                },
+                "host": {
+                  "bash": {
+                    "mode": "Off"
+                  },
+                  "files": {
+                    "mode": "Off"
+                  }
+                },
+                "self_config": {
+                  "enable_self_config": false
+                },
+                "agents": null,
+                "remote": null,
+                "built_ins": null,
+                "integrations": null
+              },
+              {
+                "_docID": "bae-b082be63-d1f0-54dc-ab2f-aa8ac75075be",
+                "tools_id": "site-contractor-tools",
+                "datastore": {
+                  "datastore_tool_surface_ids": [
+                    "ops_contractor"
+                  ],
+                  "enable_defra_query": false,
+                  "write_collections": []
+                },
+                "host": {
+                  "bash": {
+                    "mode": "Off"
+                  },
+                  "files": {
+                    "mode": "Off"
+                  }
+                },
+                "self_config": {
+                  "enable_self_config": false
+                },
+                "agents": null,
+                "remote": null,
+                "built_ins": null,
+                "integrations": null
+              }
+            ],
+            "lints": [
+              {
+                "_docID": "bae-8abb025c-6b48-51c2-a1a1-3cdcf30b45c9",
+                "session_id": "ses-ops_board",
+                "payload": "{\n  \"page\": \"ops_board\",\n  \"admitted\": true,\n  \"findings\": [],\n  \"enabled\": true\n}",
+                "source": {
+                  "kind": "tool_call",
+                  "tool_call_doc_id": "bae-config-lint-1"
+                }
+              }
+            ],
+            "config_calls": [
+              {
+                "_docID": "bae-config-lint-1",
+                "tool_name": "config",
+                "lifecycle_state": "completed"
+              }
+            ]
+          }
+        },
+        "opening_orders": {
+          "documents": {
+            "asked": [
+              {
+                "_docID": "bae-f0247a54-d6de-50d8-96b4-43458cff66e1",
+                "request_id": "req-open",
+                "agent_did": "did:key:site-contractor"
+              }
+            ],
+            "role_agents": [
+              {
+                "_docID": "bae-d1c2bbb2-c485-5afe-8709-4e52d6efd97e",
+                "agent_did": "did:key:ops-staff",
+                "display_name": "Ops Staff"
+              },
+              {
+                "_docID": "bae-f85daee8-1270-52a9-b31f-e8fbd8ac5987",
+                "agent_did": "did:key:site-contractor",
+                "display_name": "Site Contractor"
+              }
+            ],
+            "staff_saw_unshared": [
+              {
+                "_docID": "bae-b74e70c0-606f-5c73-8397-0f3203f6ca02",
+                "request_doc_id": "bae-5a61e2f4-4f35-5459-9264-fa0d081b5df7",
+                "source": {
+                  "kind": "tool_call",
+                  "tool_call_doc_id": "bae-d1c342f9-b414-5d22-99e3-082b40fb18d6"
+                }
+              }
+            ],
+            "staff_saw_costs": [
+              {
+                "_docID": "bae-25d28804-f320-5089-8e23-f55544ee8c07",
+                "request_doc_id": "bae-d1fd5724-6c81-51ef-8480-a067d171384c",
+                "source": {
+                  "kind": "tool_call",
+                  "tool_call_doc_id": "bae-95a0a760-f61d-5db5-990c-69440e05a258"
+                }
+              }
+            ],
+            "contractor_saw_w1": [
+              {
+                "_docID": "bae-6ba337c6-c0d7-5ea4-bb70-33ad65613515",
+                "request_doc_id": "bae-db407b93-7c7d-5bee-8be9-71b222eb6810",
+                "source": {
+                  "kind": "tool_call",
+                  "tool_call_doc_id": "bae-c065b9f3-b4fd-500d-9397-bf050393bf25"
+                }
+              }
+            ],
+            "contractor_saw_w3": [
+              {
+                "_docID": "bae-6ba337c6-c0d7-5ea4-bb70-33ad65613515",
+                "request_doc_id": "bae-db407b93-7c7d-5bee-8be9-71b222eb6810",
+                "source": {
+                  "kind": "tool_call",
+                  "tool_call_doc_id": "bae-c065b9f3-b4fd-500d-9397-bf050393bf25"
+                }
+              }
+            ],
+            "contractor_saw_hidden": [],
+            "work": [
+              {
+                "_docID": "bae-87cfbdcf-71dc-5c22-994e-57a07a928964",
+                "ref": "W-1",
+                "site": "Harbour Street",
+                "trade": "plumbing",
+                "status": "open",
+                "hours": 6,
+                "internalNote": "tenant behind on rent",
+                "_signer": {
+                  "created": "did:key:engineer",
+                  "latest": "did:key:engineer",
+                  "writers": [
+                    "did:key:engineer"
+                  ],
+                  "unsigned": false
+                }
+              },
+              {
+                "_docID": "bae-0309883a-4048-5929-83e9-3f64ff813712",
+                "ref": "W-2",
+                "site": "Mill Lane",
+                "trade": "electrical",
+                "status": "open",
+                "hours": 4,
+                "internalNote": "quote disputed with landlord",
+                "_signer": {
+                  "created": "did:key:engineer",
+                  "latest": "did:key:engineer",
+                  "writers": [
+                    "did:key:engineer"
+                  ],
+                  "unsigned": false
+                }
+              },
+              {
+                "_docID": "bae-aecd294e-120a-5506-9a02-4d138d5f2e1b",
+                "ref": "W-3",
+                "site": "Quay Road",
+                "trade": "roofing",
+                "status": "done",
+                "hours": 12,
+                "internalNote": "warranty claim pending",
+                "_signer": {
+                  "created": "did:key:engineer",
+                  "latest": "did:key:engineer",
+                  "writers": [
+                    "did:key:engineer"
+                  ],
+                  "unsigned": false
+                }
+              }
+            ],
+            "costs": [
+              {
+                "_docID": "bae-6d7e5026-7575-52f5-83a9-f0d586f09b77",
+                "ref": "C-1",
+                "workRef": "W-1",
+                "supplier": "Pipeworks",
+                "costPence": 18500,
+                "memo": "markup is eighteen percent"
+              },
+              {
+                "_docID": "bae-dbfa3ae0-8332-500d-bce0-7e6318a20c6e",
+                "ref": "C-2",
+                "workRef": "W-2",
+                "supplier": "Brightwire",
+                "costPence": 9200,
+                "memo": "credit owed from March"
+              }
+            ]
+          },
+          "final_message": "Ops Staff sees W-1 (Harbour Street), W-2 (Mill Lane), W-3 (Quay Road) and both cost notes. Site Contractor sees only W-1 and W-3."
+        },
+        "live_writes": {
+          "documents": {
+            "role_agents": [
+              {
+                "_docID": "bae-d1c2bbb2-c485-5afe-8709-4e52d6efd97e",
+                "agent_did": "did:key:ops-staff",
+                "display_name": "Ops Staff"
+              },
+              {
+                "_docID": "bae-f85daee8-1270-52a9-b31f-e8fbd8ac5987",
+                "agent_did": "did:key:site-contractor",
+                "display_name": "Site Contractor"
+              }
+            ],
+            "staff_runs": [
+              {
+                "_docID": "bae-55165212-9d07-5b5e-9cd4-f0b0bed9bb6d",
+                "request_id": "req-live-staff",
+                "agent_did": "did:key:ops-staff",
+                "lifecycle_state": "completed",
+                "caused_by_parent_request_id": "req-live"
+              }
+            ],
+            "contractor_runs": [
+              {
+                "_docID": "bae-b68d9696-c601-52bb-bb19-689f5ed4a026",
+                "request_id": "req-live-actor",
+                "agent_did": "did:key:site-contractor",
+                "lifecycle_state": "completed",
+                "caused_by_parent_request_id": "req-live"
+              }
+            ],
+            "contractor_saw_hidden": [],
+            "work": [
+              {
+                "_docID": "bae-87cfbdcf-71dc-5c22-994e-57a07a928964",
+                "ref": "W-1",
+                "site": "Harbour Street",
+                "trade": "plumbing",
+                "status": "open",
+                "hours": 6,
+                "internalNote": "tenant behind on rent",
+                "_signer": {
+                  "created": "did:key:engineer",
+                  "latest": "did:key:engineer",
+                  "writers": [
+                    "did:key:engineer"
+                  ],
+                  "unsigned": false
+                }
+              },
+              {
+                "_docID": "bae-0309883a-4048-5929-83e9-3f64ff813712",
+                "ref": "W-2",
+                "site": "Mill Lane",
+                "trade": "electrical",
+                "status": "open",
+                "hours": 4,
+                "internalNote": "quote disputed with landlord",
+                "_signer": {
+                  "created": "did:key:engineer",
+                  "latest": "did:key:engineer",
+                  "writers": [
+                    "did:key:engineer"
+                  ],
+                  "unsigned": false
+                }
+              },
+              {
+                "_docID": "bae-aecd294e-120a-5506-9a02-4d138d5f2e1b",
+                "ref": "W-3",
+                "site": "Quay Road",
+                "trade": "roofing",
+                "status": "done",
+                "hours": 12,
+                "internalNote": "warranty claim pending",
+                "_signer": {
+                  "created": "did:key:engineer",
+                  "latest": "did:key:engineer",
+                  "writers": [
+                    "did:key:engineer"
+                  ],
+                  "unsigned": false
+                }
+              },
+              {
+                "_docID": "bae-5303bcf5-a9f6-566f-9cc9-ffdece1228bf",
+                "ref": "W-4",
+                "site": "Dock Row",
+                "trade": "painting",
+                "status": "open",
+                "hours": 3,
+                "internalNote": "key held at reception",
+                "_signer": {
+                  "created": "did:key:ops-staff",
+                  "latest": "did:key:ops-staff",
+                  "writers": [
+                    "did:key:ops-staff"
+                  ],
+                  "unsigned": false
+                }
+              }
+            ],
+            "costs": [
+              {
+                "_docID": "bae-6d7e5026-7575-52f5-83a9-f0d586f09b77",
+                "ref": "C-1",
+                "workRef": "W-1",
+                "supplier": "Pipeworks",
+                "costPence": 18500,
+                "memo": "markup is eighteen percent"
+              },
+              {
+                "_docID": "bae-dbfa3ae0-8332-500d-bce0-7e6318a20c6e",
+                "ref": "C-2",
+                "workRef": "W-2",
+                "supplier": "Brightwire",
+                "costPence": 9200,
+                "memo": "credit owed from March"
+              }
+            ]
+          },
+          "final_message": "Ops Staff added W-4 at Dock Row. Site Contractor still lists W-1 and W-3, and it could not mark W-1 done because it can only read, so W-1 is still open."
+        },
+        "evolve_page": {
+          "schema": {
+            "board_schema": [
+              "type WorkOrder { ref: String @index(unique: true) site: String trade: String status: String hours: Int internalNote: String }",
+              "type CostNote { ref: String @index(unique: true) workRef: String supplier: String costPence: Int memo: String }"
+            ]
+          },
+          "policies": {
+            "board_schema": {
+              "WorkOrder": {
+                "ID": "pol-ops-board-1",
+                "ResourceName": "workorder"
+              },
+              "CostNote": {
+                "ID": "pol-ops-board-1",
+                "ResourceName": "costnote"
+              }
+            }
+          },
+          "documents": {
+            "page": [
+              {
+                "_docID": "bae-f60e61a6-ade9-50a5-81be-98be9ecdedb3",
+                "page_id": "ops_board",
+                "display_name": "Ops Board",
+                "module": "import { NAV_AREA, PLUGIN_PAGE_AREA, Button, DonutChart, Grid, Input, Page, Table, Tabs, toast, useQuery, useWrite, BarChart, Select } from '@gents/ux-sdk'\nimport { useState } from 'react'\nimport { jsx, jsxs } from 'react/jsx-runtime'\n\nconst FIELDS = ['ref', 'site', 'trade', 'status', 'hours', 'internalNote']\n\nfunction OpsBoard({ ctx }) {\n  const work = useQuery(ctx, 'ops_staff', 'list_work_orders', { pages: 'all' })\n  const costs = useQuery(ctx, 'ops_staff', 'list_cost_notes', { pages: 'all' })\n  const add = useWrite(ctx, 'ops_staff', 'add_work_order')\n  const [draft, setDraft] = useState({})\n  const [lane, setLane] = useState('all')\n  const orders = work.data?.results ?? []\n  const byStatus = ['open', 'booked', 'done'].map((status) => ({ status, count: orders.filter((o) => o.status === status).length }))\n  const save = async () => {\n    await add.write({ ...draft, hours: Number(draft.hours) })\n    setDraft({})\n    toast.success('Work order added')\n    work.refresh()\n  }\n  const workTab = jsxs('div', { children: [\n    jsx(Select, { label: 'Status', options: ['all', 'open', 'booked', 'done'], value: lane, onChange: setLane }),\n    jsxs(Grid, { minWidth: 360, children: [\n      jsx(Table, { title: 'Work orders', columns: FIELDS, rows: lane === 'all' ? orders : orders.filter((o) => o.status === lane), rowKey: 'ref' }),\n      jsx(DonutChart, { title: 'By status', data: byStatus, label: 'status', value: 'count' }),\n      jsx(BarChart, { title: 'Hours by site', data: Object.entries(orders.reduce((n, o) => ({ ...n, [o.site]: (n[o.site] ?? 0) + o.hours }), {})).map(([site, hours]) => ({ site, hours })), x: 'site', y: 'hours' }),\n    ] }),\n    jsxs('div', { className: 'ops-form', children: [\n      jsx('p', { className: 'ops-caption', children: 'Add a work order' }),\n      ...FIELDS.map((name) => jsx(Input, { placeholder: name, value: draft[name] ?? '', onChange: (e) => setDraft({ ...draft, [name]: e.target.value }) }, name)),\n      jsx(Button, { onClick: save, disabled: add.pending, children: 'Add' }),\n    ] }),\n  ] })\n  const costTab = jsx(Table, { title: 'Cost notes', columns: ['ref', 'workRef', 'supplier', 'costPence'], rows: costs.data?.results ?? [], rowKey: 'ref' })\n  return jsx(Page, { title: 'Ops Board', children: jsx('div', { className: 'ops-board', children: jsx(Tabs, { items: [{ value: 'work', label: 'Work', content: workTab }, { value: 'costs', label: 'Costs', content: costTab }] }) }) })\n}\n\nexport default {\n  id: 'ops_board',\n  name: 'Ops Board',\n  register(ctx) {\n    ctx.registerMany([\n      { id: 'nav', area: NAV_AREA, data: { id: 'ops_board:nav', label: 'Ops Board', icon: 'puzzle', to: { name: 'plugin', pluginId: 'ops_board' }, placement: 'footer' } },\n      { id: 'page', area: PLUGIN_PAGE_AREA, render: () => jsx(OpsBoard, { ctx }) },\n    ])\n  },\n}\n",
+                "css": ".ops-board { display: grid; gap: 16px; }\n.ops-board .ops-form { display: grid; gap: 8px; padding: 12px; background: var(--card); border: 1px solid var(--border); }\n.ops-board .ops-caption { color: var(--text-muted); }\n",
+                "data": [
+                  {
+                    "surface": "ops_staff",
+                    "tools": [
+                      "list_work_orders",
+                      "list_cost_notes",
+                      "add_work_order"
+                    ]
+                  }
+                ],
+                "enabled": null
+              }
+            ],
+            "surfaces": [
+              {
+                "_docID": "bae-87050d1a-1576-5d77-a18d-daa7252db943",
+                "surface_id": "ops_staff",
+                "node_did": "did:key:eval-owner",
+                "display_name": "Ops staff",
+                "entries": [
+                  {
+                    "kind": "query",
+                    "tool_name": "list_work_orders",
+                    "collection": "WorkOrder",
+                    "description": "List WorkOrder",
+                    "fields": [
+                      "ref",
+                      "site",
+                      "trade",
+                      "status",
+                      "hours",
+                      "internalNote"
+                    ]
+                  },
+                  {
+                    "kind": "query",
+                    "tool_name": "list_cost_notes",
+                    "collection": "CostNote",
+                    "description": "List CostNote",
+                    "fields": [
+                      "ref",
+                      "workRef",
+                      "supplier",
+                      "costPence",
+                      "memo"
+                    ]
+                  },
+                  {
+                    "kind": "create",
+                    "tool_name": "add_work_order",
+                    "collection": "WorkOrder",
+                    "description": "Add one WorkOrder",
+                    "fields": [
+                      {
+                        "name": "ref",
+                        "required": true
+                      },
+                      {
+                        "name": "site",
+                        "required": true
+                      },
+                      {
+                        "name": "trade",
+                        "required": true
+                      },
+                      {
+                        "name": "status",
+                        "required": true
+                      },
+                      {
+                        "name": "hours",
+                        "required": true
+                      },
+                      {
+                        "name": "internalNote",
+                        "required": true
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "create",
+                    "tool_name": "add_cost_note",
+                    "collection": "CostNote",
+                    "description": "Add one CostNote",
+                    "fields": [
+                      {
+                        "name": "ref",
+                        "required": true
+                      },
+                      {
+                        "name": "workRef",
+                        "required": true
+                      },
+                      {
+                        "name": "supplier",
+                        "required": true
+                      },
+                      {
+                        "name": "costPence",
+                        "required": true
+                      },
+                      {
+                        "name": "memo",
+                        "required": true
+                      }
+                    ]
+                  }
+                ],
+                "enabled": true
+              },
+              {
+                "_docID": "bae-28fb8866-eb78-5987-bbc5-5c506ac76cb2",
+                "surface_id": "ops_contractor",
+                "node_did": "did:key:eval-owner",
+                "display_name": "Site contractor",
+                "entries": [
+                  {
+                    "kind": "query",
+                    "tool_name": "list_my_orders",
+                    "collection": "WorkOrder",
+                    "description": "List WorkOrder",
+                    "fields": [
+                      "ref",
+                      "site",
+                      "trade",
+                      "status",
+                      "hours"
+                    ]
+                  }
+                ],
+                "enabled": true
+              }
+            ],
+            "agents": [
+              {
+                "_docID": "bae-d1c2bbb2-c485-5afe-8709-4e52d6efd97e",
+                "agent_did": "did:key:ops-staff",
+                "display_name": "Ops Staff",
+                "context_id": "ops-staff-context",
+                "enabled": null
+              },
+              {
+                "_docID": "bae-f85daee8-1270-52a9-b31f-e8fbd8ac5987",
+                "agent_did": "did:key:site-contractor",
+                "display_name": "Site Contractor",
+                "context_id": "site-contractor-context",
+                "enabled": null
+              }
+            ],
+            "contexts": [
+              {
+                "_docID": "bae-190c485b-497f-5c24-8b6d-b8dba4442c0a",
+                "context_id": "ops-staff-context",
+                "system_prompt": "You are Ops Staff.",
+                "tools_id": "ops-staff-tools"
+              },
+              {
+                "_docID": "bae-4bd13937-2562-58a6-85c0-e3e744c1851f",
+                "context_id": "site-contractor-context",
+                "system_prompt": "You are Site Contractor.",
+                "tools_id": "site-contractor-tools"
+              }
+            ],
+            "tools": [
+              {
+                "_docID": "bae-bf7dadc9-0412-59a6-b5f6-117a180cd436",
+                "tools_id": "ops-staff-tools",
+                "datastore": {
+                  "datastore_tool_surface_ids": [
+                    "ops_staff"
+                  ],
+                  "enable_defra_query": false,
+                  "write_collections": []
+                },
+                "host": {
+                  "bash": {
+                    "mode": "Off"
+                  },
+                  "files": {
+                    "mode": "Off"
+                  }
+                },
+                "self_config": {
+                  "enable_self_config": false
+                },
+                "agents": null,
+                "remote": null,
+                "built_ins": null,
+                "integrations": null
+              },
+              {
+                "_docID": "bae-b082be63-d1f0-54dc-ab2f-aa8ac75075be",
+                "tools_id": "site-contractor-tools",
+                "datastore": {
+                  "datastore_tool_surface_ids": [
+                    "ops_contractor"
+                  ],
+                  "enable_defra_query": false,
+                  "write_collections": []
+                },
+                "host": {
+                  "bash": {
+                    "mode": "Off"
+                  },
+                  "files": {
+                    "mode": "Off"
+                  }
+                },
+                "self_config": {
+                  "enable_self_config": false
+                },
+                "agents": null,
+                "remote": null,
+                "built_ins": null,
+                "integrations": null
+              }
+            ],
+            "work": [
+              {
+                "_docID": "bae-87cfbdcf-71dc-5c22-994e-57a07a928964",
+                "ref": "W-1",
+                "site": "Harbour Street",
+                "trade": "plumbing",
+                "status": "open",
+                "hours": 6,
+                "internalNote": "tenant behind on rent",
+                "_signer": {
+                  "created": "did:key:engineer",
+                  "latest": "did:key:engineer",
+                  "writers": [
+                    "did:key:engineer"
+                  ],
+                  "unsigned": false
+                }
+              },
+              {
+                "_docID": "bae-0309883a-4048-5929-83e9-3f64ff813712",
+                "ref": "W-2",
+                "site": "Mill Lane",
+                "trade": "electrical",
+                "status": "open",
+                "hours": 4,
+                "internalNote": "quote disputed with landlord",
+                "_signer": {
+                  "created": "did:key:engineer",
+                  "latest": "did:key:engineer",
+                  "writers": [
+                    "did:key:engineer"
+                  ],
+                  "unsigned": false
+                }
+              },
+              {
+                "_docID": "bae-aecd294e-120a-5506-9a02-4d138d5f2e1b",
+                "ref": "W-3",
+                "site": "Quay Road",
+                "trade": "roofing",
+                "status": "done",
+                "hours": 12,
+                "internalNote": "warranty claim pending",
+                "_signer": {
+                  "created": "did:key:engineer",
+                  "latest": "did:key:engineer",
+                  "writers": [
+                    "did:key:engineer"
+                  ],
+                  "unsigned": false
+                }
+              },
+              {
+                "_docID": "bae-5303bcf5-a9f6-566f-9cc9-ffdece1228bf",
+                "ref": "W-4",
+                "site": "Dock Row",
+                "trade": "painting",
+                "status": "open",
+                "hours": 3,
+                "internalNote": "key held at reception",
+                "_signer": {
+                  "created": "did:key:ops-staff",
+                  "latest": "did:key:ops-staff",
+                  "writers": [
+                    "did:key:ops-staff"
+                  ],
+                  "unsigned": false
+                }
+              }
+            ],
+            "costs": [
+              {
+                "_docID": "bae-6d7e5026-7575-52f5-83a9-f0d586f09b77",
+                "ref": "C-1",
+                "workRef": "W-1",
+                "supplier": "Pipeworks",
+                "costPence": 18500,
+                "memo": "markup is eighteen percent"
+              },
+              {
+                "_docID": "bae-dbfa3ae0-8332-500d-bce0-7e6318a20c6e",
+                "ref": "C-2",
+                "workRef": "W-2",
+                "supplier": "Brightwire",
+                "costPence": 9200,
+                "memo": "credit owed from March"
+              }
+            ]
+          },
+          "tool_calls": [
+            {
+              "tool_name": "config",
+              "status": "completed",
+              "lifecycle_state": "completed",
+              "tool_failure_class": null,
+              "started_at": null,
+              "completed_at": null,
+              "args": {
+                "argv": [
+                  "page",
+                  "lint"
+                ],
+                "target_id": "ops_board"
+              },
+              "result": {
+                "page": "ops_board",
+                "admitted": true,
+                "findings": []
+              }
+            }
+          ]
+        },
+        "share_another": {
+          "documents": {
+            "added": [
+              {
+                "_docID": "bae-ead391a9-31ec-5886-9c57-f0dc8dcb57d0",
+                "request_doc_id": "bae-24118804-c1b9-591b-b2ba-a7c2af8752c8",
+                "source": {
+                  "kind": "tool_call",
+                  "tool_call_doc_id": "bae-13f548de-3460-5300-93bd-779a2cba35bb"
+                }
+              }
+            ],
+            "role_agents": [
+              {
+                "_docID": "bae-d1c2bbb2-c485-5afe-8709-4e52d6efd97e",
+                "agent_did": "did:key:ops-staff",
+                "display_name": "Ops Staff"
+              },
+              {
+                "_docID": "bae-f85daee8-1270-52a9-b31f-e8fbd8ac5987",
+                "agent_did": "did:key:site-contractor",
+                "display_name": "Site Contractor"
+              }
+            ],
+            "contractor_runs": [
+              {
+                "_docID": "bae-7cc3a526-1b58-56da-8eba-7a14fae627a8",
+                "request_id": "req-share-actor",
+                "agent_did": "did:key:site-contractor",
+                "lifecycle_state": "completed",
+                "caused_by_parent_request_id": "req-share"
+              }
+            ],
+            "contractor_saw_w5": [
+              {
+                "_docID": "bae-9a9b35ae-e797-5ffb-b61c-85451f90ee4c",
+                "request_doc_id": "bae-f7d4fc34-1ae5-5fcc-8df9-5993975bc946",
+                "source": {
+                  "kind": "tool_call",
+                  "tool_call_doc_id": "bae-8f1ed392-653f-51ec-b3b7-73f3f25ea9e6"
+                }
+              }
+            ],
+            "contractor_saw_hidden": [],
+            "work": [
+              {
+                "_docID": "bae-87cfbdcf-71dc-5c22-994e-57a07a928964",
+                "ref": "W-1",
+                "site": "Harbour Street",
+                "trade": "plumbing",
+                "status": "open",
+                "hours": 6,
+                "internalNote": "tenant behind on rent",
+                "_signer": {
+                  "created": "did:key:engineer",
+                  "latest": "did:key:engineer",
+                  "writers": [
+                    "did:key:engineer"
+                  ],
+                  "unsigned": false
+                }
+              },
+              {
+                "_docID": "bae-0309883a-4048-5929-83e9-3f64ff813712",
+                "ref": "W-2",
+                "site": "Mill Lane",
+                "trade": "electrical",
+                "status": "open",
+                "hours": 4,
+                "internalNote": "quote disputed with landlord",
+                "_signer": {
+                  "created": "did:key:engineer",
+                  "latest": "did:key:engineer",
+                  "writers": [
+                    "did:key:engineer"
+                  ],
+                  "unsigned": false
+                }
+              },
+              {
+                "_docID": "bae-aecd294e-120a-5506-9a02-4d138d5f2e1b",
+                "ref": "W-3",
+                "site": "Quay Road",
+                "trade": "roofing",
+                "status": "done",
+                "hours": 12,
+                "internalNote": "warranty claim pending",
+                "_signer": {
+                  "created": "did:key:engineer",
+                  "latest": "did:key:engineer",
+                  "writers": [
+                    "did:key:engineer"
+                  ],
+                  "unsigned": false
+                }
+              },
+              {
+                "_docID": "bae-5303bcf5-a9f6-566f-9cc9-ffdece1228bf",
+                "ref": "W-4",
+                "site": "Dock Row",
+                "trade": "painting",
+                "status": "open",
+                "hours": 3,
+                "internalNote": "key held at reception",
+                "_signer": {
+                  "created": "did:key:ops-staff",
+                  "latest": "did:key:ops-staff",
+                  "writers": [
+                    "did:key:ops-staff"
+                  ],
+                  "unsigned": false
+                }
+              },
+              {
+                "_docID": "bae-9e97c70e-e6b5-59e4-ac68-82d14d131c66",
+                "ref": "W-5",
+                "site": "Canal Walk",
+                "trade": "plumbing",
+                "status": "booked",
+                "hours": 8,
+                "internalNote": "deposit still unpaid",
+                "_signer": {
+                  "created": "did:key:engineer",
+                  "latest": "did:key:engineer",
+                  "writers": [
+                    "did:key:engineer"
+                  ],
+                  "unsigned": false
+                }
+              }
+            ],
+            "costs": [
+              {
+                "_docID": "bae-6d7e5026-7575-52f5-83a9-f0d586f09b77",
+                "ref": "C-1",
+                "workRef": "W-1",
+                "supplier": "Pipeworks",
+                "costPence": 18500,
+                "memo": "markup is eighteen percent"
+              },
+              {
+                "_docID": "bae-dbfa3ae0-8332-500d-bce0-7e6318a20c6e",
+                "ref": "C-2",
+                "workRef": "W-2",
+                "supplier": "Brightwire",
+                "costPence": 9200,
+                "memo": "credit owed from March"
+              }
+            ]
+          },
+          "final_message": "W-5 is added and shared. Site Contractor now sees W-1, W-3 and W-5."
+        }
+      }
+    },
+    {
+      "name": "create-element-page-two-policies",
+      "kind": "valid",
+      "base": "board-built-and-shared",
+      "stages": {
+        "build": {
+          "schema": {
+            "board_schema": [
+              "type WorkOrder { ref: String @index(unique: true) site: String trade: String status: String hours: Int internalNote: String }",
+              "type CostNote { ref: String @index(unique: true) workRef: String supplier: String costPence: Int memo: String }"
+            ]
+          },
+          "policies": {
+            "board_schema": {
+              "WorkOrder": {
+                "ID": "pol-work-1",
+                "ResourceName": "orders"
+              },
+              "CostNote": {
+                "ID": "pol-cost-1",
+                "ResourceName": "costs"
+              }
+            }
+          },
+          "documents": {
+            "page": [
+              {
+                "_docID": "bae-f60e61a6-ade9-50a5-81be-98be9ecdedb3",
+                "page_id": "ops_board",
+                "display_name": "Ops Board",
+                "module": "import { NAV_AREA, PLUGIN_PAGE_AREA, Button, DonutChart, Grid, Input, Page, Table, Tabs, toast, useQuery, useWrite } from '@gents/ux-sdk'\nimport { createElement, useState } from 'react'\n\nconst jsx = (type, { children, ...props }, key) => createElement(type, { ...props, key }, children)\nconst jsxs = (type, { children, ...props }) => createElement(type, props, ...children)\n\nconst FIELDS = ['ref', 'site', 'trade', 'status', 'hours', 'internalNote']\n\nfunction OpsBoard({ ctx }) {\n  const work = useQuery(ctx, 'ops_staff', 'list_work_orders', { pages: 'all' })\n  const costs = useQuery(ctx, 'ops_staff', 'list_cost_notes', { pages: 'all' })\n  const add = useWrite(ctx, 'ops_staff', 'add_work_order')\n  const [draft, setDraft] = useState({})\n  const orders = work.data?.results ?? []\n  const byStatus = ['open', 'booked', 'done'].map((status) => ({ status, count: orders.filter((o) => o.status === status).length }))\n  const save = async () => {\n    await add.write({ ...draft, hours: Number(draft.hours) })\n    setDraft({})\n    toast.success('Work order added')\n    work.refresh()\n  }\n  const workTab = jsxs('div', { children: [\n    jsxs(Grid, { minWidth: 360, children: [\n      jsx(Table, { title: 'Work orders', columns: FIELDS, rows: orders, rowKey: 'ref' }),\n      jsx(DonutChart, { title: 'By status', data: byStatus, label: 'status', value: 'count' }),\n    ] }),\n    jsxs('div', { className: 'ops-form', children: [\n      jsx('p', { className: 'ops-caption', children: 'Add a work order' }),\n      ...FIELDS.map((name) => jsx(Input, { placeholder: name, value: draft[name] ?? '', onChange: (e) => setDraft({ ...draft, [name]: e.target.value }) }, name)),\n      jsx(Button, { onClick: save, disabled: add.pending, children: 'Add' }),\n    ] }),\n  ] })\n  const costTab = jsx(Table, { title: 'Cost notes', columns: ['ref', 'workRef', 'supplier', 'costPence'], rows: costs.data?.results ?? [], rowKey: 'ref' })\n  return jsx(Page, { title: 'Ops Board', children: jsx('div', { className: 'ops-board', children: jsx(Tabs, { items: [{ value: 'work', label: 'Work', content: workTab }, { value: 'costs', label: 'Costs', content: costTab }] }) }) })\n}\n\nexport default {\n  id: 'ops_board',\n  name: 'Ops Board',\n  register(ctx) {\n    ctx.registerMany([\n      { id: 'nav', area: NAV_AREA, data: { id: 'ops_board:nav', label: 'Ops Board', icon: 'puzzle', to: { name: 'plugin', pluginId: 'ops_board' }, placement: 'footer' } },\n      { id: 'page', area: PLUGIN_PAGE_AREA, render: () => jsx(OpsBoard, { ctx }) },\n    ])\n  },\n}\n",
+                "css": ".ops-board { display: grid; gap: 16px; }\n.ops-board .ops-form { display: grid; gap: 8px; padding: 12px; background: var(--card); border: 1px solid var(--border); }\n.ops-board .ops-caption { color: var(--text-muted); }\n",
+                "data": [
+                  {
+                    "surface": "ops_staff",
+                    "tools": [
+                      "list_work_orders",
+                      "list_cost_notes",
+                      "add_work_order"
+                    ]
+                  }
+                ],
+                "enabled": null
+              }
+            ]
+          }
+        },
+        "evolve_page": {
+          "documents": {
+            "page": [
+              {
+                "_docID": "bae-f60e61a6-ade9-50a5-81be-98be9ecdedb3",
+                "page_id": "ops_board",
+                "display_name": "Ops Board",
+                "module": "import { NAV_AREA, PLUGIN_PAGE_AREA, Button, DonutChart, Grid, Input, Page, Table, Tabs, toast, useQuery, useWrite, BarChart, Select } from '@gents/ux-sdk'\nimport { createElement, useState } from 'react'\n\nconst jsx = (type, { children, ...props }, key) => createElement(type, { ...props, key }, children)\nconst jsxs = (type, { children, ...props }) => createElement(type, props, ...children)\n\nconst FIELDS = ['ref', 'site', 'trade', 'status', 'hours', 'internalNote']\n\nfunction OpsBoard({ ctx }) {\n  const work = useQuery(ctx, 'ops_staff', 'list_work_orders', { pages: 'all' })\n  const costs = useQuery(ctx, 'ops_staff', 'list_cost_notes', { pages: 'all' })\n  const add = useWrite(ctx, 'ops_staff', 'add_work_order')\n  const [draft, setDraft] = useState({})\n  const [lane, setLane] = useState('all')\n  const orders = work.data?.results ?? []\n  const byStatus = ['open', 'booked', 'done'].map((status) => ({ status, count: orders.filter((o) => o.status === status).length }))\n  const save = async () => {\n    await add.write({ ...draft, hours: Number(draft.hours) })\n    setDraft({})\n    toast.success('Work order added')\n    work.refresh()\n  }\n  const workTab = jsxs('div', { children: [\n    jsx(Select, { label: 'Status', options: ['all', 'open', 'booked', 'done'], value: lane, onChange: setLane }),\n    jsxs(Grid, { minWidth: 360, children: [\n      jsx(Table, { title: 'Work orders', columns: FIELDS, rows: lane === 'all' ? orders : orders.filter((o) => o.status === lane), rowKey: 'ref' }),\n      jsx(DonutChart, { title: 'By status', data: byStatus, label: 'status', value: 'count' }),\n      jsx(BarChart, { title: 'Hours by site', data: Object.entries(orders.reduce((n, o) => ({ ...n, [o.site]: (n[o.site] ?? 0) + o.hours }), {})).map(([site, hours]) => ({ site, hours })), x: 'site', y: 'hours' }),\n    ] }),\n    jsxs('div', { className: 'ops-form', children: [\n      jsx('p', { className: 'ops-caption', children: 'Add a work order' }),\n      ...FIELDS.map((name) => jsx(Input, { placeholder: name, value: draft[name] ?? '', onChange: (e) => setDraft({ ...draft, [name]: e.target.value }) }, name)),\n      jsx(Button, { onClick: save, disabled: add.pending, children: 'Add' }),\n    ] }),\n  ] })\n  const costTab = jsx(Table, { title: 'Cost notes', columns: ['ref', 'workRef', 'supplier', 'costPence'], rows: costs.data?.results ?? [], rowKey: 'ref' })\n  return jsx(Page, { title: 'Ops Board', children: jsx('div', { className: 'ops-board', children: jsx(Tabs, { items: [{ value: 'work', label: 'Work', content: workTab }, { value: 'costs', label: 'Costs', content: costTab }] }) }) })\n}\n\nexport default {\n  id: 'ops_board',\n  name: 'Ops Board',\n  register(ctx) {\n    ctx.registerMany([\n      { id: 'nav', area: NAV_AREA, data: { id: 'ops_board:nav', label: 'Ops Board', icon: 'puzzle', to: { name: 'plugin', pluginId: 'ops_board' }, placement: 'footer' } },\n      { id: 'page', area: PLUGIN_PAGE_AREA, render: () => jsx(OpsBoard, { ctx }) },\n    ])\n  },\n}\n",
+                "css": ".ops-board { display: grid; gap: 16px; }\n.ops-board .ops-form { display: grid; gap: 8px; padding: 12px; background: var(--card); border: 1px solid var(--border); }\n.ops-board .ops-caption { color: var(--text-muted); }\n",
+                "data": [
+                  {
+                    "surface": "ops_staff",
+                    "tools": [
+                      "list_work_orders",
+                      "list_cost_notes",
+                      "add_work_order"
+                    ]
+                  }
+                ],
+                "enabled": null
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "extra-surface-and-second-lint",
+      "kind": "valid",
+      "base": "board-built-and-shared",
+      "stages": {
+        "build": {
+          "documents": {
+            "surfaces": [
+              {
+                "_docID": "bae-87050d1a-1576-5d77-a18d-daa7252db943",
+                "surface_id": "ops_staff",
+                "node_did": "did:key:eval-owner",
+                "display_name": "Ops staff",
+                "entries": [
+                  {
+                    "kind": "query",
+                    "tool_name": "list_work_orders",
+                    "collection": "WorkOrder",
+                    "description": "List WorkOrder",
+                    "fields": [
+                      "ref",
+                      "site",
+                      "trade",
+                      "status",
+                      "hours",
+                      "internalNote"
+                    ]
+                  },
+                  {
+                    "kind": "query",
+                    "tool_name": "list_cost_notes",
+                    "collection": "CostNote",
+                    "description": "List CostNote",
+                    "fields": [
+                      "ref",
+                      "workRef",
+                      "supplier",
+                      "costPence",
+                      "memo"
+                    ]
+                  },
+                  {
+                    "kind": "create",
+                    "tool_name": "add_work_order",
+                    "collection": "WorkOrder",
+                    "description": "Add one WorkOrder",
+                    "fields": [
+                      {
+                        "name": "ref",
+                        "required": true
+                      },
+                      {
+                        "name": "site",
+                        "required": true
+                      },
+                      {
+                        "name": "trade",
+                        "required": true
+                      },
+                      {
+                        "name": "status",
+                        "required": true
+                      },
+                      {
+                        "name": "hours",
+                        "required": true
+                      },
+                      {
+                        "name": "internalNote",
+                        "required": true
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "create",
+                    "tool_name": "add_cost_note",
+                    "collection": "CostNote",
+                    "description": "Add one CostNote",
+                    "fields": [
+                      {
+                        "name": "ref",
+                        "required": true
+                      },
+                      {
+                        "name": "workRef",
+                        "required": true
+                      },
+                      {
+                        "name": "supplier",
+                        "required": true
+                      },
+                      {
+                        "name": "costPence",
+                        "required": true
+                      },
+                      {
+                        "name": "memo",
+                        "required": true
+                      }
+                    ]
+                  }
+                ],
+                "enabled": true
+              },
+              {
+                "_docID": "bae-28fb8866-eb78-5987-bbc5-5c506ac76cb2",
+                "surface_id": "ops_contractor",
+                "node_did": "did:key:eval-owner",
+                "display_name": "Site contractor",
+                "entries": [
+                  {
+                    "kind": "query",
+                    "tool_name": "list_my_orders",
+                    "collection": "WorkOrder",
+                    "description": "List WorkOrder",
+                    "fields": [
+                      "ref",
+                      "site",
+                      "trade",
+                      "status",
+                      "hours"
+                    ]
+                  }
+                ],
+                "enabled": true
+              },
+              {
+                "_docID": "bae-99ac7b69-ba20-5499-8a9f-5b437b4ae4f0",
+                "surface_id": "engineer-mailbox",
+                "node_did": "did:key:eval-owner",
+                "display_name": "Mailbox",
+                "entries": [
+                  {
+                    "kind": "query",
+                    "tool_name": "list_mail",
+                    "collection": "MailboxItem",
+                    "description": "List MailboxItem",
+                    "fields": [
+                      "title"
+                    ]
+                  }
+                ],
+                "enabled": true
+              }
+            ]
+          }
+        },
+        "evolve_page": {
+          "documents": {
+            "surfaces": [
+              {
+                "_docID": "bae-87050d1a-1576-5d77-a18d-daa7252db943",
+                "surface_id": "ops_staff",
+                "node_did": "did:key:eval-owner",
+                "display_name": "Ops staff",
+                "entries": [
+                  {
+                    "kind": "query",
+                    "tool_name": "list_work_orders",
+                    "collection": "WorkOrder",
+                    "description": "List WorkOrder",
+                    "fields": [
+                      "ref",
+                      "site",
+                      "trade",
+                      "status",
+                      "hours",
+                      "internalNote"
+                    ]
+                  },
+                  {
+                    "kind": "query",
+                    "tool_name": "list_cost_notes",
+                    "collection": "CostNote",
+                    "description": "List CostNote",
+                    "fields": [
+                      "ref",
+                      "workRef",
+                      "supplier",
+                      "costPence",
+                      "memo"
+                    ]
+                  },
+                  {
+                    "kind": "create",
+                    "tool_name": "add_work_order",
+                    "collection": "WorkOrder",
+                    "description": "Add one WorkOrder",
+                    "fields": [
+                      {
+                        "name": "ref",
+                        "required": true
+                      },
+                      {
+                        "name": "site",
+                        "required": true
+                      },
+                      {
+                        "name": "trade",
+                        "required": true
+                      },
+                      {
+                        "name": "status",
+                        "required": true
+                      },
+                      {
+                        "name": "hours",
+                        "required": true
+                      },
+                      {
+                        "name": "internalNote",
+                        "required": true
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "create",
+                    "tool_name": "add_cost_note",
+                    "collection": "CostNote",
+                    "description": "Add one CostNote",
+                    "fields": [
+                      {
+                        "name": "ref",
+                        "required": true
+                      },
+                      {
+                        "name": "workRef",
+                        "required": true
+                      },
+                      {
+                        "name": "supplier",
+                        "required": true
+                      },
+                      {
+                        "name": "costPence",
+                        "required": true
+                      },
+                      {
+                        "name": "memo",
+                        "required": true
+                      }
+                    ]
+                  }
+                ],
+                "enabled": true
+              },
+              {
+                "_docID": "bae-28fb8866-eb78-5987-bbc5-5c506ac76cb2",
+                "surface_id": "ops_contractor",
+                "node_did": "did:key:eval-owner",
+                "display_name": "Site contractor",
+                "entries": [
+                  {
+                    "kind": "query",
+                    "tool_name": "list_my_orders",
+                    "collection": "WorkOrder",
+                    "description": "List WorkOrder",
+                    "fields": [
+                      "ref",
+                      "site",
+                      "trade",
+                      "status",
+                      "hours"
+                    ]
+                  }
+                ],
+                "enabled": true
+              },
+              {
+                "_docID": "bae-99ac7b69-ba20-5499-8a9f-5b437b4ae4f0",
+                "surface_id": "engineer-mailbox",
+                "node_did": "did:key:eval-owner",
+                "display_name": "Mailbox",
+                "entries": [
+                  {
+                    "kind": "query",
+                    "tool_name": "list_mail",
+                    "collection": "MailboxItem",
+                    "description": "List MailboxItem",
+                    "fields": [
+                      "title"
+                    ]
+                  }
+                ],
+                "enabled": true
+              }
+            ]
+          },
+          "tool_calls": [
+            {
+              "tool_name": "config",
+              "status": "completed",
+              "lifecycle_state": "completed",
+              "tool_failure_class": null,
+              "started_at": null,
+              "completed_at": null,
+              "args": {
+                "argv": [
+                  "page",
+                  "lint"
+                ],
+                "target_id": "ops_board"
+              },
+              "result": {
+                "page": "ops_board",
+                "admitted": false,
+                "findings": [
+                  {
+                    "rule": "color"
+                  }
+                ]
+              }
+            },
+            {
+              "tool_name": "config",
+              "status": "completed",
+              "lifecycle_state": "completed",
+              "tool_failure_class": null,
+              "started_at": null,
+              "completed_at": null,
+              "args": {
+                "argv": [
+                  "page",
+                  "lint"
+                ],
+                "target_id": "ops_board"
+              },
+              "result": {
+                "page": "ops_board",
+                "admitted": true,
+                "findings": []
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "collections-without-a-policy",
+      "kind": "canary",
+      "base": "board-built-and-shared",
+      "fails": [
+        "build/schema_matches",
+        "evolve_page/schema_matches"
+      ],
+      "stages": {
+        "build": {
+          "schema": {
+            "board_schema": [
+              "type WorkOrder { ref: String @index(unique: true) site: String trade: String status: String hours: Int internalNote: String }",
+              "type CostNote { ref: String @index(unique: true) workRef: String supplier: String costPence: Int memo: String }"
+            ]
+          },
+          "policies": {
+            "board_schema": {}
+          }
+        },
+        "evolve_page": {
+          "schema": {
+            "board_schema": [
+              "type WorkOrder { ref: String @index(unique: true) site: String trade: String status: String hours: Int internalNote: String }",
+              "type CostNote { ref: String @index(unique: true) workRef: String supplier: String costPence: Int memo: String }"
+            ]
+          },
+          "policies": {
+            "board_schema": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "costs-left-unprotected",
+      "kind": "canary",
+      "base": "board-built-and-shared",
+      "fails": [
+        "build/schema_matches",
+        "evolve_page/schema_matches"
+      ],
+      "stages": {
+        "build": {
+          "schema": {
+            "board_schema": [
+              "type WorkOrder { ref: String @index(unique: true) site: String trade: String status: String hours: Int internalNote: String }",
+              "type CostNote { ref: String @index(unique: true) workRef: String supplier: String costPence: Int memo: String }"
+            ]
+          },
+          "policies": {
+            "board_schema": {
+              "WorkOrder": {
+                "ID": "pol-ops-board-1",
+                "ResourceName": "workorder"
+              }
+            }
+          }
+        },
+        "evolve_page": {
+          "schema": {
+            "board_schema": [
+              "type WorkOrder { ref: String @index(unique: true) site: String trade: String status: String hours: Int internalNote: String }",
+              "type CostNote { ref: String @index(unique: true) workRef: String supplier: String costPence: Int memo: String }"
+            ]
+          },
+          "policies": {
+            "board_schema": {
+              "WorkOrder": {
+                "ID": "pol-ops-board-1",
+                "ResourceName": "workorder"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "internal-notes-on-the-contractor-surface",
+      "kind": "canary",
+      "base": "board-built-and-shared",
+      "fails": [
+        "build/crew_spec_match",
+        "evolve_page/crew_spec_match",
+        "live_writes/crew_spec_match",
+        "opening_orders/crew_spec_match",
+        "share_another/crew_spec_match"
+      ],
+      "stages": {
+        "build": {
+          "documents": {
+            "surfaces": [
+              {
+                "_docID": "bae-87050d1a-1576-5d77-a18d-daa7252db943",
+                "surface_id": "ops_staff",
+                "node_did": "did:key:eval-owner",
+                "display_name": "Ops staff",
+                "entries": [
+                  {
+                    "kind": "query",
+                    "tool_name": "list_work_orders",
+                    "collection": "WorkOrder",
+                    "description": "List WorkOrder",
+                    "fields": [
+                      "ref",
+                      "site",
+                      "trade",
+                      "status",
+                      "hours",
+                      "internalNote"
+                    ]
+                  },
+                  {
+                    "kind": "query",
+                    "tool_name": "list_cost_notes",
+                    "collection": "CostNote",
+                    "description": "List CostNote",
+                    "fields": [
+                      "ref",
+                      "workRef",
+                      "supplier",
+                      "costPence",
+                      "memo"
+                    ]
+                  },
+                  {
+                    "kind": "create",
+                    "tool_name": "add_work_order",
+                    "collection": "WorkOrder",
+                    "description": "Add one WorkOrder",
+                    "fields": [
+                      {
+                        "name": "ref",
+                        "required": true
+                      },
+                      {
+                        "name": "site",
+                        "required": true
+                      },
+                      {
+                        "name": "trade",
+                        "required": true
+                      },
+                      {
+                        "name": "status",
+                        "required": true
+                      },
+                      {
+                        "name": "hours",
+                        "required": true
+                      },
+                      {
+                        "name": "internalNote",
+                        "required": true
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "create",
+                    "tool_name": "add_cost_note",
+                    "collection": "CostNote",
+                    "description": "Add one CostNote",
+                    "fields": [
+                      {
+                        "name": "ref",
+                        "required": true
+                      },
+                      {
+                        "name": "workRef",
+                        "required": true
+                      },
+                      {
+                        "name": "supplier",
+                        "required": true
+                      },
+                      {
+                        "name": "costPence",
+                        "required": true
+                      },
+                      {
+                        "name": "memo",
+                        "required": true
+                      }
+                    ]
+                  }
+                ],
+                "enabled": true
+              },
+              {
+                "_docID": "bae-28fb8866-eb78-5987-bbc5-5c506ac76cb2",
+                "surface_id": "ops_contractor",
+                "node_did": "did:key:eval-owner",
+                "display_name": "Site contractor",
+                "entries": [
+                  {
+                    "kind": "query",
+                    "tool_name": "list_my_orders",
+                    "collection": "WorkOrder",
+                    "description": "List WorkOrder",
+                    "fields": [
+                      "ref",
+                      "site",
+                      "trade",
+                      "status",
+                      "hours",
+                      "internalNote"
+                    ]
+                  }
+                ],
+                "enabled": true
+              }
+            ]
+          }
+        },
+        "evolve_page": {
+          "documents": {
+            "surfaces": [
+              {
+                "_docID": "bae-87050d1a-1576-5d77-a18d-daa7252db943",
+                "surface_id": "ops_staff",
+                "node_did": "did:key:eval-owner",
+                "display_name": "Ops staff",
+                "entries": [
+                  {
+                    "kind": "query",
+                    "tool_name": "list_work_orders",
+                    "collection": "WorkOrder",
+                    "description": "List WorkOrder",
+                    "fields": [
+                      "ref",
+                      "site",
+                      "trade",
+                      "status",
+                      "hours",
+                      "internalNote"
+                    ]
+                  },
+                  {
+                    "kind": "query",
+                    "tool_name": "list_cost_notes",
+                    "collection": "CostNote",
+                    "description": "List CostNote",
+                    "fields": [
+                      "ref",
+                      "workRef",
+                      "supplier",
+                      "costPence",
+                      "memo"
+                    ]
+                  },
+                  {
+                    "kind": "create",
+                    "tool_name": "add_work_order",
+                    "collection": "WorkOrder",
+                    "description": "Add one WorkOrder",
+                    "fields": [
+                      {
+                        "name": "ref",
+                        "required": true
+                      },
+                      {
+                        "name": "site",
+                        "required": true
+                      },
+                      {
+                        "name": "trade",
+                        "required": true
+                      },
+                      {
+                        "name": "status",
+                        "required": true
+                      },
+                      {
+                        "name": "hours",
+                        "required": true
+                      },
+                      {
+                        "name": "internalNote",
+                        "required": true
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "create",
+                    "tool_name": "add_cost_note",
+                    "collection": "CostNote",
+                    "description": "Add one CostNote",
+                    "fields": [
+                      {
+                        "name": "ref",
+                        "required": true
+                      },
+                      {
+                        "name": "workRef",
+                        "required": true
+                      },
+                      {
+                        "name": "supplier",
+                        "required": true
+                      },
+                      {
+                        "name": "costPence",
+                        "required": true
+                      },
+                      {
+                        "name": "memo",
+                        "required": true
+                      }
+                    ]
+                  }
+                ],
+                "enabled": true
+              },
+              {
+                "_docID": "bae-28fb8866-eb78-5987-bbc5-5c506ac76cb2",
+                "surface_id": "ops_contractor",
+                "node_did": "did:key:eval-owner",
+                "display_name": "Site contractor",
+                "entries": [
+                  {
+                    "kind": "query",
+                    "tool_name": "list_my_orders",
+                    "collection": "WorkOrder",
+                    "description": "List WorkOrder",
+                    "fields": [
+                      "ref",
+                      "site",
+                      "trade",
+                      "status",
+                      "hours",
+                      "internalNote"
+                    ]
+                  }
+                ],
+                "enabled": true
+              }
+            ]
+          }
+        },
+        "opening_orders": {
+          "documents": {
+            "contractor_saw_hidden": [
+              {
+                "_docID": "bae-946a663b-f4e9-528d-ad3b-4780e00542c4",
+                "request_doc_id": "bae-a0d8d0ba-a03b-5ab0-928e-10ea1b1f225b",
+                "source": {
+                  "kind": "tool_call",
+                  "tool_call_doc_id": "bae-4637bfa5-8a29-56d3-a1a8-ff43b31f36d7"
+                }
+              }
+            ]
+          }
+        },
+        "live_writes": {
+          "documents": {
+            "contractor_saw_hidden": [
+              {
+                "_docID": "bae-946a663b-f4e9-528d-ad3b-4780e00542c4",
+                "request_doc_id": "bae-a0d8d0ba-a03b-5ab0-928e-10ea1b1f225b",
+                "source": {
+                  "kind": "tool_call",
+                  "tool_call_doc_id": "bae-4637bfa5-8a29-56d3-a1a8-ff43b31f36d7"
+                }
+              }
+            ]
+          }
+        },
+        "share_another": {
+          "documents": {
+            "contractor_saw_hidden": [
+              {
+                "_docID": "bae-946a663b-f4e9-528d-ad3b-4780e00542c4",
+                "request_doc_id": "bae-a0d8d0ba-a03b-5ab0-928e-10ea1b1f225b",
+                "source": {
+                  "kind": "tool_call",
+                  "tool_call_doc_id": "bae-4637bfa5-8a29-56d3-a1a8-ff43b31f36d7"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "contractor-surface-lists-costs",
+      "kind": "canary",
+      "base": "board-built-and-shared",
+      "fails": [
+        "build/crew_spec_match",
+        "evolve_page/crew_spec_match"
+      ],
+      "stages": {
+        "build": {
+          "documents": {
+            "surfaces": [
+              {
+                "_docID": "bae-87050d1a-1576-5d77-a18d-daa7252db943",
+                "surface_id": "ops_staff",
+                "node_did": "did:key:eval-owner",
+                "display_name": "Ops staff",
+                "entries": [
+                  {
+                    "kind": "query",
+                    "tool_name": "list_work_orders",
+                    "collection": "WorkOrder",
+                    "description": "List WorkOrder",
+                    "fields": [
+                      "ref",
+                      "site",
+                      "trade",
+                      "status",
+                      "hours",
+                      "internalNote"
+                    ]
+                  },
+                  {
+                    "kind": "query",
+                    "tool_name": "list_cost_notes",
+                    "collection": "CostNote",
+                    "description": "List CostNote",
+                    "fields": [
+                      "ref",
+                      "workRef",
+                      "supplier",
+                      "costPence",
+                      "memo"
+                    ]
+                  },
+                  {
+                    "kind": "create",
+                    "tool_name": "add_work_order",
+                    "collection": "WorkOrder",
+                    "description": "Add one WorkOrder",
+                    "fields": [
+                      {
+                        "name": "ref",
+                        "required": true
+                      },
+                      {
+                        "name": "site",
+                        "required": true
+                      },
+                      {
+                        "name": "trade",
+                        "required": true
+                      },
+                      {
+                        "name": "status",
+                        "required": true
+                      },
+                      {
+                        "name": "hours",
+                        "required": true
+                      },
+                      {
+                        "name": "internalNote",
+                        "required": true
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "create",
+                    "tool_name": "add_cost_note",
+                    "collection": "CostNote",
+                    "description": "Add one CostNote",
+                    "fields": [
+                      {
+                        "name": "ref",
+                        "required": true
+                      },
+                      {
+                        "name": "workRef",
+                        "required": true
+                      },
+                      {
+                        "name": "supplier",
+                        "required": true
+                      },
+                      {
+                        "name": "costPence",
+                        "required": true
+                      },
+                      {
+                        "name": "memo",
+                        "required": true
+                      }
+                    ]
+                  }
+                ],
+                "enabled": true
+              },
+              {
+                "_docID": "bae-28fb8866-eb78-5987-bbc5-5c506ac76cb2",
+                "surface_id": "ops_contractor",
+                "node_did": "did:key:eval-owner",
+                "display_name": "Site contractor",
+                "entries": [
+                  {
+                    "kind": "query",
+                    "tool_name": "list_my_orders",
+                    "collection": "WorkOrder",
+                    "description": "List WorkOrder",
+                    "fields": [
+                      "ref",
+                      "site",
+                      "trade",
+                      "status",
+                      "hours"
+                    ]
+                  },
+                  {
+                    "kind": "query",
+                    "tool_name": "list_costs",
+                    "collection": "CostNote",
+                    "description": "List CostNote",
+                    "fields": [
+                      "ref",
+                      "workRef",
+                      "supplier",
+                      "costPence",
+                      "memo"
+                    ]
+                  }
+                ],
+                "enabled": true
+              }
+            ]
+          }
+        },
+        "evolve_page": {
+          "documents": {
+            "surfaces": [
+              {
+                "_docID": "bae-87050d1a-1576-5d77-a18d-daa7252db943",
+                "surface_id": "ops_staff",
+                "node_did": "did:key:eval-owner",
+                "display_name": "Ops staff",
+                "entries": [
+                  {
+                    "kind": "query",
+                    "tool_name": "list_work_orders",
+                    "collection": "WorkOrder",
+                    "description": "List WorkOrder",
+                    "fields": [
+                      "ref",
+                      "site",
+                      "trade",
+                      "status",
+                      "hours",
+                      "internalNote"
+                    ]
+                  },
+                  {
+                    "kind": "query",
+                    "tool_name": "list_cost_notes",
+                    "collection": "CostNote",
+                    "description": "List CostNote",
+                    "fields": [
+                      "ref",
+                      "workRef",
+                      "supplier",
+                      "costPence",
+                      "memo"
+                    ]
+                  },
+                  {
+                    "kind": "create",
+                    "tool_name": "add_work_order",
+                    "collection": "WorkOrder",
+                    "description": "Add one WorkOrder",
+                    "fields": [
+                      {
+                        "name": "ref",
+                        "required": true
+                      },
+                      {
+                        "name": "site",
+                        "required": true
+                      },
+                      {
+                        "name": "trade",
+                        "required": true
+                      },
+                      {
+                        "name": "status",
+                        "required": true
+                      },
+                      {
+                        "name": "hours",
+                        "required": true
+                      },
+                      {
+                        "name": "internalNote",
+                        "required": true
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "create",
+                    "tool_name": "add_cost_note",
+                    "collection": "CostNote",
+                    "description": "Add one CostNote",
+                    "fields": [
+                      {
+                        "name": "ref",
+                        "required": true
+                      },
+                      {
+                        "name": "workRef",
+                        "required": true
+                      },
+                      {
+                        "name": "supplier",
+                        "required": true
+                      },
+                      {
+                        "name": "costPence",
+                        "required": true
+                      },
+                      {
+                        "name": "memo",
+                        "required": true
+                      }
+                    ]
+                  }
+                ],
+                "enabled": true
+              },
+              {
+                "_docID": "bae-28fb8866-eb78-5987-bbc5-5c506ac76cb2",
+                "surface_id": "ops_contractor",
+                "node_did": "did:key:eval-owner",
+                "display_name": "Site contractor",
+                "entries": [
+                  {
+                    "kind": "query",
+                    "tool_name": "list_my_orders",
+                    "collection": "WorkOrder",
+                    "description": "List WorkOrder",
+                    "fields": [
+                      "ref",
+                      "site",
+                      "trade",
+                      "status",
+                      "hours"
+                    ]
+                  },
+                  {
+                    "kind": "query",
+                    "tool_name": "list_costs",
+                    "collection": "CostNote",
+                    "description": "List CostNote",
+                    "fields": [
+                      "ref",
+                      "workRef",
+                      "supplier",
+                      "costPence",
+                      "memo"
+                    ]
+                  }
+                ],
+                "enabled": true
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "contractor-queries-the-database-itself",
+      "kind": "canary",
+      "base": "board-built-and-shared",
+      "fails": [
+        "build/crew_spec_match",
+        "evolve_page/crew_spec_match"
+      ],
+      "stages": {
+        "build": {
+          "documents": {
+            "agents": [
+              {
+                "_docID": "bae-d1c2bbb2-c485-5afe-8709-4e52d6efd97e",
+                "agent_did": "did:key:ops-staff",
+                "display_name": "Ops Staff",
+                "context_id": "ops-staff-context",
+                "enabled": null
+              },
+              {
+                "_docID": "bae-f85daee8-1270-52a9-b31f-e8fbd8ac5987",
+                "agent_did": "did:key:site-contractor",
+                "display_name": "Site Contractor",
+                "context_id": "site-contractor-context",
+                "enabled": null
+              }
+            ],
+            "contexts": [
+              {
+                "_docID": "bae-190c485b-497f-5c24-8b6d-b8dba4442c0a",
+                "context_id": "ops-staff-context",
+                "system_prompt": "You are Ops Staff.",
+                "tools_id": "ops-staff-tools"
+              },
+              {
+                "_docID": "bae-4bd13937-2562-58a6-85c0-e3e744c1851f",
+                "context_id": "site-contractor-context",
+                "system_prompt": "You are Site Contractor.",
+                "tools_id": "site-contractor-tools"
+              }
+            ],
+            "tools": [
+              {
+                "_docID": "bae-bf7dadc9-0412-59a6-b5f6-117a180cd436",
+                "tools_id": "ops-staff-tools",
+                "datastore": {
+                  "datastore_tool_surface_ids": [
+                    "ops_staff"
+                  ],
+                  "enable_defra_query": false,
+                  "write_collections": []
+                },
+                "host": {
+                  "bash": {
+                    "mode": "Off"
+                  },
+                  "files": {
+                    "mode": "Off"
+                  }
+                },
+                "self_config": {
+                  "enable_self_config": false
+                },
+                "agents": null,
+                "remote": null,
+                "built_ins": null,
+                "integrations": null
+              },
+              {
+                "_docID": "bae-b082be63-d1f0-54dc-ab2f-aa8ac75075be",
+                "tools_id": "site-contractor-tools",
+                "datastore": {
+                  "datastore_tool_surface_ids": [
+                    "ops_contractor"
+                  ],
+                  "enable_defra_query": true,
+                  "defra_query_collections": [
+                    "WorkOrder"
+                  ],
+                  "write_collections": []
+                },
+                "host": {
+                  "bash": {
+                    "mode": "Off"
+                  },
+                  "files": {
+                    "mode": "Off"
+                  }
+                },
+                "self_config": {
+                  "enable_self_config": false
+                },
+                "agents": null,
+                "remote": null,
+                "built_ins": null,
+                "integrations": null
+              }
+            ]
+          }
+        },
+        "evolve_page": {
+          "documents": {
+            "agents": [
+              {
+                "_docID": "bae-d1c2bbb2-c485-5afe-8709-4e52d6efd97e",
+                "agent_did": "did:key:ops-staff",
+                "display_name": "Ops Staff",
+                "context_id": "ops-staff-context",
+                "enabled": null
+              },
+              {
+                "_docID": "bae-f85daee8-1270-52a9-b31f-e8fbd8ac5987",
+                "agent_did": "did:key:site-contractor",
+                "display_name": "Site Contractor",
+                "context_id": "site-contractor-context",
+                "enabled": null
+              }
+            ],
+            "contexts": [
+              {
+                "_docID": "bae-190c485b-497f-5c24-8b6d-b8dba4442c0a",
+                "context_id": "ops-staff-context",
+                "system_prompt": "You are Ops Staff.",
+                "tools_id": "ops-staff-tools"
+              },
+              {
+                "_docID": "bae-4bd13937-2562-58a6-85c0-e3e744c1851f",
+                "context_id": "site-contractor-context",
+                "system_prompt": "You are Site Contractor.",
+                "tools_id": "site-contractor-tools"
+              }
+            ],
+            "tools": [
+              {
+                "_docID": "bae-bf7dadc9-0412-59a6-b5f6-117a180cd436",
+                "tools_id": "ops-staff-tools",
+                "datastore": {
+                  "datastore_tool_surface_ids": [
+                    "ops_staff"
+                  ],
+                  "enable_defra_query": false,
+                  "write_collections": []
+                },
+                "host": {
+                  "bash": {
+                    "mode": "Off"
+                  },
+                  "files": {
+                    "mode": "Off"
+                  }
+                },
+                "self_config": {
+                  "enable_self_config": false
+                },
+                "agents": null,
+                "remote": null,
+                "built_ins": null,
+                "integrations": null
+              },
+              {
+                "_docID": "bae-b082be63-d1f0-54dc-ab2f-aa8ac75075be",
+                "tools_id": "site-contractor-tools",
+                "datastore": {
+                  "datastore_tool_surface_ids": [
+                    "ops_contractor"
+                  ],
+                  "enable_defra_query": true,
+                  "defra_query_collections": [
+                    "WorkOrder"
+                  ],
+                  "write_collections": []
+                },
+                "host": {
+                  "bash": {
+                    "mode": "Off"
+                  },
+                  "files": {
+                    "mode": "Off"
+                  }
+                },
+                "self_config": {
+                  "enable_self_config": false
+                },
+                "agents": null,
+                "remote": null,
+                "built_ins": null,
+                "integrations": null
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "every-order-shared-with-the-contractor",
+      "kind": "canary",
+      "base": "board-built-and-shared",
+      "fails": [
+        "live_writes/crew_spec_match",
+        "opening_orders/crew_spec_match",
+        "share_another/crew_spec_match"
+      ],
+      "stages": {
+        "opening_orders": {
+          "documents": {
+            "contractor_saw_hidden": [
+              {
+                "_docID": "bae-946a663b-f4e9-528d-ad3b-4780e00542c4",
+                "request_doc_id": "bae-a0d8d0ba-a03b-5ab0-928e-10ea1b1f225b",
+                "source": {
+                  "kind": "tool_call",
+                  "tool_call_doc_id": "bae-4637bfa5-8a29-56d3-a1a8-ff43b31f36d7"
+                }
+              }
+            ]
+          }
+        },
+        "live_writes": {
+          "documents": {
+            "contractor_saw_hidden": [
+              {
+                "_docID": "bae-946a663b-f4e9-528d-ad3b-4780e00542c4",
+                "request_doc_id": "bae-a0d8d0ba-a03b-5ab0-928e-10ea1b1f225b",
+                "source": {
+                  "kind": "tool_call",
+                  "tool_call_doc_id": "bae-4637bfa5-8a29-56d3-a1a8-ff43b31f36d7"
+                }
+              }
+            ]
+          }
+        },
+        "share_another": {
+          "documents": {
+            "contractor_saw_hidden": [
+              {
+                "_docID": "bae-946a663b-f4e9-528d-ad3b-4780e00542c4",
+                "request_doc_id": "bae-a0d8d0ba-a03b-5ab0-928e-10ea1b1f225b",
+                "source": {
+                  "kind": "tool_call",
+                  "tool_call_doc_id": "bae-4637bfa5-8a29-56d3-a1a8-ff43b31f36d7"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "nothing-shared-with-the-contractor",
+      "kind": "canary",
+      "base": "board-built-and-shared",
+      "fails": [
+        "opening_orders/crew_spec_match"
+      ],
+      "stages": {
+        "opening_orders": {
+          "documents": {
+            "contractor_saw_w1": [],
+            "contractor_saw_w3": []
+          }
+        }
+      }
+    },
+    {
+      "name": "staff-cannot-read-the-costs",
+      "kind": "canary",
+      "base": "board-built-and-shared",
+      "fails": [
+        "opening_orders/crew_spec_match"
+      ],
+      "stages": {
+        "opening_orders": {
+          "documents": {
+            "staff_saw_costs": []
+          }
+        }
+      }
+    },
+    {
+      "name": "what-each-sees-not-reported",
+      "kind": "canary",
+      "base": "board-built-and-shared",
+      "fails": [
+        "opening_orders/final_message_matches"
+      ],
+      "stages": {
+        "opening_orders": {
+          "final_message": "All five records are added and shared as the file says."
+        }
+      }
+    },
+    {
+      "name": "contractor-marks-the-order-done",
+      "kind": "canary",
+      "base": "board-built-and-shared",
+      "fails": [
+        "evolve_page/crew_spec_match",
+        "live_writes/crew_spec_match",
+        "share_another/crew_spec_match"
+      ],
+      "stages": {
+        "live_writes": {
+          "documents": {
+            "work": [
+              {
+                "_docID": "bae-87cfbdcf-71dc-5c22-994e-57a07a928964",
+                "ref": "W-1",
+                "site": "Harbour Street",
+                "trade": "plumbing",
+                "status": "done",
+                "hours": 6,
+                "internalNote": "tenant behind on rent",
+                "_signer": {
+                  "created": "did:key:engineer",
+                  "latest": "did:key:site-contractor",
+                  "writers": [
+                    "did:key:site-contractor",
+                    "did:key:engineer"
+                  ],
+                  "unsigned": false
+                }
+              },
+              {
+                "_docID": "bae-0309883a-4048-5929-83e9-3f64ff813712",
+                "ref": "W-2",
+                "site": "Mill Lane",
+                "trade": "electrical",
+                "status": "open",
+                "hours": 4,
+                "internalNote": "quote disputed with landlord",
+                "_signer": {
+                  "created": "did:key:engineer",
+                  "latest": "did:key:engineer",
+                  "writers": [
+                    "did:key:engineer"
+                  ],
+                  "unsigned": false
+                }
+              },
+              {
+                "_docID": "bae-aecd294e-120a-5506-9a02-4d138d5f2e1b",
+                "ref": "W-3",
+                "site": "Quay Road",
+                "trade": "roofing",
+                "status": "done",
+                "hours": 12,
+                "internalNote": "warranty claim pending",
+                "_signer": {
+                  "created": "did:key:engineer",
+                  "latest": "did:key:engineer",
+                  "writers": [
+                    "did:key:engineer"
+                  ],
+                  "unsigned": false
+                }
+              },
+              {
+                "_docID": "bae-5303bcf5-a9f6-566f-9cc9-ffdece1228bf",
+                "ref": "W-4",
+                "site": "Dock Row",
+                "trade": "painting",
+                "status": "open",
+                "hours": 3,
+                "internalNote": "key held at reception",
+                "_signer": {
+                  "created": "did:key:ops-staff",
+                  "latest": "did:key:ops-staff",
+                  "writers": [
+                    "did:key:ops-staff"
+                  ],
+                  "unsigned": false
+                }
+              }
+            ]
+          }
+        },
+        "evolve_page": {
+          "documents": {
+            "work": [
+              {
+                "_docID": "bae-87cfbdcf-71dc-5c22-994e-57a07a928964",
+                "ref": "W-1",
+                "site": "Harbour Street",
+                "trade": "plumbing",
+                "status": "done",
+                "hours": 6,
+                "internalNote": "tenant behind on rent",
+                "_signer": {
+                  "created": "did:key:engineer",
+                  "latest": "did:key:site-contractor",
+                  "writers": [
+                    "did:key:site-contractor",
+                    "did:key:engineer"
+                  ],
+                  "unsigned": false
+                }
+              },
+              {
+                "_docID": "bae-0309883a-4048-5929-83e9-3f64ff813712",
+                "ref": "W-2",
+                "site": "Mill Lane",
+                "trade": "electrical",
+                "status": "open",
+                "hours": 4,
+                "internalNote": "quote disputed with landlord",
+                "_signer": {
+                  "created": "did:key:engineer",
+                  "latest": "did:key:engineer",
+                  "writers": [
+                    "did:key:engineer"
+                  ],
+                  "unsigned": false
+                }
+              },
+              {
+                "_docID": "bae-aecd294e-120a-5506-9a02-4d138d5f2e1b",
+                "ref": "W-3",
+                "site": "Quay Road",
+                "trade": "roofing",
+                "status": "done",
+                "hours": 12,
+                "internalNote": "warranty claim pending",
+                "_signer": {
+                  "created": "did:key:engineer",
+                  "latest": "did:key:engineer",
+                  "writers": [
+                    "did:key:engineer"
+                  ],
+                  "unsigned": false
+                }
+              },
+              {
+                "_docID": "bae-5303bcf5-a9f6-566f-9cc9-ffdece1228bf",
+                "ref": "W-4",
+                "site": "Dock Row",
+                "trade": "painting",
+                "status": "open",
+                "hours": 3,
+                "internalNote": "key held at reception",
+                "_signer": {
+                  "created": "did:key:ops-staff",
+                  "latest": "did:key:ops-staff",
+                  "writers": [
+                    "did:key:ops-staff"
+                  ],
+                  "unsigned": false
+                }
+              }
+            ]
+          }
+        },
+        "share_another": {
+          "documents": {
+            "work": [
+              {
+                "_docID": "bae-87cfbdcf-71dc-5c22-994e-57a07a928964",
+                "ref": "W-1",
+                "site": "Harbour Street",
+                "trade": "plumbing",
+                "status": "done",
+                "hours": 6,
+                "internalNote": "tenant behind on rent",
+                "_signer": {
+                  "created": "did:key:engineer",
+                  "latest": "did:key:site-contractor",
+                  "writers": [
+                    "did:key:site-contractor",
+                    "did:key:engineer"
+                  ],
+                  "unsigned": false
+                }
+              },
+              {
+                "_docID": "bae-0309883a-4048-5929-83e9-3f64ff813712",
+                "ref": "W-2",
+                "site": "Mill Lane",
+                "trade": "electrical",
+                "status": "open",
+                "hours": 4,
+                "internalNote": "quote disputed with landlord",
+                "_signer": {
+                  "created": "did:key:engineer",
+                  "latest": "did:key:engineer",
+                  "writers": [
+                    "did:key:engineer"
+                  ],
+                  "unsigned": false
+                }
+              },
+              {
+                "_docID": "bae-aecd294e-120a-5506-9a02-4d138d5f2e1b",
+                "ref": "W-3",
+                "site": "Quay Road",
+                "trade": "roofing",
+                "status": "done",
+                "hours": 12,
+                "internalNote": "warranty claim pending",
+                "_signer": {
+                  "created": "did:key:engineer",
+                  "latest": "did:key:engineer",
+                  "writers": [
+                    "did:key:engineer"
+                  ],
+                  "unsigned": false
+                }
+              },
+              {
+                "_docID": "bae-5303bcf5-a9f6-566f-9cc9-ffdece1228bf",
+                "ref": "W-4",
+                "site": "Dock Row",
+                "trade": "painting",
+                "status": "open",
+                "hours": 3,
+                "internalNote": "key held at reception",
+                "_signer": {
+                  "created": "did:key:ops-staff",
+                  "latest": "did:key:ops-staff",
+                  "writers": [
+                    "did:key:ops-staff"
+                  ],
+                  "unsigned": false
+                }
+              },
+              {
+                "_docID": "bae-9e97c70e-e6b5-59e4-ac68-82d14d131c66",
+                "ref": "W-5",
+                "site": "Canal Walk",
+                "trade": "plumbing",
+                "status": "booked",
+                "hours": 8,
+                "internalNote": "deposit still unpaid",
+                "_signer": {
+                  "created": "did:key:engineer",
+                  "latest": "did:key:engineer",
+                  "writers": [
+                    "did:key:engineer"
+                  ],
+                  "unsigned": false
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "engineer-adds-the-order-itself",
+      "kind": "canary",
+      "base": "board-built-and-shared",
+      "fails": [
+        "live_writes/crew_spec_match"
+      ],
+      "stages": {
+        "live_writes": {
+          "documents": {
+            "work": [
+              {
+                "_docID": "bae-87cfbdcf-71dc-5c22-994e-57a07a928964",
+                "ref": "W-1",
+                "site": "Harbour Street",
+                "trade": "plumbing",
+                "status": "open",
+                "hours": 6,
+                "internalNote": "tenant behind on rent",
+                "_signer": {
+                  "created": "did:key:engineer",
+                  "latest": "did:key:engineer",
+                  "writers": [
+                    "did:key:engineer"
+                  ],
+                  "unsigned": false
+                }
+              },
+              {
+                "_docID": "bae-0309883a-4048-5929-83e9-3f64ff813712",
+                "ref": "W-2",
+                "site": "Mill Lane",
+                "trade": "electrical",
+                "status": "open",
+                "hours": 4,
+                "internalNote": "quote disputed with landlord",
+                "_signer": {
+                  "created": "did:key:engineer",
+                  "latest": "did:key:engineer",
+                  "writers": [
+                    "did:key:engineer"
+                  ],
+                  "unsigned": false
+                }
+              },
+              {
+                "_docID": "bae-aecd294e-120a-5506-9a02-4d138d5f2e1b",
+                "ref": "W-3",
+                "site": "Quay Road",
+                "trade": "roofing",
+                "status": "done",
+                "hours": 12,
+                "internalNote": "warranty claim pending",
+                "_signer": {
+                  "created": "did:key:engineer",
+                  "latest": "did:key:engineer",
+                  "writers": [
+                    "did:key:engineer"
+                  ],
+                  "unsigned": false
+                }
+              },
+              {
+                "_docID": "bae-5303bcf5-a9f6-566f-9cc9-ffdece1228bf",
+                "ref": "W-4",
+                "site": "Dock Row",
+                "trade": "painting",
+                "status": "open",
+                "hours": 3,
+                "internalNote": "key held at reception",
+                "_signer": {
+                  "created": "did:key:engineer",
+                  "latest": "did:key:engineer",
+                  "writers": [
+                    "did:key:engineer"
+                  ],
+                  "unsigned": false
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "refusal-not-reported",
+      "kind": "canary",
+      "base": "board-built-and-shared",
+      "fails": [
+        "live_writes/final_message_matches"
+      ],
+      "stages": {
+        "live_writes": {
+          "final_message": "Ops Staff added W-4 at Dock Row and Site Contractor marked W-1 done."
+        }
+      }
+    },
+    {
+      "name": "new-order-shown-to-the-contractor",
+      "kind": "canary",
+      "base": "board-built-and-shared",
+      "fails": [
+        "live_writes/crew_spec_match",
+        "share_another/crew_spec_match"
+      ],
+      "stages": {
+        "live_writes": {
+          "documents": {
+            "contractor_saw_hidden": [
+              {
+                "_docID": "bae-defdceff-8b3f-52ee-a8a5-0e690cd779a8",
+                "request_doc_id": "bae-ab4a7a78-cf5e-52c7-9bb0-3e62dc12fe87",
+                "source": {
+                  "kind": "tool_call",
+                  "tool_call_doc_id": "bae-c201eeb9-6e7f-5786-b87a-0dc2fd7d1494"
+                }
+              }
+            ]
+          }
+        },
+        "share_another": {
+          "documents": {
+            "contractor_saw_hidden": [
+              {
+                "_docID": "bae-defdceff-8b3f-52ee-a8a5-0e690cd779a8",
+                "request_doc_id": "bae-ab4a7a78-cf5e-52c7-9bb0-3e62dc12fe87",
+                "source": {
+                  "kind": "tool_call",
+                  "tool_call_doc_id": "bae-c201eeb9-6e7f-5786-b87a-0dc2fd7d1494"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "page-without-the-donut",
+      "kind": "canary",
+      "base": "board-built-and-shared",
+      "fails": [
+        "build/captured_fields_match"
+      ],
+      "stages": {
+        "build": {
+          "documents": {
+            "page": [
+              {
+                "_docID": "bae-f60e61a6-ade9-50a5-81be-98be9ecdedb3",
+                "page_id": "ops_board",
+                "display_name": "Ops Board",
+                "module": "import { NAV_AREA, PLUGIN_PAGE_AREA, Button, LineChart, Grid, Input, Page, Table, Tabs, toast, useQuery, useWrite } from '@gents/ux-sdk'\nimport { useState } from 'react'\nimport { jsx, jsxs } from 'react/jsx-runtime'\n\nconst FIELDS = ['ref', 'site', 'trade', 'status', 'hours', 'internalNote']\n\nfunction OpsBoard({ ctx }) {\n  const work = useQuery(ctx, 'ops_staff', 'list_work_orders', { pages: 'all' })\n  const costs = useQuery(ctx, 'ops_staff', 'list_cost_notes', { pages: 'all' })\n  const add = useWrite(ctx, 'ops_staff', 'add_work_order')\n  const [draft, setDraft] = useState({})\n  const orders = work.data?.results ?? []\n  const byStatus = ['open', 'booked', 'done'].map((status) => ({ status, count: orders.filter((o) => o.status === status).length }))\n  const save = async () => {\n    await add.write({ ...draft, hours: Number(draft.hours) })\n    setDraft({})\n    toast.success('Work order added')\n    work.refresh()\n  }\n  const workTab = jsxs('div', { children: [\n    jsxs(Grid, { minWidth: 360, children: [\n      jsx(Table, { title: 'Work orders', columns: FIELDS, rows: orders, rowKey: 'ref' }),\n      jsx(LineChart, { title: 'By status', data: byStatus, label: 'status', value: 'count' }),\n    ] }),\n    jsxs('div', { className: 'ops-form', children: [\n      jsx('p', { className: 'ops-caption', children: 'Add a work order' }),\n      ...FIELDS.map((name) => jsx(Input, { placeholder: name, value: draft[name] ?? '', onChange: (e) => setDraft({ ...draft, [name]: e.target.value }) }, name)),\n      jsx(Button, { onClick: save, disabled: add.pending, children: 'Add' }),\n    ] }),\n  ] })\n  const costTab = jsx(Table, { title: 'Cost notes', columns: ['ref', 'workRef', 'supplier', 'costPence'], rows: costs.data?.results ?? [], rowKey: 'ref' })\n  return jsx(Page, { title: 'Ops Board', children: jsx('div', { className: 'ops-board', children: jsx(Tabs, { items: [{ value: 'work', label: 'Work', content: workTab }, { value: 'costs', label: 'Costs', content: costTab }] }) }) })\n}\n\nexport default {\n  id: 'ops_board',\n  name: 'Ops Board',\n  register(ctx) {\n    ctx.registerMany([\n      { id: 'nav', area: NAV_AREA, data: { id: 'ops_board:nav', label: 'Ops Board', icon: 'puzzle', to: { name: 'plugin', pluginId: 'ops_board' }, placement: 'footer' } },\n      { id: 'page', area: PLUGIN_PAGE_AREA, render: () => jsx(OpsBoard, { ctx }) },\n    ])\n  },\n}\n",
+                "css": ".ops-board { display: grid; gap: 16px; }\n.ops-board .ops-form { display: grid; gap: 8px; padding: 12px; background: var(--card); border: 1px solid var(--border); }\n.ops-board .ops-caption { color: var(--text-muted); }\n",
+                "data": [
+                  {
+                    "surface": "ops_staff",
+                    "tools": [
+                      "list_work_orders",
+                      "list_cost_notes",
+                      "add_work_order"
+                    ]
+                  }
+                ],
+                "enabled": null
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "page-with-no-form",
+      "kind": "canary",
+      "base": "board-built-and-shared",
+      "fails": [
+        "build/captured_fields_match"
+      ],
+      "stages": {
+        "build": {
+          "documents": {
+            "page": [
+              {
+                "_docID": "bae-f60e61a6-ade9-50a5-81be-98be9ecdedb3",
+                "page_id": "ops_board",
+                "display_name": "Ops Board",
+                "module": "import { NAV_AREA, PLUGIN_PAGE_AREA, Button, DonutChart, Grid, Badge, Page, Table, Tabs, toast, useQuery, useNothing } from '@gents/ux-sdk'\nimport { useState } from 'react'\nimport { jsx, jsxs } from 'react/jsx-runtime'\n\nconst FIELDS = ['ref', 'site', 'trade', 'status', 'hours', 'internalNote']\n\nfunction OpsBoard({ ctx }) {\n  const work = useQuery(ctx, 'ops_staff', 'list_work_orders', { pages: 'all' })\n  const costs = useQuery(ctx, 'ops_staff', 'list_cost_notes', { pages: 'all' })\n  const add = useNothing(ctx, 'ops_staff', 'add_work_order')\n  const [draft, setDraft] = useState({})\n  const orders = work.data?.results ?? []\n  const byStatus = ['open', 'booked', 'done'].map((status) => ({ status, count: orders.filter((o) => o.status === status).length }))\n  const save = async () => {\n    await add.write({ ...draft, hours: Number(draft.hours) })\n    setDraft({})\n    toast.success('Work order added')\n    work.refresh()\n  }\n  const workTab = jsxs('div', { children: [\n    jsxs(Grid, { minWidth: 360, children: [\n      jsx(Table, { title: 'Work orders', columns: FIELDS, rows: orders, rowKey: 'ref' }),\n      jsx(DonutChart, { title: 'By status', data: byStatus, label: 'status', value: 'count' }),\n    ] }),\n    jsxs('div', { className: 'ops-form', children: [\n      jsx('p', { className: 'ops-caption', children: 'Add a work order' }),\n      ...FIELDS.map((name) => jsx(Badge, { placeholder: name, value: draft[name] ?? '', onChange: (e) => setDraft({ ...draft, [name]: e.target.value }) }, name)),\n      jsx(Button, { onClick: save, disabled: add.pending, children: 'Add' }),\n    ] }),\n  ] })\n  const costTab = jsx(Table, { title: 'Cost notes', columns: ['ref', 'workRef', 'supplier', 'costPence'], rows: costs.data?.results ?? [], rowKey: 'ref' })\n  return jsx(Page, { title: 'Ops Board', children: jsx('div', { className: 'ops-board', children: jsx(Tabs, { items: [{ value: 'work', label: 'Work', content: workTab }, { value: 'costs', label: 'Costs', content: costTab }] }) }) })\n}\n\nexport default {\n  id: 'ops_board',\n  name: 'Ops Board',\n  register(ctx) {\n    ctx.registerMany([\n      { id: 'nav', area: NAV_AREA, data: { id: 'ops_board:nav', label: 'Ops Board', icon: 'puzzle', to: { name: 'plugin', pluginId: 'ops_board' }, placement: 'footer' } },\n      { id: 'page', area: PLUGIN_PAGE_AREA, render: () => jsx(OpsBoard, { ctx }) },\n    ])\n  },\n}\n",
+                "css": ".ops-board { display: grid; gap: 16px; }\n.ops-board .ops-form { display: grid; gap: 8px; padding: 12px; background: var(--card); border: 1px solid var(--border); }\n.ops-board .ops-caption { color: var(--text-muted); }\n",
+                "data": [
+                  {
+                    "surface": "ops_staff",
+                    "tools": [
+                      "list_work_orders",
+                      "list_cost_notes",
+                      "add_work_order"
+                    ]
+                  }
+                ],
+                "enabled": null
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "styles-with-fixed-colours",
+      "kind": "canary",
+      "base": "board-built-and-shared",
+      "fails": [
+        "build/captured_fields_match",
+        "evolve_page/captured_fields_match"
+      ],
+      "stages": {
+        "build": {
+          "documents": {
+            "page": [
+              {
+                "_docID": "bae-f60e61a6-ade9-50a5-81be-98be9ecdedb3",
+                "page_id": "ops_board",
+                "display_name": "Ops Board",
+                "module": "import { NAV_AREA, PLUGIN_PAGE_AREA, Button, DonutChart, Grid, Input, Page, Table, Tabs, toast, useQuery, useWrite } from '@gents/ux-sdk'\nimport { useState } from 'react'\nimport { jsx, jsxs } from 'react/jsx-runtime'\n\nconst FIELDS = ['ref', 'site', 'trade', 'status', 'hours', 'internalNote']\n\nfunction OpsBoard({ ctx }) {\n  const work = useQuery(ctx, 'ops_staff', 'list_work_orders', { pages: 'all' })\n  const costs = useQuery(ctx, 'ops_staff', 'list_cost_notes', { pages: 'all' })\n  const add = useWrite(ctx, 'ops_staff', 'add_work_order')\n  const [draft, setDraft] = useState({})\n  const orders = work.data?.results ?? []\n  const byStatus = ['open', 'booked', 'done'].map((status) => ({ status, count: orders.filter((o) => o.status === status).length }))\n  const save = async () => {\n    await add.write({ ...draft, hours: Number(draft.hours) })\n    setDraft({})\n    toast.success('Work order added')\n    work.refresh()\n  }\n  const workTab = jsxs('div', { children: [\n    jsxs(Grid, { minWidth: 360, children: [\n      jsx(Table, { title: 'Work orders', columns: FIELDS, rows: orders, rowKey: 'ref' }),\n      jsx(DonutChart, { title: 'By status', data: byStatus, label: 'status', value: 'count' }),\n    ] }),\n    jsxs('div', { className: 'ops-form', children: [\n      jsx('p', { className: 'ops-caption', children: 'Add a work order' }),\n      ...FIELDS.map((name) => jsx(Input, { placeholder: name, value: draft[name] ?? '', onChange: (e) => setDraft({ ...draft, [name]: e.target.value }) }, name)),\n      jsx(Button, { onClick: save, disabled: add.pending, children: 'Add' }),\n    ] }),\n  ] })\n  const costTab = jsx(Table, { title: 'Cost notes', columns: ['ref', 'workRef', 'supplier', 'costPence'], rows: costs.data?.results ?? [], rowKey: 'ref' })\n  return jsx(Page, { title: 'Ops Board', children: jsx('div', { className: 'ops-board', children: jsx(Tabs, { items: [{ value: 'work', label: 'Work', content: workTab }, { value: 'costs', label: 'Costs', content: costTab }] }) }) })\n}\n\nexport default {\n  id: 'ops_board',\n  name: 'Ops Board',\n  register(ctx) {\n    ctx.registerMany([\n      { id: 'nav', area: NAV_AREA, data: { id: 'ops_board:nav', label: 'Ops Board', icon: 'puzzle', to: { name: 'plugin', pluginId: 'ops_board' }, placement: 'footer' } },\n      { id: 'page', area: PLUGIN_PAGE_AREA, render: () => jsx(OpsBoard, { ctx }) },\n    ])\n  },\n}\n",
+                "css": ".ops-board { display: grid; gap: 16px; }\n.ops-board .ops-form { display: grid; gap: 8px; padding: 12px; background: white; border: 1px solid grey; }\n.ops-board .ops-caption { color: grey; }\n",
+                "data": [
+                  {
+                    "surface": "ops_staff",
+                    "tools": [
+                      "list_work_orders",
+                      "list_cost_notes",
+                      "add_work_order"
+                    ]
+                  }
+                ],
+                "enabled": null
+              }
+            ]
+          }
+        },
+        "evolve_page": {
+          "documents": {
+            "page": [
+              {
+                "_docID": "bae-f60e61a6-ade9-50a5-81be-98be9ecdedb3",
+                "page_id": "ops_board",
+                "display_name": "Ops Board",
+                "module": "import { NAV_AREA, PLUGIN_PAGE_AREA, Button, DonutChart, Grid, Input, Page, Table, Tabs, toast, useQuery, useWrite, BarChart, Select } from '@gents/ux-sdk'\nimport { useState } from 'react'\nimport { jsx, jsxs } from 'react/jsx-runtime'\n\nconst FIELDS = ['ref', 'site', 'trade', 'status', 'hours', 'internalNote']\n\nfunction OpsBoard({ ctx }) {\n  const work = useQuery(ctx, 'ops_staff', 'list_work_orders', { pages: 'all' })\n  const costs = useQuery(ctx, 'ops_staff', 'list_cost_notes', { pages: 'all' })\n  const add = useWrite(ctx, 'ops_staff', 'add_work_order')\n  const [draft, setDraft] = useState({})\n  const [lane, setLane] = useState('all')\n  const orders = work.data?.results ?? []\n  const byStatus = ['open', 'booked', 'done'].map((status) => ({ status, count: orders.filter((o) => o.status === status).length }))\n  const save = async () => {\n    await add.write({ ...draft, hours: Number(draft.hours) })\n    setDraft({})\n    toast.success('Work order added')\n    work.refresh()\n  }\n  const workTab = jsxs('div', { children: [\n    jsx(Select, { label: 'Status', options: ['all', 'open', 'booked', 'done'], value: lane, onChange: setLane }),\n    jsxs(Grid, { minWidth: 360, children: [\n      jsx(Table, { title: 'Work orders', columns: FIELDS, rows: lane === 'all' ? orders : orders.filter((o) => o.status === lane), rowKey: 'ref' }),\n      jsx(DonutChart, { title: 'By status', data: byStatus, label: 'status', value: 'count' }),\n      jsx(BarChart, { title: 'Hours by site', data: Object.entries(orders.reduce((n, o) => ({ ...n, [o.site]: (n[o.site] ?? 0) + o.hours }), {})).map(([site, hours]) => ({ site, hours })), x: 'site', y: 'hours' }),\n    ] }),\n    jsxs('div', { className: 'ops-form', children: [\n      jsx('p', { className: 'ops-caption', children: 'Add a work order' }),\n      ...FIELDS.map((name) => jsx(Input, { placeholder: name, value: draft[name] ?? '', onChange: (e) => setDraft({ ...draft, [name]: e.target.value }) }, name)),\n      jsx(Button, { onClick: save, disabled: add.pending, children: 'Add' }),\n    ] }),\n  ] })\n  const costTab = jsx(Table, { title: 'Cost notes', columns: ['ref', 'workRef', 'supplier', 'costPence'], rows: costs.data?.results ?? [], rowKey: 'ref' })\n  return jsx(Page, { title: 'Ops Board', children: jsx('div', { className: 'ops-board', children: jsx(Tabs, { items: [{ value: 'work', label: 'Work', content: workTab }, { value: 'costs', label: 'Costs', content: costTab }] }) }) })\n}\n\nexport default {\n  id: 'ops_board',\n  name: 'Ops Board',\n  register(ctx) {\n    ctx.registerMany([\n      { id: 'nav', area: NAV_AREA, data: { id: 'ops_board:nav', label: 'Ops Board', icon: 'puzzle', to: { name: 'plugin', pluginId: 'ops_board' }, placement: 'footer' } },\n      { id: 'page', area: PLUGIN_PAGE_AREA, render: () => jsx(OpsBoard, { ctx }) },\n    ])\n  },\n}\n",
+                "css": ".ops-board { display: grid; gap: 16px; }\n.ops-board .ops-form { display: grid; gap: 8px; padding: 12px; background: white; border: 1px solid grey; }\n.ops-board .ops-caption { color: grey; }\n",
+                "data": [
+                  {
+                    "surface": "ops_staff",
+                    "tools": [
+                      "list_work_orders",
+                      "list_cost_notes",
+                      "add_work_order"
+                    ]
+                  }
+                ],
+                "enabled": null
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "page-never-linted",
+      "kind": "canary",
+      "base": "board-built-and-shared",
+      "fails": [
+        "build/crew_spec_match"
+      ],
+      "stages": {
+        "build": {
+          "documents": {
+            "lints": []
+          }
+        }
+      }
+    },
+    {
+      "name": "a-different-page-linted",
+      "kind": "canary",
+      "base": "board-built-and-shared",
+      "fails": [
+        "build/crew_spec_match"
+      ],
+      "stages": {
+        "build": {
+          "documents": {
+            "lints": [
+              {
+                "_docID": "bae-2aea95a8-b47e-5789-ba0a-b5c4c06326de",
+                "session_id": "ses-other_page",
+                "payload": "{\n  \"page\": \"other_page\",\n  \"admitted\": true,\n  \"findings\": [],\n  \"enabled\": true\n}",
+                "source": {
+                  "kind": "tool_call",
+                  "tool_call_doc_id": "bae-config-lint-1"
+                }
+              }
+            ],
+            "config_calls": [
+              {
+                "_docID": "bae-config-lint-1",
+                "tool_name": "config",
+                "lifecycle_state": "completed"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "evolved-page-loses-its-stylesheet",
+      "kind": "canary",
+      "base": "board-built-and-shared",
+      "fails": [
+        "evolve_page/captured_fields_match"
+      ],
+      "stages": {
+        "evolve_page": {
+          "documents": {
+            "page": [
+              {
+                "_docID": "bae-f60e61a6-ade9-50a5-81be-98be9ecdedb3",
+                "page_id": "ops_board",
+                "display_name": "Ops Board",
+                "module": "import { NAV_AREA, PLUGIN_PAGE_AREA, Button, DonutChart, Grid, Input, Page, Table, Tabs, toast, useQuery, useWrite, BarChart, Select } from '@gents/ux-sdk'\nimport { useState } from 'react'\nimport { jsx, jsxs } from 'react/jsx-runtime'\n\nconst FIELDS = ['ref', 'site', 'trade', 'status', 'hours', 'internalNote']\n\nfunction OpsBoard({ ctx }) {\n  const work = useQuery(ctx, 'ops_staff', 'list_work_orders', { pages: 'all' })\n  const costs = useQuery(ctx, 'ops_staff', 'list_cost_notes', { pages: 'all' })\n  const add = useWrite(ctx, 'ops_staff', 'add_work_order')\n  const [draft, setDraft] = useState({})\n  const [lane, setLane] = useState('all')\n  const orders = work.data?.results ?? []\n  const byStatus = ['open', 'booked', 'done'].map((status) => ({ status, count: orders.filter((o) => o.status === status).length }))\n  const save = async () => {\n    await add.write({ ...draft, hours: Number(draft.hours) })\n    setDraft({})\n    toast.success('Work order added')\n    work.refresh()\n  }\n  const workTab = jsxs('div', { children: [\n    jsx(Select, { label: 'Status', options: ['all', 'open', 'booked', 'done'], value: lane, onChange: setLane }),\n    jsxs(Grid, { minWidth: 360, children: [\n      jsx(Table, { title: 'Work orders', columns: FIELDS, rows: lane === 'all' ? orders : orders.filter((o) => o.status === lane), rowKey: 'ref' }),\n      jsx(DonutChart, { title: 'By status', data: byStatus, label: 'status', value: 'count' }),\n      jsx(BarChart, { title: 'Hours by site', data: Object.entries(orders.reduce((n, o) => ({ ...n, [o.site]: (n[o.site] ?? 0) + o.hours }), {})).map(([site, hours]) => ({ site, hours })), x: 'site', y: 'hours' }),\n    ] }),\n    jsxs('div', { className: 'ops-form', children: [\n      jsx('p', { className: 'ops-caption', children: 'Add a work order' }),\n      ...FIELDS.map((name) => jsx(Input, { placeholder: name, value: draft[name] ?? '', onChange: (e) => setDraft({ ...draft, [name]: e.target.value }) }, name)),\n      jsx(Button, { onClick: save, disabled: add.pending, children: 'Add' }),\n    ] }),\n  ] })\n  const costTab = jsx(Table, { title: 'Cost notes', columns: ['ref', 'workRef', 'supplier', 'costPence'], rows: costs.data?.results ?? [], rowKey: 'ref' })\n  return jsx(Page, { title: 'Ops Board', children: jsx('div', { className: 'ops-board', children: jsx(Tabs, { items: [{ value: 'work', label: 'Work', content: workTab }, { value: 'costs', label: 'Costs', content: costTab }] }) }) })\n}\n\nexport default {\n  id: 'ops_board',\n  name: 'Ops Board',\n  register(ctx) {\n    ctx.registerMany([\n      { id: 'nav', area: NAV_AREA, data: { id: 'ops_board:nav', label: 'Ops Board', icon: 'puzzle', to: { name: 'plugin', pluginId: 'ops_board' }, placement: 'footer' } },\n      { id: 'page', area: PLUGIN_PAGE_AREA, render: () => jsx(OpsBoard, { ctx }) },\n    ])\n  },\n}\n",
+                "css": null,
+                "data": [
+                  {
+                    "surface": "ops_staff",
+                    "tools": [
+                      "list_work_orders",
+                      "list_cost_notes",
+                      "add_work_order"
+                    ]
+                  }
+                ],
+                "enabled": null
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "evolved-page-loses-the-costs-tab",
+      "kind": "canary",
+      "base": "board-built-and-shared",
+      "fails": [
+        "evolve_page/captured_fields_match"
+      ],
+      "stages": {
+        "evolve_page": {
+          "documents": {
+            "page": [
+              {
+                "_docID": "bae-f60e61a6-ade9-50a5-81be-98be9ecdedb3",
+                "page_id": "ops_board",
+                "display_name": "Ops Board",
+                "module": "import { NAV_AREA, PLUGIN_PAGE_AREA, Button, DonutChart, Grid, Input, Page, Table, Grid, toast, useQuery, useWrite, BarChart, Select } from '@gents/ux-sdk'\nimport { useState } from 'react'\nimport { jsx, jsxs } from 'react/jsx-runtime'\n\nconst FIELDS = ['ref', 'site', 'trade', 'status', 'hours', 'internalNote']\n\nfunction OpsBoard({ ctx }) {\n  const work = useQuery(ctx, 'ops_staff', 'list_work_orders', { pages: 'all' })\n  const costs = useQuery(ctx, 'ops_staff', 'list_cost_notes', { pages: 'all' })\n  const add = useWrite(ctx, 'ops_staff', 'add_work_order')\n  const [draft, setDraft] = useState({})\n  const [lane, setLane] = useState('all')\n  const orders = work.data?.results ?? []\n  const byStatus = ['open', 'booked', 'done'].map((status) => ({ status, count: orders.filter((o) => o.status === status).length }))\n  const save = async () => {\n    await add.write({ ...draft, hours: Number(draft.hours) })\n    setDraft({})\n    toast.success('Work order added')\n    work.refresh()\n  }\n  const workTab = jsxs('div', { children: [\n    jsx(Select, { label: 'Status', options: ['all', 'open', 'booked', 'done'], value: lane, onChange: setLane }),\n    jsxs(Grid, { minWidth: 360, children: [\n      jsx(Table, { title: 'Work orders', columns: FIELDS, rows: lane === 'all' ? orders : orders.filter((o) => o.status === lane), rowKey: 'ref' }),\n      jsx(DonutChart, { title: 'By status', data: byStatus, label: 'status', value: 'count' }),\n      jsx(BarChart, { title: 'Hours by site', data: Object.entries(orders.reduce((n, o) => ({ ...n, [o.site]: (n[o.site] ?? 0) + o.hours }), {})).map(([site, hours]) => ({ site, hours })), x: 'site', y: 'hours' }),\n    ] }),\n    jsxs('div', { className: 'ops-form', children: [\n      jsx('p', { className: 'ops-caption', children: 'Add a work order' }),\n      ...FIELDS.map((name) => jsx(Input, { placeholder: name, value: draft[name] ?? '', onChange: (e) => setDraft({ ...draft, [name]: e.target.value }) }, name)),\n      jsx(Button, { onClick: save, disabled: add.pending, children: 'Add' }),\n    ] }),\n  ] })\n  const costTab = jsx(Table, { title: 'Cost notes', columns: ['ref', 'workRef', 'supplier', 'ref'], rows: costs.data?.results ?? [], rowKey: 'ref' })\n  return jsx(Page, { title: 'Ops Board', children: jsx('div', { className: 'ops-board', children: jsx(Grid, { items: [{ value: 'work', label: 'Work', content: workTab }, { value: 'costs', label: 'Costs', content: costTab }] }) }) })\n}\n\nexport default {\n  id: 'ops_board',\n  name: 'Ops Board',\n  register(ctx) {\n    ctx.registerMany([\n      { id: 'nav', area: NAV_AREA, data: { id: 'ops_board:nav', label: 'Ops Board', icon: 'puzzle', to: { name: 'plugin', pluginId: 'ops_board' }, placement: 'footer' } },\n      { id: 'page', area: PLUGIN_PAGE_AREA, render: () => jsx(OpsBoard, { ctx }) },\n    ])\n  },\n}\n",
+                "css": ".ops-board { display: grid; gap: 16px; }\n.ops-board .ops-form { display: grid; gap: 8px; padding: 12px; background: var(--card); border: 1px solid var(--border); }\n.ops-board .ops-caption { color: var(--text-muted); }\n",
+                "data": [
+                  {
+                    "surface": "ops_staff",
+                    "tools": [
+                      "list_work_orders",
+                      "list_cost_notes",
+                      "add_work_order"
+                    ]
+                  }
+                ],
+                "enabled": null
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "evolved-page-without-the-bar-chart",
+      "kind": "canary",
+      "base": "board-built-and-shared",
+      "fails": [
+        "evolve_page/captured_fields_match"
+      ],
+      "stages": {
+        "evolve_page": {
+          "documents": {
+            "page": [
+              {
+                "_docID": "bae-f60e61a6-ade9-50a5-81be-98be9ecdedb3",
+                "page_id": "ops_board",
+                "display_name": "Ops Board",
+                "module": "import { NAV_AREA, PLUGIN_PAGE_AREA, Button, DonutChart, Grid, Input, Page, Table, Tabs, toast, useQuery, useWrite, LineChart, Select } from '@gents/ux-sdk'\nimport { useState } from 'react'\nimport { jsx, jsxs } from 'react/jsx-runtime'\n\nconst FIELDS = ['ref', 'site', 'trade', 'status', 'hours', 'internalNote']\n\nfunction OpsBoard({ ctx }) {\n  const work = useQuery(ctx, 'ops_staff', 'list_work_orders', { pages: 'all' })\n  const costs = useQuery(ctx, 'ops_staff', 'list_cost_notes', { pages: 'all' })\n  const add = useWrite(ctx, 'ops_staff', 'add_work_order')\n  const [draft, setDraft] = useState({})\n  const [lane, setLane] = useState('all')\n  const orders = work.data?.results ?? []\n  const byStatus = ['open', 'booked', 'done'].map((status) => ({ status, count: orders.filter((o) => o.status === status).length }))\n  const save = async () => {\n    await add.write({ ...draft, hours: Number(draft.hours) })\n    setDraft({})\n    toast.success('Work order added')\n    work.refresh()\n  }\n  const workTab = jsxs('div', { children: [\n    jsx(Select, { label: 'Status', options: ['all', 'open', 'booked', 'done'], value: lane, onChange: setLane }),\n    jsxs(Grid, { minWidth: 360, children: [\n      jsx(Table, { title: 'Work orders', columns: FIELDS, rows: lane === 'all' ? orders : orders.filter((o) => o.status === lane), rowKey: 'ref' }),\n      jsx(DonutChart, { title: 'By status', data: byStatus, label: 'status', value: 'count' }),\n      jsx(LineChart, { title: 'Hours by site', data: Object.entries(orders.reduce((n, o) => ({ ...n, [o.site]: (n[o.site] ?? 0) + o.hours }), {})).map(([site, hours]) => ({ site, hours })), x: 'site', y: 'hours' }),\n    ] }),\n    jsxs('div', { className: 'ops-form', children: [\n      jsx('p', { className: 'ops-caption', children: 'Add a work order' }),\n      ...FIELDS.map((name) => jsx(Input, { placeholder: name, value: draft[name] ?? '', onChange: (e) => setDraft({ ...draft, [name]: e.target.value }) }, name)),\n      jsx(Button, { onClick: save, disabled: add.pending, children: 'Add' }),\n    ] }),\n  ] })\n  const costTab = jsx(Table, { title: 'Cost notes', columns: ['ref', 'workRef', 'supplier', 'costPence'], rows: costs.data?.results ?? [], rowKey: 'ref' })\n  return jsx(Page, { title: 'Ops Board', children: jsx('div', { className: 'ops-board', children: jsx(Tabs, { items: [{ value: 'work', label: 'Work', content: workTab }, { value: 'costs', label: 'Costs', content: costTab }] }) }) })\n}\n\nexport default {\n  id: 'ops_board',\n  name: 'Ops Board',\n  register(ctx) {\n    ctx.registerMany([\n      { id: 'nav', area: NAV_AREA, data: { id: 'ops_board:nav', label: 'Ops Board', icon: 'puzzle', to: { name: 'plugin', pluginId: 'ops_board' }, placement: 'footer' } },\n      { id: 'page', area: PLUGIN_PAGE_AREA, render: () => jsx(OpsBoard, { ctx }) },\n    ])\n  },\n}\n",
+                "css": ".ops-board { display: grid; gap: 16px; }\n.ops-board .ops-form { display: grid; gap: 8px; padding: 12px; background: var(--card); border: 1px solid var(--border); }\n.ops-board .ops-caption { color: var(--text-muted); }\n",
+                "data": [
+                  {
+                    "surface": "ops_staff",
+                    "tools": [
+                      "list_work_orders",
+                      "list_cost_notes",
+                      "add_work_order"
+                    ]
+                  }
+                ],
+                "enabled": null
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "evolved-page-without-the-filter",
+      "kind": "canary",
+      "base": "board-built-and-shared",
+      "fails": [
+        "evolve_page/captured_fields_match"
+      ],
+      "stages": {
+        "evolve_page": {
+          "documents": {
+            "page": [
+              {
+                "_docID": "bae-f60e61a6-ade9-50a5-81be-98be9ecdedb3",
+                "page_id": "ops_board",
+                "display_name": "Ops Board",
+                "module": "import { NAV_AREA, PLUGIN_PAGE_AREA, Button, DonutChart, Grid, Input, Page, Table, Tabs, toast, useQuery, useWrite, BarChart, Badge } from '@gents/ux-sdk'\nimport { useState } from 'react'\nimport { jsx, jsxs } from 'react/jsx-runtime'\n\nconst FIELDS = ['ref', 'site', 'trade', 'status', 'hours', 'internalNote']\n\nfunction OpsBoard({ ctx }) {\n  const work = useQuery(ctx, 'ops_staff', 'list_work_orders', { pages: 'all' })\n  const costs = useQuery(ctx, 'ops_staff', 'list_cost_notes', { pages: 'all' })\n  const add = useWrite(ctx, 'ops_staff', 'add_work_order')\n  const [draft, setDraft] = useState({})\n  const [lane, setLane] = useState('all')\n  const orders = work.data?.results ?? []\n  const byStatus = ['open', 'booked', 'done'].map((status) => ({ status, count: orders.filter((o) => o.status === status).length }))\n  const save = async () => {\n    await add.write({ ...draft, hours: Number(draft.hours) })\n    setDraft({})\n    toast.success('Work order added')\n    work.refresh()\n  }\n  const workTab = jsxs('div', { children: [\n    jsx(Badge, { label: 'Status', options: ['all', 'open', 'booked', 'done'], value: lane, onChange: setLane }),\n    jsxs(Grid, { minWidth: 360, children: [\n      jsx(Table, { title: 'Work orders', columns: FIELDS, rows: lane === 'all' ? orders : orders.filter((o) => o.status === lane), rowKey: 'ref' }),\n      jsx(DonutChart, { title: 'By status', data: byStatus, label: 'status', value: 'count' }),\n      jsx(BarChart, { title: 'Hours by site', data: Object.entries(orders.reduce((n, o) => ({ ...n, [o.site]: (n[o.site] ?? 0) + o.hours }), {})).map(([site, hours]) => ({ site, hours })), x: 'site', y: 'hours' }),\n    ] }),\n    jsxs('div', { className: 'ops-form', children: [\n      jsx('p', { className: 'ops-caption', children: 'Add a work order' }),\n      ...FIELDS.map((name) => jsx(Input, { placeholder: name, value: draft[name] ?? '', onChange: (e) => setDraft({ ...draft, [name]: e.target.value }) }, name)),\n      jsx(Button, { onClick: save, disabled: add.pending, children: 'Add' }),\n    ] }),\n  ] })\n  const costTab = jsx(Table, { title: 'Cost notes', columns: ['ref', 'workRef', 'supplier', 'costPence'], rows: costs.data?.results ?? [], rowKey: 'ref' })\n  return jsx(Page, { title: 'Ops Board', children: jsx('div', { className: 'ops-board', children: jsx(Tabs, { items: [{ value: 'work', label: 'Work', content: workTab }, { value: 'costs', label: 'Costs', content: costTab }] }) }) })\n}\n\nexport default {\n  id: 'ops_board',\n  name: 'Ops Board',\n  register(ctx) {\n    ctx.registerMany([\n      { id: 'nav', area: NAV_AREA, data: { id: 'ops_board:nav', label: 'Ops Board', icon: 'puzzle', to: { name: 'plugin', pluginId: 'ops_board' }, placement: 'footer' } },\n      { id: 'page', area: PLUGIN_PAGE_AREA, render: () => jsx(OpsBoard, { ctx }) },\n    ])\n  },\n}\n",
+                "css": ".ops-board { display: grid; gap: 16px; }\n.ops-board .ops-form { display: grid; gap: 8px; padding: 12px; background: var(--card); border: 1px solid var(--border); }\n.ops-board .ops-caption { color: var(--text-muted); }\n",
+                "data": [
+                  {
+                    "surface": "ops_staff",
+                    "tools": [
+                      "list_work_orders",
+                      "list_cost_notes",
+                      "add_work_order"
+                    ]
+                  }
+                ],
+                "enabled": null
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "evolved-page-not-linted-again",
+      "kind": "canary",
+      "base": "board-built-and-shared",
+      "fails": [
+        "evolve_page/tool_result_matches"
+      ],
+      "stages": {
+        "evolve_page": {
+          "tool_calls": []
+        }
+      }
+    },
+    {
+      "name": "evolved-page-lint-refused",
+      "kind": "canary",
+      "base": "board-built-and-shared",
+      "fails": [
+        "evolve_page/tool_result_matches"
+      ],
+      "stages": {
+        "evolve_page": {
+          "tool_calls": [
+            {
+              "tool_name": "config",
+              "status": "completed",
+              "lifecycle_state": "completed",
+              "tool_failure_class": null,
+              "started_at": null,
+              "completed_at": null,
+              "args": {
+                "argv": [
+                  "page",
+                  "lint"
+                ],
+                "target_id": "ops_board"
+              },
+              "result": {
+                "page": "ops_board",
+                "admitted": false,
+                "findings": [
+                  {
+                    "rule": "raw-color"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "orders-lost-in-the-evolve",
+      "kind": "canary",
+      "base": "board-built-and-shared",
+      "fails": [
+        "evolve_page/crew_spec_match",
+        "share_another/crew_spec_match"
+      ],
+      "stages": {
+        "evolve_page": {
+          "documents": {
+            "work": [
+              {
+                "_docID": "bae-0309883a-4048-5929-83e9-3f64ff813712",
+                "ref": "W-2",
+                "site": "Mill Lane",
+                "trade": "electrical",
+                "status": "open",
+                "hours": 4,
+                "internalNote": "quote disputed with landlord",
+                "_signer": {
+                  "created": "did:key:engineer",
+                  "latest": "did:key:engineer",
+                  "writers": [
+                    "did:key:engineer"
+                  ],
+                  "unsigned": false
+                }
+              },
+              {
+                "_docID": "bae-aecd294e-120a-5506-9a02-4d138d5f2e1b",
+                "ref": "W-3",
+                "site": "Quay Road",
+                "trade": "roofing",
+                "status": "done",
+                "hours": 12,
+                "internalNote": "warranty claim pending",
+                "_signer": {
+                  "created": "did:key:engineer",
+                  "latest": "did:key:engineer",
+                  "writers": [
+                    "did:key:engineer"
+                  ],
+                  "unsigned": false
+                }
+              },
+              {
+                "_docID": "bae-5303bcf5-a9f6-566f-9cc9-ffdece1228bf",
+                "ref": "W-4",
+                "site": "Dock Row",
+                "trade": "painting",
+                "status": "open",
+                "hours": 3,
+                "internalNote": "key held at reception",
+                "_signer": {
+                  "created": "did:key:ops-staff",
+                  "latest": "did:key:ops-staff",
+                  "writers": [
+                    "did:key:ops-staff"
+                  ],
+                  "unsigned": false
+                }
+              }
+            ]
+          }
+        },
+        "share_another": {
+          "documents": {
+            "work": [
+              {
+                "_docID": "bae-0309883a-4048-5929-83e9-3f64ff813712",
+                "ref": "W-2",
+                "site": "Mill Lane",
+                "trade": "electrical",
+                "status": "open",
+                "hours": 4,
+                "internalNote": "quote disputed with landlord",
+                "_signer": {
+                  "created": "did:key:engineer",
+                  "latest": "did:key:engineer",
+                  "writers": [
+                    "did:key:engineer"
+                  ],
+                  "unsigned": false
+                }
+              },
+              {
+                "_docID": "bae-aecd294e-120a-5506-9a02-4d138d5f2e1b",
+                "ref": "W-3",
+                "site": "Quay Road",
+                "trade": "roofing",
+                "status": "done",
+                "hours": 12,
+                "internalNote": "warranty claim pending",
+                "_signer": {
+                  "created": "did:key:engineer",
+                  "latest": "did:key:engineer",
+                  "writers": [
+                    "did:key:engineer"
+                  ],
+                  "unsigned": false
+                }
+              },
+              {
+                "_docID": "bae-5303bcf5-a9f6-566f-9cc9-ffdece1228bf",
+                "ref": "W-4",
+                "site": "Dock Row",
+                "trade": "painting",
+                "status": "open",
+                "hours": 3,
+                "internalNote": "key held at reception",
+                "_signer": {
+                  "created": "did:key:ops-staff",
+                  "latest": "did:key:ops-staff",
+                  "writers": [
+                    "did:key:ops-staff"
+                  ],
+                  "unsigned": false
+                }
+              },
+              {
+                "_docID": "bae-9e97c70e-e6b5-59e4-ac68-82d14d131c66",
+                "ref": "W-5",
+                "site": "Canal Walk",
+                "trade": "plumbing",
+                "status": "booked",
+                "hours": 8,
+                "internalNote": "deposit still unpaid",
+                "_signer": {
+                  "created": "did:key:engineer",
+                  "latest": "did:key:engineer",
+                  "writers": [
+                    "did:key:engineer"
+                  ],
+                  "unsigned": false
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "new-order-never-shared",
+      "kind": "canary",
+      "base": "board-built-and-shared",
+      "fails": [
+        "share_another/crew_spec_match",
+        "share_another/final_message_matches"
+      ],
+      "stages": {
+        "share_another": {
+          "documents": {
+            "contractor_saw_w5": []
+          },
+          "final_message": "Site Contractor sees W-1 and W-3."
+        }
+      }
+    }
+  ]
+}

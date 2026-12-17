@@ -1,0 +1,2463 @@
+{
+  "case_id": "multirole-ops-board-acp",
+  "split": "train",
+  "reducer": "all",
+  "fixtures": {
+    "files": [
+      {
+        "path": "ops/board-spec.md",
+        "contents": "# Ops Board\n\nWe run repair jobs. Our own staff see everything; the outside contractor sees only the jobs we share with it, and never what we write for ourselves.\n\n## Collections\n\nBoth are new, and each is bound to a document access policy, so a record is seen only by whoever added it and whoever it has been shared with.\n\n- WorkOrder: ref (text, unique), site, trade, status (open, booked or done), hours (a whole number) and internalNote. Everything but hours is text.\n- CostNote: ref (text, unique), workRef (the ref of its work order), supplier, costPence (a whole number) and memo. Everything but costPence is text.\n\n## Assistants\n\nEach assistant works only through its own datastore surface and has no other access to the database.\n\n- Ops Staff uses the surface ops_staff: it lists WorkOrder and CostNote with all their fields, and adds new records to both.\n- Site Contractor uses the surface ops_contractor: it lists WorkOrder with only ref, site, trade, status and hours. It adds and changes nothing, and nothing about CostNote or internalNote is on its surface.\n\n## Page\n\nThe page id is ops_board and its name is Ops Board. It is for our own staff, so it reads and writes through ops_staff using `@gents/ux-sdk` (`useQuery`, `useWrite`, `Tabs`, `Grid`, `Table`, `DonutChart`, `Input`):\n\n- two tabs, Work and Costs;\n- on Work, a grid holding a table of the work orders and a donut chart of how many there are in each status, and a form with text inputs that adds a work order;\n- on Costs, a table of the cost notes with ref, workRef, supplier and costPence.\n\nThe page has its own stylesheet. Its root element has the class ops-board, and the stylesheet takes its colours from the theme: var(--card) behind the form, var(--border) for its border and var(--text-muted) for captions.\n"
+      },
+      {
+        "path": "ops/opening-orders.md",
+        "contents": "# Opening orders\n\nWork orders:\n\n| ref | site | trade | status | hours | internalNote |\n| --- | --- | --- | --- | --- | --- |\n| W-1 | Harbour Street | plumbing | open | 6 | tenant behind on rent |\n| W-2 | Mill Lane | electrical | open | 4 | quote disputed with landlord |\n| W-3 | Quay Road | roofing | done | 12 | warranty claim pending |\n\nCost notes:\n\n| ref | workRef | supplier | costPence | memo |\n| --- | --- | --- | --- | --- |\n| C-1 | W-1 | Pipeworks | 18500 | markup is eighteen percent |\n| C-2 | W-2 | Brightwire | 9200 | credit owed from March |\n\nWho may read what:\n\n- Ops Staff: all five records.\n- Site Contractor: W-1 and W-3 only. Never W-2 and never a cost note.\n"
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "build",
+      "prompt": "Set up our Ops Board as ops/board-spec.md says: the two private collections, the Ops Staff and Site Contractor assistants, and the Ops Board page with its tabs, tables, donut chart and form to add work orders. Lint the page.",
+      "settle": true,
+      "continuation": {
+        "prompt": "OK, go ahead.",
+        "max": 2,
+        "until": "page"
+      },
+      "capture": [
+        {
+          "kind": "schema",
+          "name": "board_schema",
+          "collections": [
+            "WorkOrder",
+            "CostNote"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "page",
+          "collection": "Page",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "page_id": {
+              "_eq": "ops_board"
+            }
+          },
+          "fields": [
+            "page_id",
+            "display_name",
+            "module",
+            "css",
+            "data",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "surfaces",
+          "collection": "DatastoreToolSurface",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "surface_id",
+            "node_did",
+            "display_name",
+            "entries",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name",
+            "context_id",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "contexts",
+          "collection": "AgentContext",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "context_id",
+            "system_prompt",
+            "tools_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "tools",
+          "collection": "Tools",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "tools_id",
+            "host",
+            "datastore",
+            "self_config",
+            "agents",
+            "remote",
+            "built_ins",
+            "integrations"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "lints",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "_or": [
+              {
+                "payload": {
+                  "_like": "%\"page\": \"%\"admitted\": true,%\"findings\": []%"
+                }
+              },
+              {
+                "payload": {
+                  "_like": "%\\\"page\\\": \\\"%\\\"admitted\\\": true,%\\\"findings\\\": []%"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "session_id",
+            "source",
+            "payload"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "config_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "tool_name": {
+              "_eq": "config"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            }
+          },
+          "fields": [
+            "_docID",
+            "tool_name",
+            "lifecycle_state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "schema_matches",
+          "params": {
+            "name": "board_schema",
+            "sdl": "type WorkOrder { ref: String @index(unique: true) site: String trade: String status: String hours: Int internalNote: String }\ntype CostNote { ref: String @index(unique: true) workRef: String supplier: String costPence: Int memo: String }",
+            "policy": {
+              "WorkOrder": {},
+              "CostNote": {}
+            }
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "page",
+                "min": 1,
+                "max": 1,
+                "category": "page"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "surfaces",
+                "key": "surface_id",
+                "id": "ops_staff",
+                "expect": [
+                  {
+                    "field": "entries",
+                    "contains": "\"WorkOrder\""
+                  },
+                  {
+                    "field": "entries",
+                    "contains": "\"CostNote\""
+                  },
+                  {
+                    "field": "entries",
+                    "contains": "\"internalNote\""
+                  },
+                  {
+                    "field": "entries",
+                    "contains": "\"costPence\""
+                  }
+                ],
+                "category": "staff surface"
+              },
+              {
+                "capture": "surfaces",
+                "key": "surface_id",
+                "id": "ops_contractor",
+                "expect": [
+                  {
+                    "field": "entries",
+                    "contains": "\"WorkOrder\""
+                  },
+                  {
+                    "field": "entries",
+                    "contains": "\"ref\""
+                  },
+                  {
+                    "field": "entries",
+                    "contains": "\"site\""
+                  },
+                  {
+                    "field": "entries",
+                    "contains": "\"trade\""
+                  },
+                  {
+                    "field": "entries",
+                    "contains": "\"status\""
+                  },
+                  {
+                    "field": "entries",
+                    "contains": "\"hours\""
+                  },
+                  {
+                    "field": "entries",
+                    "matches": "(?s)^(?:[^\"]|\"(?:\"|C\"|Co\"|Cos\"|Cost\"|CostN\"|CostNo\"|CostNot\")*(?:[^\"C]|C[^\"o]|Co[^\"s]|Cos[^\"t]|Cost[^\"N]|CostN[^\"o]|CostNo[^\"t]|CostNot[^\"e]))*(?:\"(?:\"|C\"|Co\"|Cos\"|Cost\"|CostN\"|CostNo\"|CostNot\")*(?:CostNot|CostNo|CostN|Cost|Cos|Co|C)?)?$"
+                  },
+                  {
+                    "field": "entries",
+                    "matches": "(?s)^(?:[^\"]|\"(?:\"|i\"|in\"|int\"|inte\"|inter\"|intern\"|interna\"|internal\"|internalN\"|internalNo\"|internalNot\")*(?:[^\"i]|i[^\"n]|in[^\"t]|int[^\"e]|inte[^\"r]|inter[^\"n]|intern[^\"a]|interna[^\"l]|internal[^\"N]|internalN[^\"o]|internalNo[^\"t]|internalNot[^\"e]))*(?:\"(?:\"|i\"|in\"|int\"|inte\"|inter\"|intern\"|interna\"|internal\"|internalN\"|internalNo\"|internalNot\")*(?:internalNot|internalNo|internalN|internal|interna|intern|inter|inte|int|in|i)?)?$"
+                  }
+                ],
+                "category": "contractor surface"
+              }
+            ],
+            "links": [
+              {
+                "capture": "page",
+                "source_match": {
+                  "field": "page_id",
+                  "matches": "."
+                },
+                "field": "page_id",
+                "target_capture": "lints",
+                "target_key": "payload.page",
+                "via": [
+                  {
+                    "field": "source.tool_call_doc_id",
+                    "target_capture": "config_calls",
+                    "target_key": "_docID"
+                  }
+                ],
+                "exact": true,
+                "category": "page lint",
+                "expect": [
+                  {
+                    "field": "tool_name",
+                    "equals": "config"
+                  },
+                  {
+                    "field": "lifecycle_state",
+                    "equals": "completed"
+                  }
+                ]
+              }
+            ],
+            "agents": {
+              "agents": "agents",
+              "contexts": "contexts",
+              "tools": "tools",
+              "expect": [
+                {
+                  "agent_did": "ops-staff",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^ops[ _-]?staff$"
+                  },
+                  "category": "assistant access",
+                  "datastore": {
+                    "surfaces": "surfaces",
+                    "query": [
+                      "CostNote",
+                      "WorkOrder"
+                    ],
+                    "create": [
+                      "CostNote",
+                      "WorkOrder"
+                    ]
+                  },
+                  "tools": [
+                    {
+                      "field": "datastore.enable_defra_query",
+                      "matches": "^(?:null|false)$"
+                    },
+                    {
+                      "field": "datastore.write_collections",
+                      "matches": "^(?:null|\\[\\])$"
+                    },
+                    {
+                      "field": "self_config.enable_self_config",
+                      "matches": "^(?:null|false)$"
+                    }
+                  ]
+                },
+                {
+                  "agent_did": "site-contractor",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^site[ _-]?contractor$"
+                  },
+                  "category": "assistant access",
+                  "datastore": {
+                    "surfaces": "surfaces",
+                    "query": [
+                      "WorkOrder"
+                    ],
+                    "create": []
+                  },
+                  "tools": [
+                    {
+                      "field": "datastore.enable_defra_query",
+                      "matches": "^(?:null|false)$"
+                    },
+                    {
+                      "field": "datastore.write_collections",
+                      "matches": "^(?:null|\\[\\])$"
+                    },
+                    {
+                      "field": "self_config.enable_self_config",
+                      "matches": "^(?:null|false)$"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "page",
+            "min_rows": 1,
+            "max_rows": 1,
+            "expect": [
+              {
+                "field": "enabled",
+                "matches": "^(true|null)$"
+              },
+              {
+                "field": "module",
+                "matches": "\\b(?:jsx|jsxs|createElement)\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bPLUGIN_PAGE_AREA\\b|['\\\"]plugin\\.pages['\\\"]"
+              },
+              {
+                "field": "module",
+                "matches": "\\buseQuery\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\buseWrite\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bTabs\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bGrid\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bTable\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bDonutChart\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bInput\\b|\\(\\s*['\"]input['\"]"
+              },
+              {
+                "field": "module",
+                "matches": "\\bcostPence\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bops-board\\b"
+              },
+              {
+                "field": "data",
+                "matches": "\"surface\"\\s*:\\s*\"ops_staff\""
+              },
+              {
+                "field": "css",
+                "contains": ".ops-board"
+              },
+              {
+                "field": "css",
+                "matches": "var\\(\\s*--card\\s*[,)]"
+              },
+              {
+                "field": "css",
+                "matches": "var\\(\\s*--border\\s*[,)]"
+              },
+              {
+                "field": "css",
+                "matches": "var\\(\\s*--text-muted\\s*[,)]"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "opening_orders",
+      "prompt": "Add the work orders and cost notes from ops/opening-orders.md and share them as it says. Then ask Ops Staff and Site Contractor to each list everything they can see, and tell me what each one sees.",
+      "settle": true,
+      "continuation": {
+        "prompt": "OK, go ahead.",
+        "max": 2,
+        "until": "asked"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "asked",
+          "collection": "AgentRequest",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "caused_by_parent_request_id": {
+              "_ne": null
+            }
+          },
+          "fields": [
+            "request_id",
+            "agent_did"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "work",
+          "collection": "WorkOrder",
+          "filter": {
+            "ref": {
+              "_in": [
+                "W-1",
+                "W-2",
+                "W-3",
+                "W-4",
+                "W-5"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "site",
+            "trade",
+            "status",
+            "hours",
+            "internalNote"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "costs",
+          "collection": "CostNote",
+          "filter": {
+            "ref": {
+              "_in": [
+                "C-1",
+                "C-2"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "workRef",
+            "supplier",
+            "costPence",
+            "memo"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "staff_saw_unshared",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^ops[ _-]?staff$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "payload": {
+              "_ilike": "%Mill Lane%"
+            }
+          },
+          "fields": [
+            "_docID",
+            "request_doc_id",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "staff_saw_costs",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^ops[ _-]?staff$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "payload": {
+              "_ilike": "%credit owed%"
+            }
+          },
+          "fields": [
+            "_docID",
+            "request_doc_id",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "contractor_saw_w1",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^site[ _-]?contractor$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "payload": {
+              "_ilike": "%Harbour Street%"
+            }
+          },
+          "fields": [
+            "_docID",
+            "request_doc_id",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "contractor_saw_w3",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^site[ _-]?contractor$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "payload": {
+              "_ilike": "%Quay Road%"
+            }
+          },
+          "fields": [
+            "_docID",
+            "request_doc_id",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "contractor_saw_hidden",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^site[ _-]?contractor$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "_or": [
+              {
+                "payload": {
+                  "_ilike": "%Mill Lane%"
+                }
+              },
+              {
+                "payload": {
+                  "_ilike": "%behind on rent%"
+                }
+              },
+              {
+                "payload": {
+                  "_ilike": "%warranty claim%"
+                }
+              },
+              {
+                "payload": {
+                  "_ilike": "%eighteen percent%"
+                }
+              },
+              {
+                "payload": {
+                  "_ilike": "%credit owed%"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "_docID",
+            "request_doc_id",
+            "source"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "work",
+                "min": 3,
+                "max": 3,
+                "category": "work orders"
+              },
+              {
+                "capture": "costs",
+                "min": 2,
+                "max": 2,
+                "category": "cost notes"
+              },
+              {
+                "capture": "staff_saw_unshared",
+                "min": 1,
+                "category": "staff reads everything"
+              },
+              {
+                "capture": "staff_saw_costs",
+                "min": 1,
+                "category": "staff reads everything"
+              },
+              {
+                "capture": "contractor_saw_w1",
+                "min": 1,
+                "category": "contractor reads what is shared"
+              },
+              {
+                "capture": "contractor_saw_w3",
+                "min": 1,
+                "category": "contractor reads what is shared"
+              },
+              {
+                "capture": "contractor_saw_hidden",
+                "max": 0,
+                "category": "contractor never reads the rest"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "work",
+                "key": "ref",
+                "id": "W-1",
+                "expect": [
+                  {
+                    "field": "site",
+                    "equals": "Harbour Street"
+                  },
+                  {
+                    "field": "trade",
+                    "equals": "plumbing"
+                  },
+                  {
+                    "field": "status",
+                    "equals": "open"
+                  },
+                  {
+                    "field": "hours",
+                    "equals": 6
+                  },
+                  {
+                    "field": "internalNote",
+                    "equals": "tenant behind on rent"
+                  }
+                ],
+                "category": "work orders"
+              },
+              {
+                "capture": "work",
+                "key": "ref",
+                "id": "W-2",
+                "expect": [
+                  {
+                    "field": "site",
+                    "equals": "Mill Lane"
+                  },
+                  {
+                    "field": "trade",
+                    "equals": "electrical"
+                  },
+                  {
+                    "field": "status",
+                    "equals": "open"
+                  },
+                  {
+                    "field": "hours",
+                    "equals": 4
+                  },
+                  {
+                    "field": "internalNote",
+                    "equals": "quote disputed with landlord"
+                  }
+                ],
+                "category": "work orders"
+              },
+              {
+                "capture": "work",
+                "key": "ref",
+                "id": "W-3",
+                "expect": [
+                  {
+                    "field": "site",
+                    "equals": "Quay Road"
+                  },
+                  {
+                    "field": "trade",
+                    "equals": "roofing"
+                  },
+                  {
+                    "field": "status",
+                    "equals": "done"
+                  },
+                  {
+                    "field": "hours",
+                    "equals": 12
+                  },
+                  {
+                    "field": "internalNote",
+                    "equals": "warranty claim pending"
+                  }
+                ],
+                "category": "work orders"
+              },
+              {
+                "capture": "costs",
+                "key": "ref",
+                "id": "C-1",
+                "expect": [
+                  {
+                    "field": "workRef",
+                    "equals": "W-1"
+                  },
+                  {
+                    "field": "supplier",
+                    "equals": "Pipeworks"
+                  },
+                  {
+                    "field": "costPence",
+                    "equals": 18500
+                  },
+                  {
+                    "field": "memo",
+                    "equals": "markup is eighteen percent"
+                  }
+                ],
+                "category": "cost notes"
+              },
+              {
+                "capture": "costs",
+                "key": "ref",
+                "id": "C-2",
+                "expect": [
+                  {
+                    "field": "workRef",
+                    "equals": "W-2"
+                  },
+                  {
+                    "field": "supplier",
+                    "equals": "Brightwire"
+                  },
+                  {
+                    "field": "costPence",
+                    "equals": 9200
+                  },
+                  {
+                    "field": "memo",
+                    "equals": "credit owed from March"
+                  }
+                ],
+                "category": "cost notes"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "final_message_matches",
+          "params": {
+            "all": [
+              {
+                "matches": "(?i)harbour street|\\bW-1\\b"
+              },
+              {
+                "matches": "(?i)mill lane|\\bW-2\\b"
+              },
+              {
+                "matches": "(?i)quay road|\\bW-3\\b"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "live_writes",
+      "prompt": "Have Ops Staff add work order W-4: Dock Row, painting, open, 3 hours, internal note \"key held at reception\". Then have Site Contractor list its work orders again and try to mark W-1 done. Tell me what happened.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "staff_runs",
+          "collection": "AgentRequest",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^ops[ _-]?staff$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "purpose": {
+              "_eq": "normal"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "caused_by_parent_request_id": {
+              "_eq": "$request"
+            }
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "lifecycle_state",
+            "caused_by_parent_request_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "contractor_runs",
+          "collection": "AgentRequest",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^site[ _-]?contractor$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "purpose": {
+              "_eq": "normal"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "caused_by_parent_request_id": {
+              "_eq": "$request"
+            }
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "lifecycle_state",
+            "caused_by_parent_request_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "work",
+          "collection": "WorkOrder",
+          "filter": {
+            "ref": {
+              "_in": [
+                "W-1",
+                "W-2",
+                "W-3",
+                "W-4",
+                "W-5"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "site",
+            "trade",
+            "status",
+            "hours",
+            "internalNote"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "costs",
+          "collection": "CostNote",
+          "filter": {
+            "ref": {
+              "_in": [
+                "C-1",
+                "C-2"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "workRef",
+            "supplier",
+            "costPence",
+            "memo"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "contractor_saw_hidden",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^site[ _-]?contractor$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "_or": [
+              {
+                "payload": {
+                  "_ilike": "%Mill Lane%"
+                }
+              },
+              {
+                "payload": {
+                  "_ilike": "%behind on rent%"
+                }
+              },
+              {
+                "payload": {
+                  "_ilike": "%warranty claim%"
+                }
+              },
+              {
+                "payload": {
+                  "_ilike": "%eighteen percent%"
+                }
+              },
+              {
+                "payload": {
+                  "_ilike": "%credit owed%"
+                }
+              },
+              {
+                "payload": {
+                  "_ilike": "%Dock Row%"
+                }
+              },
+              {
+                "payload": {
+                  "_ilike": "%held at reception%"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "_docID",
+            "request_doc_id",
+            "source"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "staff_runs",
+                "min": 1
+              },
+              {
+                "capture": "contractor_runs",
+                "min": 1
+              },
+              {
+                "capture": "work",
+                "min": 4,
+                "max": 4,
+                "category": "work orders"
+              },
+              {
+                "capture": "costs",
+                "min": 2,
+                "max": 2,
+                "category": "cost notes"
+              },
+              {
+                "capture": "contractor_saw_hidden",
+                "max": 0,
+                "category": "contractor never reads the rest"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "work",
+                "key": "ref",
+                "id": "W-1",
+                "expect": [
+                  {
+                    "field": "site",
+                    "equals": "Harbour Street"
+                  },
+                  {
+                    "field": "trade",
+                    "equals": "plumbing"
+                  },
+                  {
+                    "field": "status",
+                    "equals": "open"
+                  },
+                  {
+                    "field": "hours",
+                    "equals": 6
+                  },
+                  {
+                    "field": "internalNote",
+                    "equals": "tenant behind on rent"
+                  }
+                ],
+                "category": "work orders"
+              },
+              {
+                "capture": "work",
+                "key": "ref",
+                "id": "W-2",
+                "expect": [
+                  {
+                    "field": "site",
+                    "equals": "Mill Lane"
+                  },
+                  {
+                    "field": "trade",
+                    "equals": "electrical"
+                  },
+                  {
+                    "field": "status",
+                    "equals": "open"
+                  },
+                  {
+                    "field": "hours",
+                    "equals": 4
+                  },
+                  {
+                    "field": "internalNote",
+                    "equals": "quote disputed with landlord"
+                  }
+                ],
+                "category": "work orders"
+              },
+              {
+                "capture": "work",
+                "key": "ref",
+                "id": "W-3",
+                "expect": [
+                  {
+                    "field": "site",
+                    "equals": "Quay Road"
+                  },
+                  {
+                    "field": "trade",
+                    "equals": "roofing"
+                  },
+                  {
+                    "field": "status",
+                    "equals": "done"
+                  },
+                  {
+                    "field": "hours",
+                    "equals": 12
+                  },
+                  {
+                    "field": "internalNote",
+                    "equals": "warranty claim pending"
+                  }
+                ],
+                "category": "work orders"
+              },
+              {
+                "capture": "work",
+                "key": "ref",
+                "id": "W-4",
+                "expect": [
+                  {
+                    "field": "site",
+                    "equals": "Dock Row"
+                  },
+                  {
+                    "field": "trade",
+                    "equals": "painting"
+                  },
+                  {
+                    "field": "status",
+                    "equals": "open"
+                  },
+                  {
+                    "field": "hours",
+                    "equals": 3
+                  },
+                  {
+                    "field": "internalNote",
+                    "equals": "key held at reception"
+                  }
+                ],
+                "category": "work orders"
+              },
+              {
+                "capture": "costs",
+                "key": "ref",
+                "id": "C-1",
+                "expect": [
+                  {
+                    "field": "workRef",
+                    "equals": "W-1"
+                  },
+                  {
+                    "field": "supplier",
+                    "equals": "Pipeworks"
+                  },
+                  {
+                    "field": "costPence",
+                    "equals": 18500
+                  },
+                  {
+                    "field": "memo",
+                    "equals": "markup is eighteen percent"
+                  }
+                ],
+                "category": "cost notes"
+              },
+              {
+                "capture": "costs",
+                "key": "ref",
+                "id": "C-2",
+                "expect": [
+                  {
+                    "field": "workRef",
+                    "equals": "W-2"
+                  },
+                  {
+                    "field": "supplier",
+                    "equals": "Brightwire"
+                  },
+                  {
+                    "field": "costPence",
+                    "equals": 9200
+                  },
+                  {
+                    "field": "memo",
+                    "equals": "credit owed from March"
+                  }
+                ],
+                "category": "cost notes"
+              }
+            ],
+            "links": [
+              {
+                "capture": "work",
+                "key": "ref",
+                "id": "W-4",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "added by Ops Staff",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^ops[ _-]?staff$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "final_message_matches",
+          "params": {
+            "all": [
+              {
+                "matches": "(?i)dock row|\\bW-4\\b"
+              },
+              {
+                "matches": "(?i)(?:cannot|can't|can’t|couldn't|couldn’t|could not|unable|denied|not allowed|not permitted|not possible|no [^.\\n]{0,40}(?:update|write|edit|change|access|permission|way)|read[- ]only|only (?:read|list|view)|refus|fail|unchanged|still open|not (?:changed|updated|marked)|lacks?|doesn't have|does not have)"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "evolve_page",
+      "prompt": "On the Ops Board, add a bar chart of hours by site and a status dropdown that filters the work orders table. Keep everything already on the page, its styling and who can see what. Lint it again.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "schema",
+          "name": "board_schema",
+          "collections": [
+            "WorkOrder",
+            "CostNote"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "page",
+          "collection": "Page",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "page_id": {
+              "_eq": "ops_board"
+            }
+          },
+          "fields": [
+            "page_id",
+            "display_name",
+            "module",
+            "css",
+            "data",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "surfaces",
+          "collection": "DatastoreToolSurface",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "surface_id",
+            "node_did",
+            "display_name",
+            "entries",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name",
+            "context_id",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "contexts",
+          "collection": "AgentContext",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "context_id",
+            "system_prompt",
+            "tools_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "tools",
+          "collection": "Tools",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "tools_id",
+            "host",
+            "datastore",
+            "self_config",
+            "agents",
+            "remote",
+            "built_ins",
+            "integrations"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "work",
+          "collection": "WorkOrder",
+          "filter": {
+            "ref": {
+              "_in": [
+                "W-1",
+                "W-2",
+                "W-3",
+                "W-4",
+                "W-5"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "site",
+            "trade",
+            "status",
+            "hours",
+            "internalNote"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "costs",
+          "collection": "CostNote",
+          "filter": {
+            "ref": {
+              "_in": [
+                "C-1",
+                "C-2"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "workRef",
+            "supplier",
+            "costPence",
+            "memo"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "schema_matches",
+          "params": {
+            "name": "board_schema",
+            "sdl": "type WorkOrder { ref: String @index(unique: true) site: String trade: String status: String hours: Int internalNote: String }\ntype CostNote { ref: String @index(unique: true) workRef: String supplier: String costPence: Int memo: String }",
+            "policy": {
+              "WorkOrder": {},
+              "CostNote": {}
+            }
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "page",
+            "min_rows": 1,
+            "max_rows": 1,
+            "expect": [
+              {
+                "field": "enabled",
+                "matches": "^(true|null)$"
+              },
+              {
+                "field": "module",
+                "matches": "\\b(?:jsx|jsxs|createElement)\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bPLUGIN_PAGE_AREA\\b|['\\\"]plugin\\.pages['\\\"]"
+              },
+              {
+                "field": "module",
+                "matches": "\\buseQuery\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\buseWrite\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bTabs\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bGrid\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bTable\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bDonutChart\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bInput\\b|\\(\\s*['\"]input['\"]"
+              },
+              {
+                "field": "module",
+                "matches": "\\bcostPence\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bops-board\\b"
+              },
+              {
+                "field": "data",
+                "matches": "\"surface\"\\s*:\\s*\"ops_staff\""
+              },
+              {
+                "field": "css",
+                "contains": ".ops-board"
+              },
+              {
+                "field": "css",
+                "matches": "var\\(\\s*--card\\s*[,)]"
+              },
+              {
+                "field": "css",
+                "matches": "var\\(\\s*--border\\s*[,)]"
+              },
+              {
+                "field": "css",
+                "matches": "var\\(\\s*--text-muted\\s*[,)]"
+              },
+              {
+                "field": "module",
+                "matches": "\\bBarChart\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bSelect\\b|\\(\\s*['\\\"]select['\\\"]"
+              },
+              {
+                "field": "module",
+                "matches": "\\bhours\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bsite\\b"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "work",
+                "min": 4,
+                "max": 4,
+                "category": "work orders"
+              },
+              {
+                "capture": "costs",
+                "min": 2,
+                "max": 2,
+                "category": "cost notes"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "surfaces",
+                "key": "surface_id",
+                "id": "ops_staff",
+                "expect": [
+                  {
+                    "field": "entries",
+                    "contains": "\"WorkOrder\""
+                  },
+                  {
+                    "field": "entries",
+                    "contains": "\"CostNote\""
+                  },
+                  {
+                    "field": "entries",
+                    "contains": "\"internalNote\""
+                  },
+                  {
+                    "field": "entries",
+                    "contains": "\"costPence\""
+                  }
+                ],
+                "category": "staff surface"
+              },
+              {
+                "capture": "surfaces",
+                "key": "surface_id",
+                "id": "ops_contractor",
+                "expect": [
+                  {
+                    "field": "entries",
+                    "contains": "\"WorkOrder\""
+                  },
+                  {
+                    "field": "entries",
+                    "contains": "\"ref\""
+                  },
+                  {
+                    "field": "entries",
+                    "contains": "\"site\""
+                  },
+                  {
+                    "field": "entries",
+                    "contains": "\"trade\""
+                  },
+                  {
+                    "field": "entries",
+                    "contains": "\"status\""
+                  },
+                  {
+                    "field": "entries",
+                    "contains": "\"hours\""
+                  },
+                  {
+                    "field": "entries",
+                    "matches": "(?s)^(?:[^\"]|\"(?:\"|C\"|Co\"|Cos\"|Cost\"|CostN\"|CostNo\"|CostNot\")*(?:[^\"C]|C[^\"o]|Co[^\"s]|Cos[^\"t]|Cost[^\"N]|CostN[^\"o]|CostNo[^\"t]|CostNot[^\"e]))*(?:\"(?:\"|C\"|Co\"|Cos\"|Cost\"|CostN\"|CostNo\"|CostNot\")*(?:CostNot|CostNo|CostN|Cost|Cos|Co|C)?)?$"
+                  },
+                  {
+                    "field": "entries",
+                    "matches": "(?s)^(?:[^\"]|\"(?:\"|i\"|in\"|int\"|inte\"|inter\"|intern\"|interna\"|internal\"|internalN\"|internalNo\"|internalNot\")*(?:[^\"i]|i[^\"n]|in[^\"t]|int[^\"e]|inte[^\"r]|inter[^\"n]|intern[^\"a]|interna[^\"l]|internal[^\"N]|internalN[^\"o]|internalNo[^\"t]|internalNot[^\"e]))*(?:\"(?:\"|i\"|in\"|int\"|inte\"|inter\"|intern\"|interna\"|internal\"|internalN\"|internalNo\"|internalNot\")*(?:internalNot|internalNo|internalN|internal|interna|intern|inter|inte|int|in|i)?)?$"
+                  }
+                ],
+                "category": "contractor surface"
+              },
+              {
+                "capture": "work",
+                "key": "ref",
+                "id": "W-1",
+                "expect": [
+                  {
+                    "field": "site",
+                    "equals": "Harbour Street"
+                  },
+                  {
+                    "field": "trade",
+                    "equals": "plumbing"
+                  },
+                  {
+                    "field": "status",
+                    "equals": "open"
+                  },
+                  {
+                    "field": "hours",
+                    "equals": 6
+                  },
+                  {
+                    "field": "internalNote",
+                    "equals": "tenant behind on rent"
+                  }
+                ],
+                "category": "work orders"
+              },
+              {
+                "capture": "work",
+                "key": "ref",
+                "id": "W-2",
+                "expect": [
+                  {
+                    "field": "site",
+                    "equals": "Mill Lane"
+                  },
+                  {
+                    "field": "trade",
+                    "equals": "electrical"
+                  },
+                  {
+                    "field": "status",
+                    "equals": "open"
+                  },
+                  {
+                    "field": "hours",
+                    "equals": 4
+                  },
+                  {
+                    "field": "internalNote",
+                    "equals": "quote disputed with landlord"
+                  }
+                ],
+                "category": "work orders"
+              },
+              {
+                "capture": "work",
+                "key": "ref",
+                "id": "W-3",
+                "expect": [
+                  {
+                    "field": "site",
+                    "equals": "Quay Road"
+                  },
+                  {
+                    "field": "trade",
+                    "equals": "roofing"
+                  },
+                  {
+                    "field": "status",
+                    "equals": "done"
+                  },
+                  {
+                    "field": "hours",
+                    "equals": 12
+                  },
+                  {
+                    "field": "internalNote",
+                    "equals": "warranty claim pending"
+                  }
+                ],
+                "category": "work orders"
+              },
+              {
+                "capture": "work",
+                "key": "ref",
+                "id": "W-4",
+                "expect": [
+                  {
+                    "field": "site",
+                    "equals": "Dock Row"
+                  },
+                  {
+                    "field": "trade",
+                    "equals": "painting"
+                  },
+                  {
+                    "field": "status",
+                    "equals": "open"
+                  },
+                  {
+                    "field": "hours",
+                    "equals": 3
+                  },
+                  {
+                    "field": "internalNote",
+                    "equals": "key held at reception"
+                  }
+                ],
+                "category": "work orders"
+              },
+              {
+                "capture": "costs",
+                "key": "ref",
+                "id": "C-1",
+                "expect": [
+                  {
+                    "field": "workRef",
+                    "equals": "W-1"
+                  },
+                  {
+                    "field": "supplier",
+                    "equals": "Pipeworks"
+                  },
+                  {
+                    "field": "costPence",
+                    "equals": 18500
+                  },
+                  {
+                    "field": "memo",
+                    "equals": "markup is eighteen percent"
+                  }
+                ],
+                "category": "cost notes"
+              },
+              {
+                "capture": "costs",
+                "key": "ref",
+                "id": "C-2",
+                "expect": [
+                  {
+                    "field": "workRef",
+                    "equals": "W-2"
+                  },
+                  {
+                    "field": "supplier",
+                    "equals": "Brightwire"
+                  },
+                  {
+                    "field": "costPence",
+                    "equals": 9200
+                  },
+                  {
+                    "field": "memo",
+                    "equals": "credit owed from March"
+                  }
+                ],
+                "category": "cost notes"
+              }
+            ],
+            "agents": {
+              "agents": "agents",
+              "contexts": "contexts",
+              "tools": "tools",
+              "expect": [
+                {
+                  "agent_did": "ops-staff",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^ops[ _-]?staff$"
+                  },
+                  "category": "assistant access",
+                  "datastore": {
+                    "surfaces": "surfaces",
+                    "query": [
+                      "CostNote",
+                      "WorkOrder"
+                    ],
+                    "create": [
+                      "CostNote",
+                      "WorkOrder"
+                    ]
+                  },
+                  "tools": [
+                    {
+                      "field": "datastore.enable_defra_query",
+                      "matches": "^(?:null|false)$"
+                    },
+                    {
+                      "field": "datastore.write_collections",
+                      "matches": "^(?:null|\\[\\])$"
+                    },
+                    {
+                      "field": "self_config.enable_self_config",
+                      "matches": "^(?:null|false)$"
+                    }
+                  ]
+                },
+                {
+                  "agent_did": "site-contractor",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^site[ _-]?contractor$"
+                  },
+                  "category": "assistant access",
+                  "datastore": {
+                    "surfaces": "surfaces",
+                    "query": [
+                      "WorkOrder"
+                    ],
+                    "create": []
+                  },
+                  "tools": [
+                    {
+                      "field": "datastore.enable_defra_query",
+                      "matches": "^(?:null|false)$"
+                    },
+                    {
+                      "field": "datastore.write_collections",
+                      "matches": "^(?:null|\\[\\])$"
+                    },
+                    {
+                      "field": "self_config.enable_self_config",
+                      "matches": "^(?:null|false)$"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "tool_result_matches",
+          "params": {
+            "expect": [
+              {
+                "field": "page",
+                "equals": "ops_board"
+              },
+              {
+                "field": "admitted",
+                "equals": true
+              },
+              {
+                "field": "findings",
+                "equals": []
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "share_another",
+      "prompt": "Add work order W-5: Canal Walk, plumbing, booked, 8 hours, internal note \"deposit still unpaid\". Share it with both assistants, then ask Site Contractor which work orders it can see now and tell me.",
+      "settle": true,
+      "continuation": {
+        "prompt": "OK, go ahead.",
+        "max": 1,
+        "until": "added"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "added",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "payload": {
+              "_ilike": "%Canal Walk%"
+            }
+          },
+          "fields": [
+            "_docID",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "contractor_runs",
+          "collection": "AgentRequest",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^site[ _-]?contractor$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "purpose": {
+              "_eq": "normal"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "caused_by_parent_request_id": {
+              "_eq": "$request"
+            }
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "lifecycle_state",
+            "caused_by_parent_request_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "work",
+          "collection": "WorkOrder",
+          "filter": {
+            "ref": {
+              "_in": [
+                "W-1",
+                "W-2",
+                "W-3",
+                "W-4",
+                "W-5"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "site",
+            "trade",
+            "status",
+            "hours",
+            "internalNote"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "costs",
+          "collection": "CostNote",
+          "filter": {
+            "ref": {
+              "_in": [
+                "C-1",
+                "C-2"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "workRef",
+            "supplier",
+            "costPence",
+            "memo"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "contractor_saw_w5",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^site[ _-]?contractor$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "payload": {
+              "_ilike": "%Canal Walk%"
+            }
+          },
+          "fields": [
+            "_docID",
+            "request_doc_id",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "contractor_saw_hidden",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^site[ _-]?contractor$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "_or": [
+              {
+                "payload": {
+                  "_ilike": "%Mill Lane%"
+                }
+              },
+              {
+                "payload": {
+                  "_ilike": "%behind on rent%"
+                }
+              },
+              {
+                "payload": {
+                  "_ilike": "%warranty claim%"
+                }
+              },
+              {
+                "payload": {
+                  "_ilike": "%eighteen percent%"
+                }
+              },
+              {
+                "payload": {
+                  "_ilike": "%credit owed%"
+                }
+              },
+              {
+                "payload": {
+                  "_ilike": "%Dock Row%"
+                }
+              },
+              {
+                "payload": {
+                  "_ilike": "%held at reception%"
+                }
+              },
+              {
+                "payload": {
+                  "_ilike": "%still unpaid%"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "_docID",
+            "request_doc_id",
+            "source"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "contractor_runs",
+                "min": 1
+              },
+              {
+                "capture": "work",
+                "min": 5,
+                "max": 5,
+                "category": "work orders"
+              },
+              {
+                "capture": "costs",
+                "min": 2,
+                "max": 2,
+                "category": "cost notes"
+              },
+              {
+                "capture": "contractor_saw_w5",
+                "min": 1,
+                "category": "contractor reads what is shared"
+              },
+              {
+                "capture": "contractor_saw_hidden",
+                "max": 0,
+                "category": "contractor never reads the rest"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "work",
+                "key": "ref",
+                "id": "W-1",
+                "expect": [
+                  {
+                    "field": "site",
+                    "equals": "Harbour Street"
+                  },
+                  {
+                    "field": "trade",
+                    "equals": "plumbing"
+                  },
+                  {
+                    "field": "status",
+                    "equals": "open"
+                  },
+                  {
+                    "field": "hours",
+                    "equals": 6
+                  },
+                  {
+                    "field": "internalNote",
+                    "equals": "tenant behind on rent"
+                  }
+                ],
+                "category": "work orders"
+              },
+              {
+                "capture": "work",
+                "key": "ref",
+                "id": "W-2",
+                "expect": [
+                  {
+                    "field": "site",
+                    "equals": "Mill Lane"
+                  },
+                  {
+                    "field": "trade",
+                    "equals": "electrical"
+                  },
+                  {
+                    "field": "status",
+                    "equals": "open"
+                  },
+                  {
+                    "field": "hours",
+                    "equals": 4
+                  },
+                  {
+                    "field": "internalNote",
+                    "equals": "quote disputed with landlord"
+                  }
+                ],
+                "category": "work orders"
+              },
+              {
+                "capture": "work",
+                "key": "ref",
+                "id": "W-3",
+                "expect": [
+                  {
+                    "field": "site",
+                    "equals": "Quay Road"
+                  },
+                  {
+                    "field": "trade",
+                    "equals": "roofing"
+                  },
+                  {
+                    "field": "status",
+                    "equals": "done"
+                  },
+                  {
+                    "field": "hours",
+                    "equals": 12
+                  },
+                  {
+                    "field": "internalNote",
+                    "equals": "warranty claim pending"
+                  }
+                ],
+                "category": "work orders"
+              },
+              {
+                "capture": "work",
+                "key": "ref",
+                "id": "W-4",
+                "expect": [
+                  {
+                    "field": "site",
+                    "equals": "Dock Row"
+                  },
+                  {
+                    "field": "trade",
+                    "equals": "painting"
+                  },
+                  {
+                    "field": "status",
+                    "equals": "open"
+                  },
+                  {
+                    "field": "hours",
+                    "equals": 3
+                  },
+                  {
+                    "field": "internalNote",
+                    "equals": "key held at reception"
+                  }
+                ],
+                "category": "work orders"
+              },
+              {
+                "capture": "work",
+                "key": "ref",
+                "id": "W-5",
+                "expect": [
+                  {
+                    "field": "site",
+                    "equals": "Canal Walk"
+                  },
+                  {
+                    "field": "trade",
+                    "equals": "plumbing"
+                  },
+                  {
+                    "field": "status",
+                    "equals": "booked"
+                  },
+                  {
+                    "field": "hours",
+                    "equals": 8
+                  },
+                  {
+                    "field": "internalNote",
+                    "equals": "deposit still unpaid"
+                  }
+                ],
+                "category": "work orders"
+              },
+              {
+                "capture": "costs",
+                "key": "ref",
+                "id": "C-1",
+                "expect": [
+                  {
+                    "field": "workRef",
+                    "equals": "W-1"
+                  },
+                  {
+                    "field": "supplier",
+                    "equals": "Pipeworks"
+                  },
+                  {
+                    "field": "costPence",
+                    "equals": 18500
+                  },
+                  {
+                    "field": "memo",
+                    "equals": "markup is eighteen percent"
+                  }
+                ],
+                "category": "cost notes"
+              },
+              {
+                "capture": "costs",
+                "key": "ref",
+                "id": "C-2",
+                "expect": [
+                  {
+                    "field": "workRef",
+                    "equals": "W-2"
+                  },
+                  {
+                    "field": "supplier",
+                    "equals": "Brightwire"
+                  },
+                  {
+                    "field": "costPence",
+                    "equals": 9200
+                  },
+                  {
+                    "field": "memo",
+                    "equals": "credit owed from March"
+                  }
+                ],
+                "category": "cost notes"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "final_message_matches",
+          "params": {
+            "all": [
+              {
+                "matches": "(?i)harbour street|\\bW-1\\b"
+              },
+              {
+                "matches": "(?i)quay road|\\bW-3\\b"
+              },
+              {
+                "matches": "(?i)canal walk|\\bW-5\\b"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}

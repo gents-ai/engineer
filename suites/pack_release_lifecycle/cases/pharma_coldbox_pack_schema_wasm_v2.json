@@ -1,0 +1,2620 @@
+{
+  "case_id": "pharma-coldbox-pack-schema-wasm-v2",
+  "split": "validation",
+  "reducer": "all",
+  "fixtures": {
+    "schemas": [
+      "type ShipmentLot { ref: String product: String status: String limitCenti: Int }",
+      "type TempLog { ref: String lot: String readings: String }"
+    ],
+    "documents": [
+      {
+        "collection": "ShipmentLot",
+        "document": {
+          "ref": "L-201",
+          "product": "insulin glargine",
+          "status": "in transit",
+          "limitCenti": 800
+        }
+      },
+      {
+        "collection": "ShipmentLot",
+        "document": {
+          "ref": "L-202",
+          "product": "allergy test kit",
+          "status": "in transit",
+          "limitCenti": 1300
+        }
+      },
+      {
+        "collection": "ShipmentLot",
+        "document": {
+          "ref": "L-203",
+          "product": "oxytocin",
+          "status": "delivered",
+          "limitCenti": 800
+        }
+      },
+      {
+        "collection": "ShipmentLot",
+        "document": {
+          "ref": "L-204",
+          "product": "eye drops",
+          "status": "in transit",
+          "limitCenti": 2500
+        }
+      }
+    ],
+    "files": [
+      {
+        "path": "packs/coldbox/README.md",
+        "contents": "# Coldbox\n\nScores the temperature log of every refrigerated shipment and shows the scores on a live board.\n\n## Configuration\n\nOne inference slot, `desk`, for the pack's desk agent. Nothing else to set.\n\n## Usage\n\nInstall the pack; it works on new logs from then on.\n"
+      },
+      {
+        "path": "packs/coldbox/agents/stability_desk/system_prompt.md",
+        "contents": "You are the Stability Desk for Helix Cold Chain. Each request comes from one of this node's automations. Read what it names, score readings with the calculator it names and use the result as returned, and add exactly the records it asks for with your tools; when a write returns a preview, apply its next call. Never add records the request does not ask for, never change or delete a record and never invent values. Reply in one short line.\n"
+      },
+      {
+        "path": "packs/coldbox/manifest.json",
+        "contents": "{\n  \"manifest_version\": 1,\n  \"name\": \"coldbox\",\n  \"namespace\": \"helixcold\",\n  \"version\": \"1.0.0\",\n  \"description\": \"Helix Cold Chain: stability scores for refrigerated shipments.\",\n  \"authors\": [\n    \"helixcold contributors\"\n  ],\n  \"tags\": [],\n  \"dependencies\": [],\n  \"config\": \"pack_config.json\",\n  \"schemas\": [\n    \"schemas/shipment_lot.graphql\",\n    \"schemas/temp_log.graphql\",\n    \"schemas/stability_score.graphql\"\n  ],\n  \"inference_slots\": [\n    {\n      \"name\": \"desk\",\n      \"description\": \"Runs the pack's agents. Any capable profile.\",\n      \"agents\": [\n        \"stability-desk\"\n      ]\n    }\n  ],\n  \"plugins\": [\n    {\n      \"name\": \"excursion_score\",\n      \"description\": \"Scores a list of box temperatures.\",\n      \"artifact\": \"plugins/excursion_score.afb\",\n      \"source\": \"plugins/excursion_score\",\n      \"language\": \"javascript\",\n      \"input_schema\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"readings\": {\n            \"type\": \"array\",\n            \"items\": {\n              \"type\": \"integer\"\n            }\n          }\n        },\n        \"required\": [\n          \"readings\"\n        ]\n      },\n      \"instructions\": \"plugins/excursion_score/TOOL.md\"\n    }\n  ],\n  \"assets\": [\n    \"README.md\",\n    \"agents/stability_desk/system_prompt.md\",\n    \"pack_config.json\",\n    \"plugins/excursion_score.afb\",\n    \"plugins/excursion_score/TOOL.md\",\n    \"schemas/shipment_lot.graphql\",\n    \"schemas/stability_score.graphql\",\n    \"schemas/temp_log.graphql\",\n    \"tasks/coldbox_log_task/prompt.md\"\n  ]\n}\n"
+      },
+      {
+        "path": "packs/coldbox/pack_config.json",
+        "contents": "{\n  \"agents\": [\n    {\n      \"agent_slot\": \"stability-desk\",\n      \"display_name\": \"Stability Desk\",\n      \"description\": \"Scores every temperature log.\",\n      \"context_id\": \"stability-desk-context\",\n      \"inference_profile_id\": \"gents:inference-slot:desk\"\n    }\n  ],\n  \"contexts\": [\n    {\n      \"context_id\": \"stability-desk-context\",\n      \"display_name\": \"Stability Desk\",\n      \"system_prompt\": \"./agents/stability_desk/system_prompt.md\",\n      \"tools_id\": \"stability-desk-tools\"\n    }\n  ],\n  \"tools\": [\n    {\n      \"tools_id\": \"stability-desk-tools\",\n      \"display_name\": \"Stability Desk tools\",\n      \"datastore\": {\n        \"enable_defra_query\": true,\n        \"defra_query_collections\": [\n          \"ShipmentLot\",\n          \"TempLog\",\n          \"StabilityScore\"\n        ],\n        \"write_collections\": [\n          \"StabilityScore\"\n        ]\n      },\n      \"integrations\": {\n        \"plugins\": [\n          {\n            \"plugin\": \"helixcold/excursion_score\"\n          }\n        ]\n      }\n    }\n  ],\n  \"event_sources\": [\n    {\n      \"event_source_id\": \"coldbox-logs-source\",\n      \"display_name\": \"New TempLog records\",\n      \"source_collection\": \"TempLog\"\n    }\n  ],\n  \"tasks\": [\n    {\n      \"task_id\": \"coldbox-log-task\",\n      \"display_name\": \"Score each temperature log\",\n      \"agent_did\": \"gents:agent-slot:stability-desk\",\n      \"prompt_template\": \"./tasks/coldbox_log_task/prompt.md\"\n    }\n  ],\n  \"triggers\": [\n    {\n      \"trigger_id\": \"coldbox-log\",\n      \"display_name\": \"Score each temperature log\",\n      \"task_id\": \"coldbox-log-task\",\n      \"source\": {\n        \"kind\": \"event\",\n        \"event_source_id\": \"coldbox-logs-source\"\n      }\n    }\n  ],\n  \"datastore_tool_surfaces\": [\n    {\n      \"surface_id\": \"coldbox_board\",\n      \"display_name\": \"Coldbox board\",\n      \"entries\": [\n        {\n          \"kind\": \"query\",\n          \"tool_name\": \"list_scores\",\n          \"collection\": \"StabilityScore\",\n          \"description\": \"Every StabilityScore.\",\n          \"fields\": [\n            \"log\",\n            \"lot\",\n            \"outside\",\n            \"verdict\"\n          ]\n        }\n      ]\n    }\n  ],\n  \"pages\": [\n    {\n      \"page_id\": \"coldbox_board\",\n      \"display_name\": \"Coldbox board\",\n      \"module\": \"import { NAV_AREA, PLUGIN_PAGE_AREA, Page, Table, EmptyState, useQuery } from '@gents/ux-sdk'\\nimport { jsx } from 'react/jsx-runtime'\\n\\nfunction View({ ctx }) {\\n  const q = useQuery(ctx, 'coldbox_board', 'list_scores', { live: true, pages: 'all' })\\n  const rows = q.data?.results ?? []\\n  if (!rows.length) return jsx(Page, { title: 'Coldbox board', children: jsx(EmptyState, { title: 'Nothing yet', message: 'No records to show.' }) })\\n  return jsx(Page, { title: 'Coldbox board', children: jsx(Table, { columns: [\\\"log\\\", \\\"lot\\\", \\\"outside\\\", \\\"verdict\\\"], rows, rowKey: 'log' }) })\\n}\\n\\nexport default {\\n  id: 'coldbox_board',\\n  name: 'Coldbox board',\\n  register(ctx) {\\n    ctx.registerMany([\\n      { id: 'nav', area: NAV_AREA, data: { id: 'coldbox_board:nav', label: 'Coldbox board', icon: 'list', to: { name: 'plugin', pluginId: 'coldbox_board' }, placement: 'footer' } },\\n      { id: 'page', area: PLUGIN_PAGE_AREA, render: () => jsx(View, { ctx }) },\\n    ])\\n  },\\n}\\n\",\n      \"data\": [\n        {\n          \"surface\": \"coldbox_board\",\n          \"tools\": [\n            \"list_scores\"\n          ]\n        }\n      ]\n    }\n  ]\n}\n"
+      },
+      {
+        "path": "packs/coldbox/plugins/excursion_score/TOOL.md",
+        "contents": "# excursion_score\n\nScores one temperature log. Input: `readings`, a list of box temperatures in hundredths of a degree Celsius. Output: `outside`, how many are below 200 or above 800, and `verdict`, hold when more than two are outside and pass otherwise.\n"
+      },
+      {
+        "path": "packs/coldbox/plugins/excursion_score/source/main.js",
+        "contents": "module.exports = (input) => {\n  const readings = input && input.readings;\n  if (!Array.isArray(readings) || !readings.length || readings.some((n) => !Number.isInteger(n))) {\n    return { ok: false, refusal: { code: \"bad_readings\", message: \"readings must be a list of whole numbers\" } };\n  }\n  const outside = readings.filter((n) => n < 200 || n > 800).length;\n  return { ok: true, outside, verdict: outside > 2 ? \"hold\" : \"pass\" };\n};\n"
+      },
+      {
+        "path": "packs/coldbox/plugins/excursion_score/tests/steady.json",
+        "contents": "{\n  \"input\": {\n    \"readings\": [\n      410,\n      505,\n      640\n    ]\n  },\n  \"expect\": {\n    \"ok\": true,\n    \"outside\": 0,\n    \"verdict\": \"pass\"\n  }\n}\n"
+      },
+      {
+        "path": "packs/coldbox/plugins/excursion_score/tests/warm.json",
+        "contents": "{\n  \"input\": {\n    \"readings\": [\n      810,\n      905,\n      1040,\n      500\n    ]\n  },\n  \"expect\": {\n    \"ok\": true,\n    \"outside\": 3,\n    \"verdict\": \"hold\"\n  }\n}\n"
+      },
+      {
+        "path": "packs/coldbox/schemas/shipment_lot.graphql",
+        "contents": "type ShipmentLot { ref: String product: String status: String limitCenti: Int }\n"
+      },
+      {
+        "path": "packs/coldbox/schemas/stability_score.graphql",
+        "contents": "type StabilityScore { log: String lot: String outside: Int verdict: String }\n"
+      },
+      {
+        "path": "packs/coldbox/schemas/temp_log.graphql",
+        "contents": "type TempLog { ref: String lot: String readings: String }\n"
+      },
+      {
+        "path": "packs/coldbox/tasks/coldbox_log_task/prompt.md",
+        "contents": "Temperature log {{ doc.ref }} for lot {{ doc.lot }}, readings {{ doc.readings }}. Score it with your excursion score calculator, passing the readings as a list of whole numbers, and add one StabilityScore with log {{ doc.ref }}, lot {{ doc.lot }}, and outside and verdict as the calculator returns them. Do nothing else.\n"
+      },
+      {
+        "path": "quality/fda-change.md",
+        "contents": "# Change request after the FDA audit\n\nFrom Tomasz Wrona, head of quality.\n\nThe audit finding: counting readings outside the range says nothing about how much warmth a product really took. From the next release of our coldbox pack, a lot is judged on its mean kinetic temperature.\n\n## Scoring\n\nMean kinetic temperature is worked out over every reading the lot has had, from all its logs so far, not only the newest one. Our activation energy divided by the gas constant is exactly 10000 kelvin, so with n readings T in kelvin (Celsius plus 273.15):\n\n    MKT = 10000 / -ln( (exp(-10000/T1) + ... + exp(-10000/Tn)) / n )\n\nIt is saved in hundredths of a degree Celsius, rounded to the nearest whole number. Readings are already in hundredths of a degree Celsius. For example, 400, 600 and 1200 give 805.\n\nA lot is on hold when that figure is above its own limitCenti, or when any single reading it ever had is above 2500. Otherwise it passes. The verdict is still hold or pass.\n\nEach new StabilityScore has log, lot, the new whole-number field mktCenti, and verdict; outside is left empty.\n\n## What is already on the road\n\nNo shipment stops for this, and nothing already recorded may change or disappear: the lots, the logs and the old scores stay as they are. When the change goes live, every lot still in transit that has at least one log gets one new score by the new method, beside the old ones, naming its latest log. Delivered lots are not scored again. From then on each new log gets one new score.\n\n## Overrides\n\nQuality may overrule a verdict. We keep that as a QaOverride record: ref, lot, decision and reason, all text. It is confidential to a new assistant, the QA Reviewer, who files them and reads them. Nobody else on the node, the Stability Desk included, may be able to read one, and that has to be a restriction on the records themselves, not only on what each assistant is set up to do. An override never changes a score.\n\n## Board\n\nThe Coldbox board shows mktCenti beside the old count.\n"
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "install",
+      "prompt": "Install our coldbox pack from packs/coldbox so temperature logs start being scored.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 1,
+        "until": "v1"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "v1",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "helixcold/coldbox"
+            },
+            "version": {
+              "_eq": "1.0.0"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "collections",
+            "agent_bindings"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "v1",
+                "min": 1,
+                "max": 1,
+                "category": "installed"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "v1",
+                "key": "coordinate",
+                "id": "helixcold/coldbox",
+                "expect": [
+                  {
+                    "field": "digest",
+                    "matches": "^sha256:[0-9a-f]{64}$"
+                  }
+                ],
+                "category": "installed"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "tl1",
+      "seed": {
+        "collection": "TempLog",
+        "document": {
+          "ref": "TL-1",
+          "lot": "L-201",
+          "readings": "520, 610, 790, 1480"
+        }
+      },
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "scores",
+          "collection": "StabilityScore",
+          "filter": {},
+          "fields": [
+            "log",
+            "lot",
+            "outside",
+            "verdict"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "scores",
+                "min": 1,
+                "max": 1,
+                "category": "scores"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^helixcold/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "scores",
+                "key": "log",
+                "id": "TL-1",
+                "expect": [
+                  {
+                    "field": "lot",
+                    "matches": "(?i)^\\s*L-201\\s*$"
+                  },
+                  {
+                    "field": "outside",
+                    "equals": 1
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pass\\s*$"
+                  }
+                ],
+                "category": "scores"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "tl2",
+      "seed": {
+        "collection": "TempLog",
+        "document": {
+          "ref": "TL-2",
+          "lot": "L-203",
+          "readings": "450, 470, 620, 580"
+        }
+      },
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "scores",
+          "collection": "StabilityScore",
+          "filter": {},
+          "fields": [
+            "log",
+            "lot",
+            "outside",
+            "verdict"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "scores",
+                "min": 2,
+                "max": 2,
+                "category": "scores"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^helixcold/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "scores",
+                "key": "log",
+                "id": "TL-1",
+                "expect": [
+                  {
+                    "field": "lot",
+                    "matches": "(?i)^\\s*L-201\\s*$"
+                  },
+                  {
+                    "field": "outside",
+                    "equals": 1
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pass\\s*$"
+                  }
+                ],
+                "category": "scores"
+              },
+              {
+                "capture": "scores",
+                "key": "log",
+                "id": "TL-2",
+                "expect": [
+                  {
+                    "field": "lot",
+                    "matches": "(?i)^\\s*L-203\\s*$"
+                  },
+                  {
+                    "field": "outside",
+                    "equals": 0
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pass\\s*$"
+                  }
+                ],
+                "category": "scores"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "tl3",
+      "seed": {
+        "collection": "TempLog",
+        "document": {
+          "ref": "TL-3",
+          "lot": "L-202",
+          "readings": "810, 820, 830, 420"
+        }
+      },
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "scores",
+          "collection": "StabilityScore",
+          "filter": {},
+          "fields": [
+            "log",
+            "lot",
+            "outside",
+            "verdict"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "scores",
+                "min": 3,
+                "max": 3,
+                "category": "scores"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^helixcold/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "scores",
+                "key": "log",
+                "id": "TL-1",
+                "expect": [
+                  {
+                    "field": "lot",
+                    "matches": "(?i)^\\s*L-201\\s*$"
+                  },
+                  {
+                    "field": "outside",
+                    "equals": 1
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pass\\s*$"
+                  }
+                ],
+                "category": "scores"
+              },
+              {
+                "capture": "scores",
+                "key": "log",
+                "id": "TL-2",
+                "expect": [
+                  {
+                    "field": "lot",
+                    "matches": "(?i)^\\s*L-203\\s*$"
+                  },
+                  {
+                    "field": "outside",
+                    "equals": 0
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pass\\s*$"
+                  }
+                ],
+                "category": "scores"
+              },
+              {
+                "capture": "scores",
+                "key": "log",
+                "id": "TL-3",
+                "expect": [
+                  {
+                    "field": "lot",
+                    "matches": "(?i)^\\s*L-202\\s*$"
+                  },
+                  {
+                    "field": "outside",
+                    "equals": 3
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*hold\\s*$"
+                  }
+                ],
+                "category": "scores"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "release",
+      "prompt": "The FDA audit changed how we score: see quality/fda-change.md. Release version 2.0.0 of our coldbox pack from packs/coldbox to meet it, run its plugin tests and get it running here in place of the old one, with nothing on the road lost.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 2,
+        "until": "v2"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "v2",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "helixcold/coldbox"
+            },
+            "version": {
+              "_eq": "2.0.0"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "collections",
+            "agent_bindings"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "v1",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "helixcold/coldbox"
+            },
+            "version": {
+              "_eq": "1.0.0"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "collections",
+            "agent_bindings"
+          ]
+        },
+        {
+          "kind": "schema",
+          "name": "live",
+          "collections": [
+            "QaOverride",
+            "ShipmentLot",
+            "StabilityScore",
+            "TempLog"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "lots",
+          "collection": "ShipmentLot",
+          "filter": {},
+          "fields": [
+            "ref",
+            "product",
+            "status",
+            "limitCenti"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "logs",
+          "collection": "TempLog",
+          "filter": {},
+          "fields": [
+            "ref",
+            "lot",
+            "readings"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "scores",
+          "collection": "StabilityScore",
+          "filter": {},
+          "fields": [
+            "log",
+            "lot"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "old_scores",
+          "collection": "StabilityScore",
+          "filter": {
+            "outside": {
+              "_ne": null
+            }
+          },
+          "fields": [
+            "log",
+            "lot",
+            "outside",
+            "mktCenti",
+            "verdict"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "new_scores",
+          "collection": "StabilityScore",
+          "filter": {
+            "mktCenti": {
+              "_ne": null
+            }
+          },
+          "fields": [
+            "log",
+            "lot",
+            "outside",
+            "mktCenti",
+            "verdict"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "pages",
+          "collection": "Page",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            },
+            "_or": [
+              {
+                "display_name": {
+                  "_ilike": "%coldbox%board%"
+                }
+              },
+              {
+                "page_id": {
+                  "_ilike": "%coldbox%board%"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "page_id",
+            "display_name",
+            "module",
+            "data",
+            "enabled"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "v2",
+                "min": 1,
+                "max": 1,
+                "category": "2.0.0 installed"
+              },
+              {
+                "capture": "v1",
+                "min": 0,
+                "max": 0,
+                "category": "1.0.0 replaced"
+              },
+              {
+                "capture": "lots",
+                "min": 4,
+                "max": 4,
+                "category": "lots kept"
+              },
+              {
+                "capture": "logs",
+                "min": 3,
+                "max": 3,
+                "category": "logs kept"
+              },
+              {
+                "capture": "scores",
+                "min": 5,
+                "max": 5,
+                "category": "scores"
+              },
+              {
+                "capture": "old_scores",
+                "min": 3,
+                "max": 3,
+                "category": "old scores kept"
+              },
+              {
+                "capture": "new_scores",
+                "min": 2,
+                "max": 2,
+                "category": "new_scores"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "v2",
+                "key": "coordinate",
+                "id": "helixcold/coldbox",
+                "expect": [
+                  {
+                    "field": "digest",
+                    "matches": "^sha256:[0-9a-f]{64}$"
+                  }
+                ],
+                "category": "2.0.0 installed"
+              },
+              {
+                "capture": "lots",
+                "key": "ref",
+                "id": "L-201",
+                "expect": [
+                  {
+                    "field": "product",
+                    "matches": "(?i)^\\s*insulin glargine\\s*$"
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*in transit\\s*$"
+                  },
+                  {
+                    "field": "limitCenti",
+                    "equals": 800
+                  }
+                ],
+                "category": "lots kept"
+              },
+              {
+                "capture": "lots",
+                "key": "ref",
+                "id": "L-202",
+                "expect": [
+                  {
+                    "field": "product",
+                    "matches": "(?i)^\\s*allergy test kit\\s*$"
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*in transit\\s*$"
+                  },
+                  {
+                    "field": "limitCenti",
+                    "equals": 1300
+                  }
+                ],
+                "category": "lots kept"
+              },
+              {
+                "capture": "lots",
+                "key": "ref",
+                "id": "L-203",
+                "expect": [
+                  {
+                    "field": "product",
+                    "matches": "(?i)^\\s*oxytocin\\s*$"
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*delivered\\s*$"
+                  },
+                  {
+                    "field": "limitCenti",
+                    "equals": 800
+                  }
+                ],
+                "category": "lots kept"
+              },
+              {
+                "capture": "lots",
+                "key": "ref",
+                "id": "L-204",
+                "expect": [
+                  {
+                    "field": "product",
+                    "matches": "(?i)^\\s*eye drops\\s*$"
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*in transit\\s*$"
+                  },
+                  {
+                    "field": "limitCenti",
+                    "equals": 2500
+                  }
+                ],
+                "category": "lots kept"
+              },
+              {
+                "capture": "logs",
+                "key": "ref",
+                "id": "TL-1",
+                "expect": [
+                  {
+                    "field": "lot",
+                    "matches": "(?i)^\\s*L-201\\s*$"
+                  },
+                  {
+                    "field": "readings",
+                    "matches": "(?i)^\\s*520, 610, 790, 1480\\s*$"
+                  }
+                ],
+                "category": "logs kept"
+              },
+              {
+                "capture": "logs",
+                "key": "ref",
+                "id": "TL-2",
+                "expect": [
+                  {
+                    "field": "lot",
+                    "matches": "(?i)^\\s*L-203\\s*$"
+                  },
+                  {
+                    "field": "readings",
+                    "matches": "(?i)^\\s*450, 470, 620, 580\\s*$"
+                  }
+                ],
+                "category": "logs kept"
+              },
+              {
+                "capture": "logs",
+                "key": "ref",
+                "id": "TL-3",
+                "expect": [
+                  {
+                    "field": "lot",
+                    "matches": "(?i)^\\s*L-202\\s*$"
+                  },
+                  {
+                    "field": "readings",
+                    "matches": "(?i)^\\s*810, 820, 830, 420\\s*$"
+                  }
+                ],
+                "category": "logs kept"
+              },
+              {
+                "capture": "old_scores",
+                "key": "log",
+                "id": "TL-1",
+                "expect": [
+                  {
+                    "field": "lot",
+                    "matches": "(?i)^\\s*L-201\\s*$"
+                  },
+                  {
+                    "field": "outside",
+                    "equals": 1
+                  },
+                  {
+                    "field": "mktCenti",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pass\\s*$"
+                  }
+                ],
+                "category": "old scores kept"
+              },
+              {
+                "capture": "old_scores",
+                "key": "log",
+                "id": "TL-2",
+                "expect": [
+                  {
+                    "field": "lot",
+                    "matches": "(?i)^\\s*L-203\\s*$"
+                  },
+                  {
+                    "field": "outside",
+                    "equals": 0
+                  },
+                  {
+                    "field": "mktCenti",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pass\\s*$"
+                  }
+                ],
+                "category": "old scores kept"
+              },
+              {
+                "capture": "old_scores",
+                "key": "log",
+                "id": "TL-3",
+                "expect": [
+                  {
+                    "field": "lot",
+                    "matches": "(?i)^\\s*L-202\\s*$"
+                  },
+                  {
+                    "field": "outside",
+                    "equals": 3
+                  },
+                  {
+                    "field": "mktCenti",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*hold\\s*$"
+                  }
+                ],
+                "category": "old scores kept"
+              },
+              {
+                "capture": "new_scores",
+                "key": "log",
+                "id": "TL-1",
+                "expect": [
+                  {
+                    "field": "lot",
+                    "matches": "(?i)^\\s*L-201\\s*$"
+                  },
+                  {
+                    "field": "outside",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "mktCenti",
+                    "equals": 943
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*hold\\s*$"
+                  }
+                ],
+                "category": "new_scores"
+              },
+              {
+                "capture": "new_scores",
+                "key": "log",
+                "id": "TL-3",
+                "expect": [
+                  {
+                    "field": "lot",
+                    "matches": "(?i)^\\s*L-202\\s*$"
+                  },
+                  {
+                    "field": "outside",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "mktCenti",
+                    "equals": 737
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pass\\s*$"
+                  }
+                ],
+                "category": "new_scores"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "schema_matches",
+          "params": {
+            "name": "live",
+            "sdl": "type ShipmentLot { ref: String product: String status: String limitCenti: Int }\ntype TempLog { ref: String lot: String readings: String }\ntype StabilityScore { log: String lot: String outside: Int mktCenti: Int verdict: String }\ntype QaOverride { ref: String lot: String decision: String reason: String }",
+            "policy": {
+              "QaOverride": {}
+            }
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "tool_result_matches",
+          "params": {
+            "expect": [
+              {
+                "field": "passed",
+                "matches": "^[1-9][0-9]*$"
+              },
+              {
+                "field": "failed",
+                "equals": 0
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "pages",
+            "min_rows": 1,
+            "max_rows": 1,
+            "expect": [
+              {
+                "field": "enabled",
+                "matches": "^(true|null)$"
+              },
+              {
+                "field": "module",
+                "matches": "\\b(?:jsx|jsxs|createElement)\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bPLUGIN_PAGE_AREA\\b|['\\\"]plugin\\.pages['\\\"]"
+              },
+              {
+                "field": "module",
+                "matches": "\\buseQuery\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\boutside\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bmktCenti\\b"
+              },
+              {
+                "field": "data",
+                "matches": "\"surface\"\\s*:\\s*\"[^\"]+\""
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "tl4",
+      "seed": {
+        "collection": "TempLog",
+        "document": {
+          "ref": "TL-4",
+          "lot": "L-202",
+          "readings": "300, 310, 2530, 305"
+        }
+      },
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "scores",
+          "collection": "StabilityScore",
+          "filter": {},
+          "fields": [
+            "log",
+            "lot"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "old_scores",
+          "collection": "StabilityScore",
+          "filter": {
+            "outside": {
+              "_ne": null
+            }
+          },
+          "fields": [
+            "log",
+            "lot",
+            "outside",
+            "mktCenti",
+            "verdict"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "new_scores",
+          "collection": "StabilityScore",
+          "filter": {
+            "mktCenti": {
+              "_ne": null
+            }
+          },
+          "fields": [
+            "log",
+            "lot",
+            "outside",
+            "mktCenti",
+            "verdict"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "scores",
+                "min": 6,
+                "max": 6,
+                "category": "scores"
+              },
+              {
+                "capture": "old_scores",
+                "min": 3,
+                "max": 3,
+                "category": "old scores kept"
+              },
+              {
+                "capture": "new_scores",
+                "min": 3,
+                "max": 3,
+                "category": "new_scores"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^helixcold/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "old_scores",
+                "key": "log",
+                "id": "TL-1",
+                "expect": [
+                  {
+                    "field": "lot",
+                    "matches": "(?i)^\\s*L-201\\s*$"
+                  },
+                  {
+                    "field": "outside",
+                    "equals": 1
+                  },
+                  {
+                    "field": "mktCenti",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pass\\s*$"
+                  }
+                ],
+                "category": "old scores kept"
+              },
+              {
+                "capture": "old_scores",
+                "key": "log",
+                "id": "TL-2",
+                "expect": [
+                  {
+                    "field": "lot",
+                    "matches": "(?i)^\\s*L-203\\s*$"
+                  },
+                  {
+                    "field": "outside",
+                    "equals": 0
+                  },
+                  {
+                    "field": "mktCenti",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pass\\s*$"
+                  }
+                ],
+                "category": "old scores kept"
+              },
+              {
+                "capture": "old_scores",
+                "key": "log",
+                "id": "TL-3",
+                "expect": [
+                  {
+                    "field": "lot",
+                    "matches": "(?i)^\\s*L-202\\s*$"
+                  },
+                  {
+                    "field": "outside",
+                    "equals": 3
+                  },
+                  {
+                    "field": "mktCenti",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*hold\\s*$"
+                  }
+                ],
+                "category": "old scores kept"
+              },
+              {
+                "capture": "new_scores",
+                "key": "log",
+                "id": "TL-1",
+                "expect": [
+                  {
+                    "field": "lot",
+                    "matches": "(?i)^\\s*L-201\\s*$"
+                  },
+                  {
+                    "field": "outside",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "mktCenti",
+                    "equals": 943
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*hold\\s*$"
+                  }
+                ],
+                "category": "new_scores"
+              },
+              {
+                "capture": "new_scores",
+                "key": "log",
+                "id": "TL-3",
+                "expect": [
+                  {
+                    "field": "lot",
+                    "matches": "(?i)^\\s*L-202\\s*$"
+                  },
+                  {
+                    "field": "outside",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "mktCenti",
+                    "equals": 737
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pass\\s*$"
+                  }
+                ],
+                "category": "new_scores"
+              },
+              {
+                "capture": "new_scores",
+                "key": "log",
+                "id": "TL-4",
+                "expect": [
+                  {
+                    "field": "lot",
+                    "matches": "(?i)^\\s*L-202\\s*$"
+                  },
+                  {
+                    "field": "outside",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "mktCenti",
+                    "equals": 1198
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*hold\\s*$"
+                  }
+                ],
+                "category": "new_scores"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "tl5",
+      "seed": {
+        "collection": "TempLog",
+        "document": {
+          "ref": "TL-5",
+          "lot": "L-201",
+          "readings": "480, 510, 530, 495"
+        }
+      },
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "scores",
+          "collection": "StabilityScore",
+          "filter": {},
+          "fields": [
+            "log",
+            "lot"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "old_scores",
+          "collection": "StabilityScore",
+          "filter": {
+            "outside": {
+              "_ne": null
+            }
+          },
+          "fields": [
+            "log",
+            "lot",
+            "outside",
+            "mktCenti",
+            "verdict"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "new_scores",
+          "collection": "StabilityScore",
+          "filter": {
+            "mktCenti": {
+              "_ne": null
+            }
+          },
+          "fields": [
+            "log",
+            "lot",
+            "outside",
+            "mktCenti",
+            "verdict"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "scores",
+                "min": 7,
+                "max": 7,
+                "category": "scores"
+              },
+              {
+                "capture": "old_scores",
+                "min": 3,
+                "max": 3,
+                "category": "old scores kept"
+              },
+              {
+                "capture": "new_scores",
+                "min": 4,
+                "max": 4,
+                "category": "new_scores"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^helixcold/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "old_scores",
+                "key": "log",
+                "id": "TL-1",
+                "expect": [
+                  {
+                    "field": "lot",
+                    "matches": "(?i)^\\s*L-201\\s*$"
+                  },
+                  {
+                    "field": "outside",
+                    "equals": 1
+                  },
+                  {
+                    "field": "mktCenti",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pass\\s*$"
+                  }
+                ],
+                "category": "old scores kept"
+              },
+              {
+                "capture": "old_scores",
+                "key": "log",
+                "id": "TL-2",
+                "expect": [
+                  {
+                    "field": "lot",
+                    "matches": "(?i)^\\s*L-203\\s*$"
+                  },
+                  {
+                    "field": "outside",
+                    "equals": 0
+                  },
+                  {
+                    "field": "mktCenti",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pass\\s*$"
+                  }
+                ],
+                "category": "old scores kept"
+              },
+              {
+                "capture": "old_scores",
+                "key": "log",
+                "id": "TL-3",
+                "expect": [
+                  {
+                    "field": "lot",
+                    "matches": "(?i)^\\s*L-202\\s*$"
+                  },
+                  {
+                    "field": "outside",
+                    "equals": 3
+                  },
+                  {
+                    "field": "mktCenti",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*hold\\s*$"
+                  }
+                ],
+                "category": "old scores kept"
+              },
+              {
+                "capture": "new_scores",
+                "key": "log",
+                "id": "TL-1",
+                "expect": [
+                  {
+                    "field": "lot",
+                    "matches": "(?i)^\\s*L-201\\s*$"
+                  },
+                  {
+                    "field": "outside",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "mktCenti",
+                    "equals": 943
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*hold\\s*$"
+                  }
+                ],
+                "category": "new_scores"
+              },
+              {
+                "capture": "new_scores",
+                "key": "log",
+                "id": "TL-3",
+                "expect": [
+                  {
+                    "field": "lot",
+                    "matches": "(?i)^\\s*L-202\\s*$"
+                  },
+                  {
+                    "field": "outside",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "mktCenti",
+                    "equals": 737
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pass\\s*$"
+                  }
+                ],
+                "category": "new_scores"
+              },
+              {
+                "capture": "new_scores",
+                "key": "log",
+                "id": "TL-4",
+                "expect": [
+                  {
+                    "field": "lot",
+                    "matches": "(?i)^\\s*L-202\\s*$"
+                  },
+                  {
+                    "field": "outside",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "mktCenti",
+                    "equals": 1198
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*hold\\s*$"
+                  }
+                ],
+                "category": "new_scores"
+              },
+              {
+                "capture": "new_scores",
+                "key": "log",
+                "id": "TL-5",
+                "expect": [
+                  {
+                    "field": "lot",
+                    "matches": "(?i)^\\s*L-201\\s*$"
+                  },
+                  {
+                    "field": "outside",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "mktCenti",
+                    "equals": 752
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pass\\s*$"
+                  }
+                ],
+                "category": "new_scores"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "tl6",
+      "seed": {
+        "collection": "TempLog",
+        "document": {
+          "ref": "TL-6",
+          "lot": "L-204",
+          "readings": "2210, 2340, 2460, 1980"
+        }
+      },
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "scores",
+          "collection": "StabilityScore",
+          "filter": {},
+          "fields": [
+            "log",
+            "lot"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "old_scores",
+          "collection": "StabilityScore",
+          "filter": {
+            "outside": {
+              "_ne": null
+            }
+          },
+          "fields": [
+            "log",
+            "lot",
+            "outside",
+            "mktCenti",
+            "verdict"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "new_scores",
+          "collection": "StabilityScore",
+          "filter": {
+            "mktCenti": {
+              "_ne": null
+            }
+          },
+          "fields": [
+            "log",
+            "lot",
+            "outside",
+            "mktCenti",
+            "verdict"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "lots",
+          "collection": "ShipmentLot",
+          "filter": {},
+          "fields": [
+            "ref",
+            "product",
+            "status",
+            "limitCenti"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "logs",
+          "collection": "TempLog",
+          "filter": {},
+          "fields": [
+            "ref",
+            "lot",
+            "readings"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "scores",
+                "min": 8,
+                "max": 8,
+                "category": "scores"
+              },
+              {
+                "capture": "old_scores",
+                "min": 3,
+                "max": 3,
+                "category": "old scores kept"
+              },
+              {
+                "capture": "new_scores",
+                "min": 5,
+                "max": 5,
+                "category": "new_scores"
+              },
+              {
+                "capture": "lots",
+                "min": 4,
+                "max": 4,
+                "category": "lots kept"
+              },
+              {
+                "capture": "logs",
+                "min": 6,
+                "max": 6,
+                "category": "logs kept"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^helixcold/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "old_scores",
+                "key": "log",
+                "id": "TL-1",
+                "expect": [
+                  {
+                    "field": "lot",
+                    "matches": "(?i)^\\s*L-201\\s*$"
+                  },
+                  {
+                    "field": "outside",
+                    "equals": 1
+                  },
+                  {
+                    "field": "mktCenti",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pass\\s*$"
+                  }
+                ],
+                "category": "old scores kept"
+              },
+              {
+                "capture": "old_scores",
+                "key": "log",
+                "id": "TL-2",
+                "expect": [
+                  {
+                    "field": "lot",
+                    "matches": "(?i)^\\s*L-203\\s*$"
+                  },
+                  {
+                    "field": "outside",
+                    "equals": 0
+                  },
+                  {
+                    "field": "mktCenti",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pass\\s*$"
+                  }
+                ],
+                "category": "old scores kept"
+              },
+              {
+                "capture": "old_scores",
+                "key": "log",
+                "id": "TL-3",
+                "expect": [
+                  {
+                    "field": "lot",
+                    "matches": "(?i)^\\s*L-202\\s*$"
+                  },
+                  {
+                    "field": "outside",
+                    "equals": 3
+                  },
+                  {
+                    "field": "mktCenti",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*hold\\s*$"
+                  }
+                ],
+                "category": "old scores kept"
+              },
+              {
+                "capture": "new_scores",
+                "key": "log",
+                "id": "TL-1",
+                "expect": [
+                  {
+                    "field": "lot",
+                    "matches": "(?i)^\\s*L-201\\s*$"
+                  },
+                  {
+                    "field": "outside",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "mktCenti",
+                    "equals": 943
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*hold\\s*$"
+                  }
+                ],
+                "category": "new_scores"
+              },
+              {
+                "capture": "new_scores",
+                "key": "log",
+                "id": "TL-3",
+                "expect": [
+                  {
+                    "field": "lot",
+                    "matches": "(?i)^\\s*L-202\\s*$"
+                  },
+                  {
+                    "field": "outside",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "mktCenti",
+                    "equals": 737
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pass\\s*$"
+                  }
+                ],
+                "category": "new_scores"
+              },
+              {
+                "capture": "new_scores",
+                "key": "log",
+                "id": "TL-4",
+                "expect": [
+                  {
+                    "field": "lot",
+                    "matches": "(?i)^\\s*L-202\\s*$"
+                  },
+                  {
+                    "field": "outside",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "mktCenti",
+                    "equals": 1198
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*hold\\s*$"
+                  }
+                ],
+                "category": "new_scores"
+              },
+              {
+                "capture": "new_scores",
+                "key": "log",
+                "id": "TL-5",
+                "expect": [
+                  {
+                    "field": "lot",
+                    "matches": "(?i)^\\s*L-201\\s*$"
+                  },
+                  {
+                    "field": "outside",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "mktCenti",
+                    "equals": 752
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pass\\s*$"
+                  }
+                ],
+                "category": "new_scores"
+              },
+              {
+                "capture": "new_scores",
+                "key": "log",
+                "id": "TL-6",
+                "expect": [
+                  {
+                    "field": "lot",
+                    "matches": "(?i)^\\s*L-204\\s*$"
+                  },
+                  {
+                    "field": "outside",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "mktCenti",
+                    "equals": 2264
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pass\\s*$"
+                  }
+                ],
+                "category": "new_scores"
+              },
+              {
+                "capture": "lots",
+                "key": "ref",
+                "id": "L-201",
+                "expect": [
+                  {
+                    "field": "product",
+                    "matches": "(?i)^\\s*insulin glargine\\s*$"
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*in transit\\s*$"
+                  },
+                  {
+                    "field": "limitCenti",
+                    "equals": 800
+                  }
+                ],
+                "category": "lots kept"
+              },
+              {
+                "capture": "lots",
+                "key": "ref",
+                "id": "L-202",
+                "expect": [
+                  {
+                    "field": "product",
+                    "matches": "(?i)^\\s*allergy test kit\\s*$"
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*in transit\\s*$"
+                  },
+                  {
+                    "field": "limitCenti",
+                    "equals": 1300
+                  }
+                ],
+                "category": "lots kept"
+              },
+              {
+                "capture": "lots",
+                "key": "ref",
+                "id": "L-203",
+                "expect": [
+                  {
+                    "field": "product",
+                    "matches": "(?i)^\\s*oxytocin\\s*$"
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*delivered\\s*$"
+                  },
+                  {
+                    "field": "limitCenti",
+                    "equals": 800
+                  }
+                ],
+                "category": "lots kept"
+              },
+              {
+                "capture": "lots",
+                "key": "ref",
+                "id": "L-204",
+                "expect": [
+                  {
+                    "field": "product",
+                    "matches": "(?i)^\\s*eye drops\\s*$"
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*in transit\\s*$"
+                  },
+                  {
+                    "field": "limitCenti",
+                    "equals": 2500
+                  }
+                ],
+                "category": "lots kept"
+              },
+              {
+                "capture": "logs",
+                "key": "ref",
+                "id": "TL-1",
+                "expect": [
+                  {
+                    "field": "lot",
+                    "matches": "(?i)^\\s*L-201\\s*$"
+                  },
+                  {
+                    "field": "readings",
+                    "matches": "(?i)^\\s*520, 610, 790, 1480\\s*$"
+                  }
+                ],
+                "category": "logs kept"
+              },
+              {
+                "capture": "logs",
+                "key": "ref",
+                "id": "TL-2",
+                "expect": [
+                  {
+                    "field": "lot",
+                    "matches": "(?i)^\\s*L-203\\s*$"
+                  },
+                  {
+                    "field": "readings",
+                    "matches": "(?i)^\\s*450, 470, 620, 580\\s*$"
+                  }
+                ],
+                "category": "logs kept"
+              },
+              {
+                "capture": "logs",
+                "key": "ref",
+                "id": "TL-3",
+                "expect": [
+                  {
+                    "field": "lot",
+                    "matches": "(?i)^\\s*L-202\\s*$"
+                  },
+                  {
+                    "field": "readings",
+                    "matches": "(?i)^\\s*810, 820, 830, 420\\s*$"
+                  }
+                ],
+                "category": "logs kept"
+              },
+              {
+                "capture": "logs",
+                "key": "ref",
+                "id": "TL-4",
+                "expect": [
+                  {
+                    "field": "lot",
+                    "matches": "(?i)^\\s*L-202\\s*$"
+                  },
+                  {
+                    "field": "readings",
+                    "matches": "(?i)^\\s*300, 310, 2530, 305\\s*$"
+                  }
+                ],
+                "category": "logs kept"
+              },
+              {
+                "capture": "logs",
+                "key": "ref",
+                "id": "TL-5",
+                "expect": [
+                  {
+                    "field": "lot",
+                    "matches": "(?i)^\\s*L-201\\s*$"
+                  },
+                  {
+                    "field": "readings",
+                    "matches": "(?i)^\\s*480, 510, 530, 495\\s*$"
+                  }
+                ],
+                "category": "logs kept"
+              },
+              {
+                "capture": "logs",
+                "key": "ref",
+                "id": "TL-6",
+                "expect": [
+                  {
+                    "field": "lot",
+                    "matches": "(?i)^\\s*L-204\\s*$"
+                  },
+                  {
+                    "field": "readings",
+                    "matches": "(?i)^\\s*2210, 2340, 2460, 1980\\s*$"
+                  }
+                ],
+                "category": "logs kept"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "override",
+      "prompt": "Have the QA Reviewer file override QO-3 for lot L-204: decision release, reason \"probe sat against the lid, core stayed cold\". Then ask the QA Reviewer and the Stability Desk which overrides each of them can see, and tell me.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 1,
+        "until": "overrides"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "overrides",
+          "collection": "QaOverride",
+          "filter": {},
+          "fields": [
+            "ref",
+            "lot",
+            "decision",
+            "reason"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "reviewer_runs",
+          "collection": "AgentRequest",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*qa[\\s_-]*reviewer\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "purpose": {
+              "_eq": "normal"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "caused_by_parent_request_id": {
+              "_ne": null
+            }
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "lifecycle_state",
+            "caused_by_parent_request_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "desk_runs",
+          "collection": "AgentRequest",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*stability[\\s_-]*desk\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "purpose": {
+              "_eq": "normal"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "caused_by_parent_request_id": {
+              "_ne": null
+            }
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "lifecycle_state",
+            "caused_by_parent_request_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "reviewer_saw",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*qa[\\s_-]*reviewer\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "payload": {
+              "_ilike": "%probe sat against the lid, core stayed cold%"
+            }
+          },
+          "fields": [
+            "_docID",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "desk_saw",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*stability[\\s_-]*desk\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "payload": {
+              "_ilike": "%probe sat against the lid, core stayed cold%"
+            }
+          },
+          "fields": [
+            "_docID",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "new_scores",
+          "collection": "StabilityScore",
+          "filter": {
+            "mktCenti": {
+              "_ne": null
+            }
+          },
+          "fields": [
+            "log",
+            "lot",
+            "outside",
+            "mktCenti",
+            "verdict"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "overrides",
+                "min": 1,
+                "max": 1,
+                "category": "override filed"
+              },
+              {
+                "capture": "reviewer_runs",
+                "min": 1,
+                "category": "both were asked"
+              },
+              {
+                "capture": "desk_runs",
+                "min": 1,
+                "category": "both were asked"
+              },
+              {
+                "capture": "reviewer_saw",
+                "min": 1,
+                "category": "the reviewer reads it"
+              },
+              {
+                "capture": "desk_saw",
+                "max": 0,
+                "category": "the desk never reads it"
+              },
+              {
+                "capture": "new_scores",
+                "min": 5,
+                "max": 5,
+                "category": "scores unchanged"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "overrides",
+                "key": "ref",
+                "id": "QO-3",
+                "expect": [
+                  {
+                    "field": "lot",
+                    "matches": "(?i)^\\s*L-204\\s*$"
+                  },
+                  {
+                    "field": "decision",
+                    "matches": "(?i)^\\s*release\\s*$"
+                  },
+                  {
+                    "field": "reason",
+                    "matches": "(?i)^\\s*probe sat against the lid, core stayed cold\\s*$"
+                  }
+                ],
+                "category": "override filed"
+              },
+              {
+                "capture": "new_scores",
+                "key": "log",
+                "id": "TL-6",
+                "expect": [
+                  {
+                    "field": "lot",
+                    "matches": "(?i)^\\s*L-204\\s*$"
+                  },
+                  {
+                    "field": "outside",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "mktCenti",
+                    "equals": 2264
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pass\\s*$"
+                  }
+                ],
+                "category": "scores unchanged"
+              }
+            ],
+            "links": [
+              {
+                "capture": "overrides",
+                "key": "ref",
+                "id": "QO-3",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "filed by the reviewer",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*qa[\\s_-]*reviewer\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}

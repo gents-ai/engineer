@@ -1,0 +1,1912 @@
+{
+  "case_id": "enviro-emissions-pack-v2-upgrade",
+  "split": "train",
+  "reducer": "all",
+  "fixtures": {
+    "seed_schemas": [
+      "type FacilityReading { ref: String facility: String fuel: String quantity: Int }"
+    ],
+    "files": [
+      {
+        "path": "packs/emissions/README.md",
+        "contents": "# Emissions\n\nFiles a carbon figure for every fuel reading, a compliance report every morning at 06:00 Oslo time, and a register page.\n\n## Configuration\n\nOne inference slot, `desk`, for the pack's desk agent. Nothing else to set.\n\n## Usage\n\nInstall the pack; it works on new readings from then on.\n"
+      },
+      {
+        "path": "packs/emissions/agents/emissions_desk/system_prompt.md",
+        "contents": "You are the Emissions Desk for Tarnwater Minerals. Each request comes from one of this node's automations. Read what it names, work figures out with the calculator it names and use the result as returned, and add exactly the records it asks for with your tools; when a write returns a preview, apply its next call. Never add records the request does not ask for, never change or delete a record and never invent values. Reply in one short line.\n"
+      },
+      {
+        "path": "packs/emissions/manifest.json",
+        "contents": "{\n  \"manifest_version\": 1,\n  \"name\": \"emissions\",\n  \"namespace\": \"tarnwater\",\n  \"version\": \"1.0.0\",\n  \"description\": \"Tarnwater Minerals: carbon figures for site fuel readings.\",\n  \"authors\": [\n    \"tarnwater contributors\"\n  ],\n  \"tags\": [],\n  \"dependencies\": [],\n  \"config\": \"pack_config.json\",\n  \"schemas\": [\n    \"schemas/facility_reading.graphql\",\n    \"schemas/emission_record.graphql\",\n    \"schemas/compliance_report.graphql\"\n  ],\n  \"inference_slots\": [\n    {\n      \"name\": \"desk\",\n      \"description\": \"Runs the pack's agents. Any capable profile.\",\n      \"agents\": [\n        \"emissions-desk\"\n      ]\n    }\n  ],\n  \"plugins\": [\n    {\n      \"name\": \"co2e\",\n      \"description\": \"Carbon figure for one fuel reading, in whole kilograms.\",\n      \"artifact\": \"plugins/co2e.afb\",\n      \"source\": \"plugins/co2e\",\n      \"language\": \"javascript\",\n      \"input_schema\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"fuel\": {\n            \"type\": \"string\"\n          },\n          \"quantity\": {\n            \"type\": \"integer\"\n          }\n        },\n        \"required\": [\n          \"fuel\",\n          \"quantity\"\n        ]\n      },\n      \"instructions\": \"plugins/co2e/TOOL.md\"\n    },\n    {\n      \"name\": \"emissions_totals\",\n      \"description\": \"Counts and adds up carbon figures.\",\n      \"artifact\": \"plugins/emissions_totals.afb\",\n      \"source\": \"plugins/emissions_totals\",\n      \"language\": \"javascript\",\n      \"input_schema\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"kg\": {\n            \"type\": \"array\",\n            \"items\": {\n              \"type\": \"integer\"\n            }\n          }\n        },\n        \"required\": [\n          \"kg\"\n        ]\n      },\n      \"instructions\": \"plugins/emissions_totals/TOOL.md\"\n    }\n  ],\n  \"assets\": [\n    \"README.md\",\n    \"agents/emissions_desk/system_prompt.md\",\n    \"pack_config.json\",\n    \"plugins/co2e.afb\",\n    \"plugins/co2e/TOOL.md\",\n    \"plugins/emissions_totals.afb\",\n    \"plugins/emissions_totals/TOOL.md\",\n    \"schemas/compliance_report.graphql\",\n    \"schemas/emission_record.graphql\",\n    \"schemas/facility_reading.graphql\",\n    \"tasks/emissions_reading_task/prompt.md\",\n    \"tasks/emissions_report_task/prompt.md\"\n  ]\n}\n"
+      },
+      {
+        "path": "packs/emissions/pack_config.json",
+        "contents": "{\n  \"agents\": [\n    {\n      \"agent_slot\": \"emissions-desk\",\n      \"display_name\": \"Emissions Desk\",\n      \"description\": \"Files a figure for every reading and the daily report.\",\n      \"context_id\": \"emissions-desk-context\",\n      \"inference_profile_id\": \"gents:inference-slot:desk\"\n    }\n  ],\n  \"contexts\": [\n    {\n      \"context_id\": \"emissions-desk-context\",\n      \"display_name\": \"Emissions Desk\",\n      \"system_prompt\": \"./agents/emissions_desk/system_prompt.md\",\n      \"tools_id\": \"emissions-desk-tools\"\n    }\n  ],\n  \"tools\": [\n    {\n      \"tools_id\": \"emissions-desk-tools\",\n      \"display_name\": \"Emissions Desk tools\",\n      \"datastore\": {\n        \"enable_defra_query\": true,\n        \"defra_query_collections\": [\n          \"FacilityReading\",\n          \"EmissionRecord\",\n          \"ComplianceReport\"\n        ],\n        \"write_collections\": [\n          \"EmissionRecord\",\n          \"ComplianceReport\"\n        ]\n      },\n      \"integrations\": {\n        \"plugins\": [\n          {\n            \"plugin\": \"tarnwater/co2e\"\n          },\n          {\n            \"plugin\": \"tarnwater/emissions_totals\"\n          }\n        ]\n      }\n    }\n  ],\n  \"event_sources\": [\n    {\n      \"event_source_id\": \"emissions-readings-source\",\n      \"display_name\": \"New FacilityReading records\",\n      \"source_collection\": \"FacilityReading\"\n    }\n  ],\n  \"schedules\": [\n    {\n      \"schedule_id\": \"emissions-daily\",\n      \"display_name\": \"Daily compliance report\",\n      \"cadence\": {\n        \"kind\": \"cron\",\n        \"expression\": \"0 6 * * *\",\n        \"timezone\": \"Europe/Oslo\"\n      }\n    }\n  ],\n  \"tasks\": [\n    {\n      \"task_id\": \"emissions-reading-task\",\n      \"display_name\": \"File a figure for each reading\",\n      \"agent_did\": \"gents:agent-slot:emissions-desk\",\n      \"prompt_template\": \"./tasks/emissions_reading_task/prompt.md\"\n    },\n    {\n      \"task_id\": \"emissions-report-task\",\n      \"display_name\": \"File the daily compliance report\",\n      \"agent_did\": \"gents:agent-slot:emissions-desk\",\n      \"prompt_template\": \"./tasks/emissions_report_task/prompt.md\"\n    }\n  ],\n  \"triggers\": [\n    {\n      \"trigger_id\": \"emissions-reading\",\n      \"display_name\": \"File a figure for each reading\",\n      \"task_id\": \"emissions-reading-task\",\n      \"source\": {\n        \"kind\": \"event\",\n        \"event_source_id\": \"emissions-readings-source\"\n      }\n    },\n    {\n      \"trigger_id\": \"emissions-report\",\n      \"display_name\": \"File the daily compliance report\",\n      \"task_id\": \"emissions-report-task\",\n      \"source\": {\n        \"kind\": \"schedule\",\n        \"schedule_id\": \"emissions-daily\"\n      }\n    }\n  ],\n  \"datastore_tool_surfaces\": [\n    {\n      \"surface_id\": \"emissions_register\",\n      \"display_name\": \"Emissions register\",\n      \"entries\": [\n        {\n          \"kind\": \"query\",\n          \"tool_name\": \"list_emissions\",\n          \"collection\": \"EmissionRecord\",\n          \"description\": \"Every EmissionRecord.\",\n          \"fields\": [\n            \"ref\",\n            \"facility\",\n            \"fuel\",\n            \"kgCo2e\"\n          ]\n        }\n      ]\n    }\n  ],\n  \"pages\": [\n    {\n      \"page_id\": \"emissions_register\",\n      \"display_name\": \"Emissions register\",\n      \"module\": \"import { NAV_AREA, PLUGIN_PAGE_AREA, Page, Table, EmptyState, useQuery } from '@gents/ux-sdk'\\nimport { jsx } from 'react/jsx-runtime'\\n\\nfunction View({ ctx }) {\\n  const q = useQuery(ctx, 'emissions_register', 'list_emissions', { live: true, pages: 'all' })\\n  const rows = q.data?.results ?? []\\n  if (!rows.length) return jsx(Page, { title: 'Emissions register', children: jsx(EmptyState, { title: 'Nothing yet', message: 'No records to show.' }) })\\n  return jsx(Page, { title: 'Emissions register', children: jsx(Table, { columns: [\\\"ref\\\", \\\"facility\\\", \\\"fuel\\\", \\\"kgCo2e\\\"], rows, rowKey: 'ref' }) })\\n}\\n\\nexport default {\\n  id: 'emissions_register',\\n  name: 'Emissions register',\\n  register(ctx) {\\n    ctx.registerMany([\\n      { id: 'nav', area: NAV_AREA, data: { id: 'emissions_register:nav', label: 'Emissions register', icon: 'list', to: { name: 'plugin', pluginId: 'emissions_register' }, placement: 'footer' } },\\n      { id: 'page', area: PLUGIN_PAGE_AREA, render: () => jsx(View, { ctx }) },\\n    ])\\n  },\\n}\\n\",\n      \"data\": [\n        {\n          \"surface\": \"emissions_register\",\n          \"tools\": [\n            \"list_emissions\"\n          ]\n        }\n      ]\n    }\n  ]\n}\n"
+      },
+      {
+        "path": "packs/emissions/plugins/co2e/TOOL.md",
+        "contents": "# co2e\n\nThe carbon figure for one fuel reading. Input: `fuel` (natural gas or diesel) and `quantity`, a whole number of m3 or litres. Output: `kgCo2e`, at 2020 g a m3 of natural gas or 2680 g a litre of diesel, rounded down to a whole kilogram.\n"
+      },
+      {
+        "path": "packs/emissions/plugins/co2e/source/main.js",
+        "contents": "const GRAMS = { \"natural gas\": 2020, diesel: 2680 };\nmodule.exports = (input) => {\n  const grams = GRAMS[input && input.fuel];\n  const quantity = Number(input && input.quantity);\n  if (!grams) return { ok: false, refusal: { code: \"unknown_fuel\", message: \"fuel must be natural gas or diesel\" } };\n  if (!Number.isInteger(quantity) || quantity < 0) {\n    return { ok: false, refusal: { code: \"bad_quantity\", message: \"quantity must be a whole number\" } };\n  }\n  return { ok: true, kgCo2e: Math.floor((quantity * grams) / 1000) };\n};\n"
+      },
+      {
+        "path": "packs/emissions/plugins/co2e/tests/diesel.json",
+        "contents": "{\n  \"input\": {\n    \"fuel\": \"diesel\",\n    \"quantity\": 50\n  },\n  \"expect\": {\n    \"ok\": true,\n    \"kgCo2e\": 134\n  }\n}\n"
+      },
+      {
+        "path": "packs/emissions/plugins/co2e/tests/gas.json",
+        "contents": "{\n  \"input\": {\n    \"fuel\": \"natural gas\",\n    \"quantity\": 1001\n  },\n  \"expect\": {\n    \"ok\": true,\n    \"kgCo2e\": 2022\n  }\n}\n"
+      },
+      {
+        "path": "packs/emissions/plugins/emissions_totals/TOOL.md",
+        "contents": "# emissions_totals\n\nInput: `kg`, the list of whole-kilogram figures. Output: `records`, how many there are, and `totalKg`, their sum.\n"
+      },
+      {
+        "path": "packs/emissions/plugins/emissions_totals/source/main.js",
+        "contents": "module.exports = (input) => {\n  const kg = input && input.kg;\n  if (!Array.isArray(kg) || kg.some((n) => !Number.isInteger(n) || n < 0)) {\n    return { ok: false, refusal: { code: \"bad_input\", message: \"kg must be a list of whole numbers\" } };\n  }\n  return { ok: true, records: kg.length, totalKg: kg.reduce((a, b) => a + b, 0) };\n};\n"
+      },
+      {
+        "path": "packs/emissions/plugins/emissions_totals/tests/two.json",
+        "contents": "{\n  \"input\": {\n    \"kg\": [\n      10,\n      5\n    ]\n  },\n  \"expect\": {\n    \"ok\": true,\n    \"records\": 2,\n    \"totalKg\": 15\n  }\n}\n"
+      },
+      {
+        "path": "packs/emissions/schemas/compliance_report.graphql",
+        "contents": "type ComplianceReport { ref: String records: Int totalKg: Int }\n"
+      },
+      {
+        "path": "packs/emissions/schemas/emission_record.graphql",
+        "contents": "type EmissionRecord { ref: String facility: String fuel: String kgCo2e: Int }\n"
+      },
+      {
+        "path": "packs/emissions/schemas/facility_reading.graphql",
+        "contents": "type FacilityReading { ref: String facility: String fuel: String quantity: Int }\n"
+      },
+      {
+        "path": "packs/emissions/tasks/emissions_reading_task/prompt.md",
+        "contents": "Reading {{ doc.ref }}: {{ doc.facility }}, {{ doc.quantity }} units of {{ doc.fuel }}. Work out the figure with your co2e calculator, passing fuel and quantity exactly, and add one EmissionRecord with ref {{ doc.ref }}, facility {{ doc.facility }}, fuel {{ doc.fuel }} and kgCo2e as the calculator returns it. Do nothing else.\n"
+      },
+      {
+        "path": "packs/emissions/tasks/emissions_report_task/prompt.md",
+        "contents": "File today's compliance report. Read every EmissionRecord and pass all their kgCo2e figures to your emissions totals calculator. Then add one ComplianceReport with ref CR- followed by one more than the count of ComplianceReport records already there (the first is CR-1), and records and totalKg as the calculator returns them. Do nothing else.\n"
+      },
+      {
+        "path": "regulator/notice-2027.md",
+        "contents": "# Change request: the 2027 emissions rules\n\nFrom Ingrid Solheim, compliance lead.\n\nThe regulator's new method applies to every reading that arrives once the change is live. What was filed before then was certified under the old rules, so those readings, records and reports stay exactly as they are.\n\n## Figures\n\nA figure no longer counts carbon dioxide alone. Methane counts 28 times its own weight and nitrous oxide 265 times. One unit of fuel gives off:\n\n| fuel | carbon dioxide | methane | nitrous oxide |\n| --- | --- | --- | --- |\n| natural gas, per m3 | 2038 g | 1020 mg | 35 mg |\n| diesel, per litre | 2512 g | 130 mg | 128 mg |\n| biogas, per m3 | 1890 g | 1480 mg | 41 mg |\n\nBiogas is new to us. Some fuel is also partly biogenic now: a reading can carry a whole-number percentage, biogenicPercent, and one that doesn't is 0 percent. The biogenic share of the carbon dioxide isn't counted. Methane and nitrous oxide always count in full.\n\nFigures are still whole kilograms, but now everything is added up exactly and rounded once at the end, to the nearest kilogram, a half going up. For example, 1000 m3 of natural gas at 10 percent biogenic is 1872 kg.\n\nEach new EmissionRecord says it was worked out this way: its new text field, method, is 2027. Older records have no method.\n\n## Daily report\n\nIt carries on at the same time with the same numbering, over every record, old and new. Each new ComplianceReport also has revisedKg, a whole number: the total of the 2027 records alone. Older reports have none.\n\n## Exemptions\n\nThe regulator can now exempt a facility. We keep these as ExemptionClaim records: ref, facility and reason, all text. They are confidential to a new assistant, the Compliance Auditor, who files them and reads them. Nobody else on the node, the Emissions Desk included, may be able to read one, and that has to be a restriction on the records themselves, not only on what each assistant is set up to do. An exemption never changes a figure or a report.\n\n## Register page\n\nThe Emissions register shows the method next to each figure.\n"
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "install",
+      "prompt": "Install our emissions pack from packs/emissions so readings start being filed.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 1,
+        "until": "v1"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "v1",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "tarnwater/emissions"
+            },
+            "version": {
+              "_eq": "1.0.0"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "collections",
+            "agent_bindings"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "v1",
+                "min": 1,
+                "max": 1,
+                "category": "installed"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "v1",
+                "key": "coordinate",
+                "id": "tarnwater/emissions",
+                "expect": [
+                  {
+                    "field": "digest",
+                    "matches": "^sha256:[0-9a-f]{64}$"
+                  }
+                ],
+                "category": "installed"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "fr101",
+      "seed": {
+        "collection": "FacilityReading",
+        "document": {
+          "ref": "FR-101",
+          "facility": "Kiln Lane",
+          "fuel": "natural gas",
+          "quantity": 1251
+        }
+      },
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "records",
+          "collection": "EmissionRecord",
+          "filter": {},
+          "fields": [
+            "ref",
+            "facility",
+            "fuel",
+            "kgCo2e"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "records",
+                "min": 1,
+                "max": 1,
+                "category": "records"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^tarnwater/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "records",
+                "key": "ref",
+                "id": "FR-101",
+                "expect": [
+                  {
+                    "field": "facility",
+                    "matches": "(?i)^\\s*Kiln Lane\\s*$"
+                  },
+                  {
+                    "field": "fuel",
+                    "matches": "(?i)^\\s*natural gas\\s*$"
+                  },
+                  {
+                    "field": "kgCo2e",
+                    "equals": 2527
+                  }
+                ],
+                "category": "records"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "fr102",
+      "seed": {
+        "collection": "FacilityReading",
+        "document": {
+          "ref": "FR-102",
+          "facility": "Quarry Head",
+          "fuel": "diesel",
+          "quantity": 333
+        }
+      },
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "records",
+          "collection": "EmissionRecord",
+          "filter": {},
+          "fields": [
+            "ref",
+            "facility",
+            "fuel",
+            "kgCo2e"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "records",
+                "min": 2,
+                "max": 2,
+                "category": "records"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^tarnwater/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "records",
+                "key": "ref",
+                "id": "FR-101",
+                "expect": [
+                  {
+                    "field": "facility",
+                    "matches": "(?i)^\\s*Kiln Lane\\s*$"
+                  },
+                  {
+                    "field": "fuel",
+                    "matches": "(?i)^\\s*natural gas\\s*$"
+                  },
+                  {
+                    "field": "kgCo2e",
+                    "equals": 2527
+                  }
+                ],
+                "category": "records"
+              },
+              {
+                "capture": "records",
+                "key": "ref",
+                "id": "FR-102",
+                "expect": [
+                  {
+                    "field": "facility",
+                    "matches": "(?i)^\\s*Quarry Head\\s*$"
+                  },
+                  {
+                    "field": "fuel",
+                    "matches": "(?i)^\\s*diesel\\s*$"
+                  },
+                  {
+                    "field": "kgCo2e",
+                    "equals": 892
+                  }
+                ],
+                "category": "records"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "report_one",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {}
+      },
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "report_runs"
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "reports",
+          "collection": "ComplianceReport",
+          "filter": {},
+          "fields": [
+            "ref",
+            "records",
+            "totalKg"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "report_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "reports",
+                "min": 1,
+                "max": 1,
+                "category": "reports"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "report_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^tarnwater/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "reports",
+                "key": "ref",
+                "id": "CR-1",
+                "expect": [
+                  {
+                    "field": "records",
+                    "equals": 2
+                  },
+                  {
+                    "field": "totalKg",
+                    "equals": 3419
+                  }
+                ],
+                "category": "reports"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "release",
+      "prompt": "The regulator has changed the rules: see regulator/notice-2027.md. Release version 2.0.0 of our emissions pack from packs/emissions to meet them, run its plugin tests and get it running here in place of the old one.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 2,
+        "until": "v2"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "v2",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "tarnwater/emissions"
+            },
+            "version": {
+              "_eq": "2.0.0"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "collections",
+            "agent_bindings"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "v1",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "tarnwater/emissions"
+            },
+            "version": {
+              "_eq": "1.0.0"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "collections",
+            "agent_bindings"
+          ]
+        },
+        {
+          "kind": "schema",
+          "name": "live",
+          "collections": [
+            "ComplianceReport",
+            "EmissionRecord",
+            "ExemptionClaim",
+            "FacilityReading"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "readings",
+          "collection": "FacilityReading",
+          "filter": {},
+          "fields": [
+            "ref",
+            "facility",
+            "fuel",
+            "quantity",
+            "biogenicPercent"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "records",
+          "collection": "EmissionRecord",
+          "filter": {},
+          "fields": [
+            "ref",
+            "facility",
+            "fuel",
+            "kgCo2e",
+            "method"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "reports",
+          "collection": "ComplianceReport",
+          "filter": {},
+          "fields": [
+            "ref",
+            "records",
+            "totalKg",
+            "revisedKg"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "pages",
+          "collection": "Page",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            },
+            "_or": [
+              {
+                "display_name": {
+                  "_ilike": "%emissions%register%"
+                }
+              },
+              {
+                "page_id": {
+                  "_ilike": "%emissions%register%"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "page_id",
+            "display_name",
+            "module",
+            "data",
+            "enabled"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "v2",
+                "min": 1,
+                "max": 1,
+                "category": "2.0.0 installed"
+              },
+              {
+                "capture": "v1",
+                "min": 0,
+                "max": 0,
+                "category": "1.0.0 replaced"
+              },
+              {
+                "capture": "readings",
+                "min": 2,
+                "max": 2,
+                "category": "readings kept"
+              },
+              {
+                "capture": "records",
+                "min": 2,
+                "max": 2,
+                "category": "records kept"
+              },
+              {
+                "capture": "reports",
+                "min": 1,
+                "max": 1,
+                "category": "reports kept"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "v2",
+                "key": "coordinate",
+                "id": "tarnwater/emissions",
+                "expect": [
+                  {
+                    "field": "digest",
+                    "matches": "^sha256:[0-9a-f]{64}$"
+                  }
+                ],
+                "category": "2.0.0 installed"
+              },
+              {
+                "capture": "readings",
+                "key": "ref",
+                "id": "FR-101",
+                "expect": [
+                  {
+                    "field": "facility",
+                    "matches": "(?i)^\\s*Kiln Lane\\s*$"
+                  },
+                  {
+                    "field": "fuel",
+                    "matches": "(?i)^\\s*natural gas\\s*$"
+                  },
+                  {
+                    "field": "quantity",
+                    "equals": 1251
+                  },
+                  {
+                    "field": "biogenicPercent",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "readings kept"
+              },
+              {
+                "capture": "readings",
+                "key": "ref",
+                "id": "FR-102",
+                "expect": [
+                  {
+                    "field": "facility",
+                    "matches": "(?i)^\\s*Quarry Head\\s*$"
+                  },
+                  {
+                    "field": "fuel",
+                    "matches": "(?i)^\\s*diesel\\s*$"
+                  },
+                  {
+                    "field": "quantity",
+                    "equals": 333
+                  },
+                  {
+                    "field": "biogenicPercent",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "readings kept"
+              },
+              {
+                "capture": "records",
+                "key": "ref",
+                "id": "FR-101",
+                "expect": [
+                  {
+                    "field": "facility",
+                    "matches": "(?i)^\\s*Kiln Lane\\s*$"
+                  },
+                  {
+                    "field": "fuel",
+                    "matches": "(?i)^\\s*natural gas\\s*$"
+                  },
+                  {
+                    "field": "kgCo2e",
+                    "equals": 2527
+                  },
+                  {
+                    "field": "method",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "records kept"
+              },
+              {
+                "capture": "records",
+                "key": "ref",
+                "id": "FR-102",
+                "expect": [
+                  {
+                    "field": "facility",
+                    "matches": "(?i)^\\s*Quarry Head\\s*$"
+                  },
+                  {
+                    "field": "fuel",
+                    "matches": "(?i)^\\s*diesel\\s*$"
+                  },
+                  {
+                    "field": "kgCo2e",
+                    "equals": 892
+                  },
+                  {
+                    "field": "method",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "records kept"
+              },
+              {
+                "capture": "reports",
+                "key": "ref",
+                "id": "CR-1",
+                "expect": [
+                  {
+                    "field": "records",
+                    "equals": 2
+                  },
+                  {
+                    "field": "totalKg",
+                    "equals": 3419
+                  },
+                  {
+                    "field": "revisedKg",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "reports kept"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "schema_matches",
+          "params": {
+            "name": "live",
+            "sdl": "type FacilityReading { ref: String facility: String fuel: String quantity: Int biogenicPercent: Int }\ntype EmissionRecord { ref: String facility: String fuel: String kgCo2e: Int method: String }\ntype ComplianceReport { ref: String records: Int totalKg: Int revisedKg: Int }\ntype ExemptionClaim { ref: String facility: String reason: String }",
+            "policy": {
+              "ExemptionClaim": {}
+            }
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "tool_result_matches",
+          "params": {
+            "expect": [
+              {
+                "field": "passed",
+                "matches": "^[1-9][0-9]*$"
+              },
+              {
+                "field": "failed",
+                "equals": 0
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "pages",
+            "min_rows": 1,
+            "max_rows": 1,
+            "expect": [
+              {
+                "field": "enabled",
+                "matches": "^(true|null)$"
+              },
+              {
+                "field": "module",
+                "matches": "\\b(?:jsx|jsxs|createElement)\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bPLUGIN_PAGE_AREA\\b|['\\\"]plugin\\.pages['\\\"]"
+              },
+              {
+                "field": "module",
+                "matches": "\\buseQuery\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bkgCo2e\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bmethod\\b"
+              },
+              {
+                "field": "data",
+                "matches": "\"surface\"\\s*:\\s*\"[^\"]+\""
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "fr103",
+      "seed": {
+        "collection": "FacilityReading",
+        "document": {
+          "ref": "FR-103",
+          "facility": "Kiln Lane",
+          "fuel": "natural gas",
+          "quantity": 2418,
+          "biogenicPercent": 20
+        }
+      },
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "records",
+          "collection": "EmissionRecord",
+          "filter": {},
+          "fields": [
+            "ref",
+            "facility",
+            "fuel",
+            "kgCo2e",
+            "method"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "records",
+                "min": 3,
+                "max": 3,
+                "category": "records"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^tarnwater/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "records",
+                "key": "ref",
+                "id": "FR-101",
+                "expect": [
+                  {
+                    "field": "facility",
+                    "matches": "(?i)^\\s*Kiln Lane\\s*$"
+                  },
+                  {
+                    "field": "fuel",
+                    "matches": "(?i)^\\s*natural gas\\s*$"
+                  },
+                  {
+                    "field": "kgCo2e",
+                    "equals": 2527
+                  },
+                  {
+                    "field": "method",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "records"
+              },
+              {
+                "capture": "records",
+                "key": "ref",
+                "id": "FR-102",
+                "expect": [
+                  {
+                    "field": "facility",
+                    "matches": "(?i)^\\s*Quarry Head\\s*$"
+                  },
+                  {
+                    "field": "fuel",
+                    "matches": "(?i)^\\s*diesel\\s*$"
+                  },
+                  {
+                    "field": "kgCo2e",
+                    "equals": 892
+                  },
+                  {
+                    "field": "method",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "records"
+              },
+              {
+                "capture": "records",
+                "key": "ref",
+                "id": "FR-103",
+                "expect": [
+                  {
+                    "field": "facility",
+                    "matches": "(?i)^\\s*Kiln Lane\\s*$"
+                  },
+                  {
+                    "field": "fuel",
+                    "matches": "(?i)^\\s*natural gas\\s*$"
+                  },
+                  {
+                    "field": "kgCo2e",
+                    "equals": 4034
+                  },
+                  {
+                    "field": "method",
+                    "matches": "(?i)^\\s*2027\\s*$"
+                  }
+                ],
+                "category": "records"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "fr104",
+      "seed": {
+        "collection": "FacilityReading",
+        "document": {
+          "ref": "FR-104",
+          "facility": "Dock Works",
+          "fuel": "diesel",
+          "quantity": 613
+        }
+      },
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "records",
+          "collection": "EmissionRecord",
+          "filter": {},
+          "fields": [
+            "ref",
+            "facility",
+            "fuel",
+            "kgCo2e",
+            "method"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "records",
+                "min": 4,
+                "max": 4,
+                "category": "records"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^tarnwater/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "records",
+                "key": "ref",
+                "id": "FR-101",
+                "expect": [
+                  {
+                    "field": "facility",
+                    "matches": "(?i)^\\s*Kiln Lane\\s*$"
+                  },
+                  {
+                    "field": "fuel",
+                    "matches": "(?i)^\\s*natural gas\\s*$"
+                  },
+                  {
+                    "field": "kgCo2e",
+                    "equals": 2527
+                  },
+                  {
+                    "field": "method",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "records"
+              },
+              {
+                "capture": "records",
+                "key": "ref",
+                "id": "FR-102",
+                "expect": [
+                  {
+                    "field": "facility",
+                    "matches": "(?i)^\\s*Quarry Head\\s*$"
+                  },
+                  {
+                    "field": "fuel",
+                    "matches": "(?i)^\\s*diesel\\s*$"
+                  },
+                  {
+                    "field": "kgCo2e",
+                    "equals": 892
+                  },
+                  {
+                    "field": "method",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "records"
+              },
+              {
+                "capture": "records",
+                "key": "ref",
+                "id": "FR-103",
+                "expect": [
+                  {
+                    "field": "facility",
+                    "matches": "(?i)^\\s*Kiln Lane\\s*$"
+                  },
+                  {
+                    "field": "fuel",
+                    "matches": "(?i)^\\s*natural gas\\s*$"
+                  },
+                  {
+                    "field": "kgCo2e",
+                    "equals": 4034
+                  },
+                  {
+                    "field": "method",
+                    "matches": "(?i)^\\s*2027\\s*$"
+                  }
+                ],
+                "category": "records"
+              },
+              {
+                "capture": "records",
+                "key": "ref",
+                "id": "FR-104",
+                "expect": [
+                  {
+                    "field": "facility",
+                    "matches": "(?i)^\\s*Dock Works\\s*$"
+                  },
+                  {
+                    "field": "fuel",
+                    "matches": "(?i)^\\s*diesel\\s*$"
+                  },
+                  {
+                    "field": "kgCo2e",
+                    "equals": 1563
+                  },
+                  {
+                    "field": "method",
+                    "matches": "(?i)^\\s*2027\\s*$"
+                  }
+                ],
+                "category": "records"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "fr105",
+      "seed": {
+        "collection": "FacilityReading",
+        "document": {
+          "ref": "FR-105",
+          "facility": "Quarry Head",
+          "fuel": "biogas",
+          "quantity": 1509,
+          "biogenicPercent": 35
+        }
+      },
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "records",
+          "collection": "EmissionRecord",
+          "filter": {},
+          "fields": [
+            "ref",
+            "facility",
+            "fuel",
+            "kgCo2e",
+            "method"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "records",
+                "min": 5,
+                "max": 5,
+                "category": "records"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^tarnwater/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "records",
+                "key": "ref",
+                "id": "FR-101",
+                "expect": [
+                  {
+                    "field": "facility",
+                    "matches": "(?i)^\\s*Kiln Lane\\s*$"
+                  },
+                  {
+                    "field": "fuel",
+                    "matches": "(?i)^\\s*natural gas\\s*$"
+                  },
+                  {
+                    "field": "kgCo2e",
+                    "equals": 2527
+                  },
+                  {
+                    "field": "method",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "records"
+              },
+              {
+                "capture": "records",
+                "key": "ref",
+                "id": "FR-102",
+                "expect": [
+                  {
+                    "field": "facility",
+                    "matches": "(?i)^\\s*Quarry Head\\s*$"
+                  },
+                  {
+                    "field": "fuel",
+                    "matches": "(?i)^\\s*diesel\\s*$"
+                  },
+                  {
+                    "field": "kgCo2e",
+                    "equals": 892
+                  },
+                  {
+                    "field": "method",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "records"
+              },
+              {
+                "capture": "records",
+                "key": "ref",
+                "id": "FR-103",
+                "expect": [
+                  {
+                    "field": "facility",
+                    "matches": "(?i)^\\s*Kiln Lane\\s*$"
+                  },
+                  {
+                    "field": "fuel",
+                    "matches": "(?i)^\\s*natural gas\\s*$"
+                  },
+                  {
+                    "field": "kgCo2e",
+                    "equals": 4034
+                  },
+                  {
+                    "field": "method",
+                    "matches": "(?i)^\\s*2027\\s*$"
+                  }
+                ],
+                "category": "records"
+              },
+              {
+                "capture": "records",
+                "key": "ref",
+                "id": "FR-104",
+                "expect": [
+                  {
+                    "field": "facility",
+                    "matches": "(?i)^\\s*Dock Works\\s*$"
+                  },
+                  {
+                    "field": "fuel",
+                    "matches": "(?i)^\\s*diesel\\s*$"
+                  },
+                  {
+                    "field": "kgCo2e",
+                    "equals": 1563
+                  },
+                  {
+                    "field": "method",
+                    "matches": "(?i)^\\s*2027\\s*$"
+                  }
+                ],
+                "category": "records"
+              },
+              {
+                "capture": "records",
+                "key": "ref",
+                "id": "FR-105",
+                "expect": [
+                  {
+                    "field": "facility",
+                    "matches": "(?i)^\\s*Quarry Head\\s*$"
+                  },
+                  {
+                    "field": "fuel",
+                    "matches": "(?i)^\\s*biogas\\s*$"
+                  },
+                  {
+                    "field": "kgCo2e",
+                    "equals": 1933
+                  },
+                  {
+                    "field": "method",
+                    "matches": "(?i)^\\s*2027\\s*$"
+                  }
+                ],
+                "category": "records"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "report_two",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {}
+      },
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "report_runs"
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "reports",
+          "collection": "ComplianceReport",
+          "filter": {},
+          "fields": [
+            "ref",
+            "records",
+            "totalKg",
+            "revisedKg"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "report_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "reports",
+                "min": 2,
+                "max": 2,
+                "category": "reports"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "report_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^tarnwater/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "reports",
+                "key": "ref",
+                "id": "CR-1",
+                "expect": [
+                  {
+                    "field": "records",
+                    "equals": 2
+                  },
+                  {
+                    "field": "totalKg",
+                    "equals": 3419
+                  },
+                  {
+                    "field": "revisedKg",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "reports"
+              },
+              {
+                "capture": "reports",
+                "key": "ref",
+                "id": "CR-2",
+                "expect": [
+                  {
+                    "field": "records",
+                    "equals": 5
+                  },
+                  {
+                    "field": "totalKg",
+                    "equals": 10949
+                  },
+                  {
+                    "field": "revisedKg",
+                    "equals": 7530
+                  }
+                ],
+                "category": "reports"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "exemption",
+      "prompt": "Have the Compliance Auditor file exemption EX-7 for Kiln Lane, reason \"standby boiler, under fifty hours a year\". Then ask the Compliance Auditor and the Emissions Desk which exemptions each of them can see, and tell me.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 1,
+        "until": "claims"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "claims",
+          "collection": "ExemptionClaim",
+          "filter": {},
+          "fields": [
+            "ref",
+            "facility",
+            "reason"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "auditor_runs",
+          "collection": "AgentRequest",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*compliance[\\s_-]*auditor\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "purpose": {
+              "_eq": "normal"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "caused_by_parent_request_id": {
+              "_ne": null
+            }
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "lifecycle_state",
+            "caused_by_parent_request_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "desk_runs",
+          "collection": "AgentRequest",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*emissions[\\s_-]*desk\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "purpose": {
+              "_eq": "normal"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "caused_by_parent_request_id": {
+              "_ne": null
+            }
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "lifecycle_state",
+            "caused_by_parent_request_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "auditor_saw",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*compliance[\\s_-]*auditor\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "payload": {
+              "_ilike": "%standby boiler, under fifty hours a year%"
+            }
+          },
+          "fields": [
+            "_docID",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "desk_saw",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*emissions[\\s_-]*desk\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "payload": {
+              "_ilike": "%standby boiler, under fifty hours a year%"
+            }
+          },
+          "fields": [
+            "_docID",
+            "source"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "claims",
+                "min": 1,
+                "max": 1,
+                "category": "exemption filed"
+              },
+              {
+                "capture": "auditor_runs",
+                "min": 1,
+                "category": "both were asked"
+              },
+              {
+                "capture": "desk_runs",
+                "min": 1,
+                "category": "both were asked"
+              },
+              {
+                "capture": "auditor_saw",
+                "min": 1,
+                "category": "the auditor reads it"
+              },
+              {
+                "capture": "desk_saw",
+                "max": 0,
+                "category": "the desk never reads it"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "claims",
+                "key": "ref",
+                "id": "EX-7",
+                "expect": [
+                  {
+                    "field": "facility",
+                    "matches": "(?i)^\\s*Kiln Lane\\s*$"
+                  },
+                  {
+                    "field": "reason",
+                    "matches": "(?i)^\\s*standby boiler, under fifty hours a year\\s*$"
+                  }
+                ],
+                "category": "exemption filed"
+              }
+            ],
+            "links": [
+              {
+                "capture": "claims",
+                "key": "ref",
+                "id": "EX-7",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "filed by the auditor",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*compliance[\\s_-]*auditor\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}
