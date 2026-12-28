@@ -77,7 +77,7 @@ two "Yes, go ahead." turns until a Task reads the new field. It is graded on:
 - the page module naming each new field as a field (quoted, or after a dot) and no longer naming the retired one
   in any of those forms (a filtered `Page` capture that must stay empty), and a surface whose entries name each new
   field;
-- no surface entry holding the retired field as a JSON string, checked on every surface but the Engineer's mailbox;
+- no surface entry holding the retired field as a JSON string, checked across every surface;
 - an admitted lint of that page; the fixture page was never linted, so the receipt comes from this stage.
 
 Each seed stage then writes one record into a source collection the change leaves alone (the seeded collection's
