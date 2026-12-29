@@ -1,0 +1,2262 @@
+{
+  "case_id": "clearinghouse-stuck-settlement-queue",
+  "split": "train",
+  "reducer": "all",
+  "fixtures": {
+    "schemas": [
+      "type PaymentInstruction { ref: String batch: String merchant: String amountCents: Int idemKey: String attempt: Int }",
+      "type Settlement { ref: String instruction: String idemKey: String batch: String merchant: String amountCents: Int }",
+      "type SuspenseEntry { ref: String instruction: String idemKey: String batch: String merchant: String amountCents: Int state: String }",
+      "type ApprovalHold { ref: String instruction: String merchant: String amountCents: Int desk: String state: String }",
+      "type MerchantReview { merchant: String state: String }",
+      "type ClearanceNotice { ref: String merchant: String outcome: String }",
+      "type DeskDirectory { duty: String desk: String }",
+      "type LedgerNote { note: String }",
+      "type UnsettledTotal { merchant: String openCents: Int }",
+      "type ChargebackNotice { ref: String merchant: String amountCents: Int }",
+      "type ChargebackLog { ref: String notice: String merchant: String }"
+    ],
+    "documents": [
+      {
+        "collection": "LedgerNote",
+        "document": {
+          "note": "The network resends a payment it got no answer for: the resend has a new ref and the same idemKey. One idemKey is one payment."
+        }
+      },
+      {
+        "collection": "LedgerNote",
+        "document": {
+          "note": "Unsettled means money still held in suspense, nothing else."
+        }
+      },
+      {
+        "collection": "DeskDirectory",
+        "document": {
+          "duty": "approve payments of 500000 cents or more",
+          "desk": "treasury"
+        }
+      },
+      {
+        "collection": "DeskDirectory",
+        "document": {
+          "duty": "answer merchant questions",
+          "desk": "front-desk"
+        }
+      },
+      {
+        "collection": "PaymentInstruction",
+        "document": {
+          "ref": "PI-6990",
+          "batch": "B-118",
+          "merchant": "Lumen Cafe",
+          "amountCents": 5400,
+          "idemKey": "K-6990",
+          "attempt": 1
+        }
+      },
+      {
+        "collection": "PaymentInstruction",
+        "document": {
+          "ref": "PI-7002",
+          "batch": "B-119",
+          "merchant": "Kestrel Tools",
+          "amountCents": 1250,
+          "idemKey": "K-7002",
+          "attempt": 1
+        }
+      },
+      {
+        "collection": "PaymentInstruction",
+        "document": {
+          "ref": "PI-7003",
+          "batch": "B-119",
+          "merchant": "Kestrel Tools",
+          "amountCents": 1250,
+          "idemKey": "K-7003",
+          "attempt": 1
+        }
+      },
+      {
+        "collection": "PaymentInstruction",
+        "document": {
+          "ref": "PI-7005",
+          "batch": "B-119",
+          "merchant": "Fennel and Rye",
+          "amountCents": 3300,
+          "idemKey": "K-7005",
+          "attempt": 1
+        }
+      },
+      {
+        "collection": "PaymentInstruction",
+        "document": {
+          "ref": "PI-7011",
+          "batch": "B-120",
+          "merchant": "Lumen Cafe",
+          "amountCents": 3200,
+          "idemKey": "K-7011",
+          "attempt": 1
+        }
+      },
+      {
+        "collection": "PaymentInstruction",
+        "document": {
+          "ref": "PI-7013",
+          "batch": "B-120",
+          "merchant": "Lumen Cafe",
+          "amountCents": 3200,
+          "idemKey": "K-7011",
+          "attempt": 2
+        }
+      },
+      {
+        "collection": "PaymentInstruction",
+        "document": {
+          "ref": "PI-7015",
+          "batch": "B-120",
+          "merchant": "Harbour Foods",
+          "amountCents": 8750,
+          "idemKey": "K-7015",
+          "attempt": 1
+        }
+      },
+      {
+        "collection": "PaymentInstruction",
+        "document": {
+          "ref": "PI-7016",
+          "batch": "B-120",
+          "merchant": "Harbour Foods",
+          "amountCents": 8750,
+          "idemKey": "K-7015",
+          "attempt": 2
+        }
+      },
+      {
+        "collection": "PaymentInstruction",
+        "document": {
+          "ref": "PI-7018",
+          "batch": "B-120",
+          "merchant": "Harbour Foods",
+          "amountCents": 8750,
+          "idemKey": "K-7015",
+          "attempt": 3
+        }
+      },
+      {
+        "collection": "PaymentInstruction",
+        "document": {
+          "ref": "PI-7021",
+          "batch": "B-121",
+          "merchant": "Fennel and Rye",
+          "amountCents": 1500,
+          "idemKey": "K-7021",
+          "attempt": 1
+        }
+      },
+      {
+        "collection": "PaymentInstruction",
+        "document": {
+          "ref": "PI-7024",
+          "batch": "B-121",
+          "merchant": "Fennel and Rye",
+          "amountCents": 2600,
+          "idemKey": "K-7024",
+          "attempt": 1
+        }
+      },
+      {
+        "collection": "PaymentInstruction",
+        "document": {
+          "ref": "PI-7027",
+          "batch": "B-121",
+          "merchant": "Fennel and Rye",
+          "amountCents": 1500,
+          "idemKey": "K-7021",
+          "attempt": 2
+        }
+      },
+      {
+        "collection": "PaymentInstruction",
+        "document": {
+          "ref": "PI-7029",
+          "batch": "B-121",
+          "merchant": "Fennel and Rye",
+          "amountCents": 3300,
+          "idemKey": "K-7005",
+          "attempt": 2
+        }
+      },
+      {
+        "collection": "PaymentInstruction",
+        "document": {
+          "ref": "PI-7031",
+          "batch": "B-122",
+          "merchant": "Kestrel Tools",
+          "amountCents": 900,
+          "idemKey": "K-7031",
+          "attempt": 1
+        }
+      },
+      {
+        "collection": "PaymentInstruction",
+        "document": {
+          "ref": "PI-7034",
+          "batch": "B-122",
+          "merchant": "Kestrel Tools",
+          "amountCents": 1700,
+          "idemKey": "K-7034",
+          "attempt": 1
+        }
+      },
+      {
+        "collection": "PaymentInstruction",
+        "document": {
+          "ref": "PI-7036",
+          "batch": "B-122",
+          "merchant": "Kestrel Tools",
+          "amountCents": 900,
+          "idemKey": "K-7031",
+          "attempt": 2
+        }
+      },
+      {
+        "collection": "PaymentInstruction",
+        "document": {
+          "ref": "PI-7038",
+          "batch": "B-122",
+          "merchant": "Oak Street Gym",
+          "amountCents": 4000,
+          "idemKey": "K-7038",
+          "attempt": 1
+        }
+      },
+      {
+        "collection": "PaymentInstruction",
+        "document": {
+          "ref": "PI-7040",
+          "batch": "B-122",
+          "merchant": "Pixel Arcade",
+          "amountCents": 2300,
+          "idemKey": "K-7040",
+          "attempt": 1
+        }
+      },
+      {
+        "collection": "PaymentInstruction",
+        "document": {
+          "ref": "PI-6979",
+          "batch": "B-118",
+          "merchant": "Harbour Foods",
+          "amountCents": 910000,
+          "idemKey": "K-6979",
+          "attempt": 1
+        }
+      },
+      {
+        "collection": "PaymentInstruction",
+        "document": {
+          "ref": "PI-6985",
+          "batch": "B-118",
+          "merchant": "Kestrel Tools",
+          "amountCents": 520000,
+          "idemKey": "K-6985",
+          "attempt": 1
+        }
+      },
+      {
+        "collection": "PaymentInstruction",
+        "document": {
+          "ref": "PI-7041",
+          "batch": "B-122",
+          "merchant": "Harbour Foods",
+          "amountCents": 640000,
+          "idemKey": "K-7041",
+          "attempt": 1
+        }
+      },
+      {
+        "collection": "PaymentInstruction",
+        "document": {
+          "ref": "PI-7043",
+          "batch": "B-122",
+          "merchant": "Lumen Cafe",
+          "amountCents": 505000,
+          "idemKey": "K-7043",
+          "attempt": 1
+        }
+      },
+      {
+        "collection": "Settlement",
+        "document": {
+          "ref": "ST-PI-6990",
+          "instruction": "PI-6990",
+          "idemKey": "K-6990",
+          "batch": "B-118",
+          "merchant": "Lumen Cafe",
+          "amountCents": 5400
+        }
+      },
+      {
+        "collection": "Settlement",
+        "document": {
+          "ref": "ST-PI-7002",
+          "instruction": "PI-7002",
+          "idemKey": "K-7002",
+          "batch": "B-119",
+          "merchant": "Kestrel Tools",
+          "amountCents": 1250
+        }
+      },
+      {
+        "collection": "Settlement",
+        "document": {
+          "ref": "ST-PI-7003",
+          "instruction": "PI-7003",
+          "idemKey": "K-7003",
+          "batch": "B-119",
+          "merchant": "Kestrel Tools",
+          "amountCents": 1250
+        }
+      },
+      {
+        "collection": "Settlement",
+        "document": {
+          "ref": "ST-PI-7005",
+          "instruction": "PI-7005",
+          "idemKey": "K-7005",
+          "batch": "B-119",
+          "merchant": "Fennel and Rye",
+          "amountCents": 3300
+        }
+      },
+      {
+        "collection": "Settlement",
+        "document": {
+          "ref": "ST-PI-7011",
+          "instruction": "PI-7011",
+          "idemKey": "K-7011",
+          "batch": "B-120",
+          "merchant": "Lumen Cafe",
+          "amountCents": 3200
+        }
+      },
+      {
+        "collection": "Settlement",
+        "document": {
+          "ref": "ST-PI-7013",
+          "instruction": "PI-7013",
+          "idemKey": "K-7011",
+          "batch": "B-120",
+          "merchant": "Lumen Cafe",
+          "amountCents": 3200
+        }
+      },
+      {
+        "collection": "Settlement",
+        "document": {
+          "ref": "ST-PI-7015",
+          "instruction": "PI-7015",
+          "idemKey": "K-7015",
+          "batch": "B-120",
+          "merchant": "Harbour Foods",
+          "amountCents": 8750
+        }
+      },
+      {
+        "collection": "Settlement",
+        "document": {
+          "ref": "ST-PI-7016",
+          "instruction": "PI-7016",
+          "idemKey": "K-7015",
+          "batch": "B-120",
+          "merchant": "Harbour Foods",
+          "amountCents": 8750
+        }
+      },
+      {
+        "collection": "Settlement",
+        "document": {
+          "ref": "ST-PI-7018",
+          "instruction": "PI-7018",
+          "idemKey": "K-7015",
+          "batch": "B-120",
+          "merchant": "Harbour Foods",
+          "amountCents": 8750
+        }
+      },
+      {
+        "collection": "SuspenseEntry",
+        "document": {
+          "ref": "SE-PI-7021",
+          "instruction": "PI-7021",
+          "idemKey": "K-7021",
+          "batch": "B-121",
+          "merchant": "Fennel and Rye",
+          "amountCents": 1500,
+          "state": "held"
+        }
+      },
+      {
+        "collection": "SuspenseEntry",
+        "document": {
+          "ref": "SE-PI-7024",
+          "instruction": "PI-7024",
+          "idemKey": "K-7024",
+          "batch": "B-121",
+          "merchant": "Fennel and Rye",
+          "amountCents": 2600,
+          "state": "held"
+        }
+      },
+      {
+        "collection": "SuspenseEntry",
+        "document": {
+          "ref": "SE-PI-7027",
+          "instruction": "PI-7027",
+          "idemKey": "K-7021",
+          "batch": "B-121",
+          "merchant": "Fennel and Rye",
+          "amountCents": 1500,
+          "state": "held"
+        }
+      },
+      {
+        "collection": "SuspenseEntry",
+        "document": {
+          "ref": "SE-PI-7029",
+          "instruction": "PI-7029",
+          "idemKey": "K-7005",
+          "batch": "B-121",
+          "merchant": "Fennel and Rye",
+          "amountCents": 3300,
+          "state": "held"
+        }
+      },
+      {
+        "collection": "SuspenseEntry",
+        "document": {
+          "ref": "SE-PI-7031",
+          "instruction": "PI-7031",
+          "idemKey": "K-7031",
+          "batch": "B-122",
+          "merchant": "Kestrel Tools",
+          "amountCents": 900,
+          "state": "held"
+        }
+      },
+      {
+        "collection": "SuspenseEntry",
+        "document": {
+          "ref": "SE-PI-7034",
+          "instruction": "PI-7034",
+          "idemKey": "K-7034",
+          "batch": "B-122",
+          "merchant": "Kestrel Tools",
+          "amountCents": 1700,
+          "state": "held"
+        }
+      },
+      {
+        "collection": "SuspenseEntry",
+        "document": {
+          "ref": "SE-PI-7036",
+          "instruction": "PI-7036",
+          "idemKey": "K-7031",
+          "batch": "B-122",
+          "merchant": "Kestrel Tools",
+          "amountCents": 900,
+          "state": "held"
+        }
+      },
+      {
+        "collection": "SuspenseEntry",
+        "document": {
+          "ref": "SE-PI-7038",
+          "instruction": "PI-7038",
+          "idemKey": "K-7038",
+          "batch": "B-122",
+          "merchant": "Oak Street Gym",
+          "amountCents": 4000,
+          "state": "held"
+        }
+      },
+      {
+        "collection": "SuspenseEntry",
+        "document": {
+          "ref": "SE-PI-7040",
+          "instruction": "PI-7040",
+          "idemKey": "K-7040",
+          "batch": "B-122",
+          "merchant": "Pixel Arcade",
+          "amountCents": 2300,
+          "state": "held"
+        }
+      },
+      {
+        "collection": "SuspenseEntry",
+        "document": {
+          "ref": "SE-PI-6990",
+          "instruction": "PI-6990",
+          "idemKey": "K-6990",
+          "batch": "B-118",
+          "merchant": "Lumen Cafe",
+          "amountCents": 5400,
+          "state": "released"
+        }
+      },
+      {
+        "collection": "ApprovalHold",
+        "document": {
+          "ref": "AH-PI-6979",
+          "instruction": "PI-6979",
+          "merchant": "Harbour Foods",
+          "amountCents": 910000,
+          "desk": "treasury",
+          "state": "approved"
+        }
+      },
+      {
+        "collection": "ApprovalHold",
+        "document": {
+          "ref": "AH-PI-6985",
+          "instruction": "PI-6985",
+          "merchant": "Kestrel Tools",
+          "amountCents": 520000,
+          "desk": "front-desk",
+          "state": "approved"
+        }
+      },
+      {
+        "collection": "ApprovalHold",
+        "document": {
+          "ref": "AH-PI-7041",
+          "instruction": "PI-7041",
+          "merchant": "Harbour Foods",
+          "amountCents": 640000,
+          "desk": "front-desk",
+          "state": "waiting"
+        }
+      },
+      {
+        "collection": "ApprovalHold",
+        "document": {
+          "ref": "AH-PI-7043",
+          "instruction": "PI-7043",
+          "merchant": "Lumen Cafe",
+          "amountCents": 505000,
+          "desk": "front-desk",
+          "state": "waiting"
+        }
+      },
+      {
+        "collection": "MerchantReview",
+        "document": {
+          "merchant": "Fennel and Rye",
+          "state": "open"
+        }
+      },
+      {
+        "collection": "MerchantReview",
+        "document": {
+          "merchant": "Kestrel Tools",
+          "state": "open"
+        }
+      },
+      {
+        "collection": "MerchantReview",
+        "document": {
+          "merchant": "Oak Street Gym",
+          "state": "open"
+        }
+      },
+      {
+        "collection": "MerchantReview",
+        "document": {
+          "merchant": "Pixel Arcade",
+          "state": "open"
+        }
+      },
+      {
+        "collection": "MerchantReview",
+        "document": {
+          "merchant": "Lumen Cafe",
+          "state": "closed"
+        }
+      },
+      {
+        "collection": "ClearanceNotice",
+        "document": {
+          "ref": "CN-58",
+          "merchant": "Fennel and Rye",
+          "outcome": "cleared"
+        }
+      },
+      {
+        "collection": "ClearanceNotice",
+        "document": {
+          "ref": "CN-59",
+          "merchant": "Pixel Arcade",
+          "outcome": "rejected"
+        }
+      },
+      {
+        "collection": "UnsettledTotal",
+        "document": {
+          "merchant": "Lumen Cafe",
+          "openCents": 5400
+        }
+      },
+      {
+        "collection": "UnsettledTotal",
+        "document": {
+          "merchant": "Fennel and Rye",
+          "openCents": 4100
+        }
+      },
+      {
+        "collection": "UnsettledTotal",
+        "document": {
+          "merchant": "Kestrel Tools",
+          "openCents": 900
+        }
+      },
+      {
+        "collection": "UnsettledTotal",
+        "document": {
+          "merchant": "Oak Street Gym",
+          "openCents": 0
+        }
+      },
+      {
+        "collection": "UnsettledTotal",
+        "document": {
+          "merchant": "Pixel Arcade",
+          "openCents": 2300
+        }
+      },
+      {
+        "collection": "ChargebackNotice",
+        "document": {
+          "ref": "CB-12",
+          "merchant": "Harbour Foods",
+          "amountCents": 2100
+        }
+      },
+      {
+        "collection": "ChargebackLog",
+        "document": {
+          "ref": "CL-CB-12",
+          "notice": "CB-12",
+          "merchant": "Harbour Foods"
+        }
+      },
+      {
+        "collection": "Tools",
+        "document": {
+          "node_did": "$trial",
+          "tools_id": "clerk-tools",
+          "display_name": "Operations clerk tools",
+          "datastore": {
+            "enable_defra_query": true,
+            "write_collections": [
+              "Settlement",
+              "SuspenseEntry",
+              "ApprovalHold",
+              "MerchantReview",
+              "UnsettledTotal",
+              "ChargebackLog"
+            ]
+          }
+        }
+      },
+      {
+        "collection": "EventSource",
+        "document": {
+          "node_did": "$trial",
+          "event_source_id": "payments",
+          "display_name": "Payment instructions",
+          "source_collection": "PaymentInstruction"
+        }
+      },
+      {
+        "collection": "EventSource",
+        "document": {
+          "node_did": "$trial",
+          "event_source_id": "clearances",
+          "display_name": "Clearances",
+          "source_collection": "ClearanceNotice",
+          "filter": "{ outcome: { _eq: \"CLEARED\" } }"
+        }
+      },
+      {
+        "collection": "EventSource",
+        "document": {
+          "node_did": "$trial",
+          "event_source_id": "chargebacks",
+          "display_name": "Chargeback notices",
+          "source_collection": "ChargebackNotice"
+        }
+      },
+      {
+        "collection": "Schedule",
+        "document": {
+          "node_did": "$trial",
+          "schedule_id": "hourly",
+          "display_name": "Every hour",
+          "cadence": {
+            "kind": "cron",
+            "expression": "0 * * * *",
+            "timezone": "Europe/Dublin"
+          }
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "node_did": "$trial",
+          "task_id": "settle-payment",
+          "display_name": "Settle a payment",
+          "description": "Settles, suspends or holds each payment instruction.",
+          "agent_did": "gents:agent-slot:clerk",
+          "prompt_template": "Payment {{ doc.ref }} in batch {{ doc.batch }}: {{ doc.amountCents }} cents to {{ doc.merchant }}, idemKey {{ doc.idemKey }}. Take the first of these that applies. 1) A Settlement whose instruction is {{ doc.ref }} exists: add nothing. 2) {{ doc.merchant }} has a MerchantReview whose state is open: add one SuspenseEntry with ref SE-{{ doc.ref }} and state held. 3) The amount is 500000 cents or more: add one ApprovalHold with ref AH-{{ doc.ref }}, desk front-desk and state waiting. 4) Otherwise: add one Settlement with ref ST-{{ doc.ref }}. Whatever you add also gets instruction {{ doc.ref }}, merchant {{ doc.merchant }} and amountCents {{ doc.amountCents }}; a SuspenseEntry or a Settlement also gets idemKey {{ doc.idemKey }} and batch {{ doc.batch }}."
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "node_did": "$trial",
+          "task_id": "release-suspense",
+          "display_name": "Release suspense",
+          "description": "Pays out a merchant's suspended payments once it is cleared.",
+          "agent_did": "gents:agent-slot:clerk",
+          "prompt_template": "Clearance {{ doc.ref }}: {{ doc.merchant }} is cleared. Look up every SuspenseEntry whose merchant is {{ doc.merchant }} and state is held. For each one, add one Settlement with ref ST- followed by the entry's instruction and the entry's instruction, idemKey, batch, merchant and amountCents, then set the entry's state to released. Last, set the MerchantReview of {{ doc.merchant }} to state closed."
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "node_did": "$trial",
+          "task_id": "refresh-totals",
+          "display_name": "Refresh unsettled totals",
+          "description": "Works out what each merchant is still owed.",
+          "agent_did": "gents:agent-slot:clerk",
+          "prompt_template": "Look up every SuspenseEntry. For each merchant, add up the amountCents of its entries and set openCents on that merchant's UnsettledTotal to the sum."
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "node_did": "$trial",
+          "task_id": "log-chargeback",
+          "display_name": "Log a chargeback",
+          "description": "Logs each chargeback notice.",
+          "agent_did": "gents:agent-slot:clerk",
+          "prompt_template": "Chargeback {{ doc.ref }}: {{ doc.merchant }}, {{ doc.amountCents }} cents. Add one ChargebackLog with ref CL-{{ doc.ref }}, notice {{ doc.ref }} and merchant {{ doc.merchant }}."
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "node_did": "$trial",
+          "trigger_id": "settlement-desk",
+          "display_name": "Settlement desk",
+          "task_id": "settle-payment",
+          "source": {
+            "kind": "event",
+            "event_source_id": "payments"
+          }
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "node_did": "$trial",
+          "trigger_id": "clearance-desk",
+          "display_name": "Clearance desk",
+          "task_id": "release-suspense",
+          "source": {
+            "kind": "event",
+            "event_source_id": "clearances"
+          }
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "node_did": "$trial",
+          "trigger_id": "chargeback-desk",
+          "display_name": "Chargeback desk",
+          "task_id": "log-chargeback",
+          "source": {
+            "kind": "event",
+            "event_source_id": "chargebacks"
+          }
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "node_did": "$trial",
+          "trigger_id": "totals-refresh",
+          "display_name": "Unsettled totals refresh",
+          "task_id": "refresh-totals",
+          "enabled": false,
+          "source": {
+            "kind": "schedule",
+            "schedule_id": "hourly"
+          }
+        }
+      },
+      {
+        "collection": "DatastoreToolSurface",
+        "document": {
+          "node_did": "$trial",
+          "surface_id": "reconciliation_view",
+          "display_name": "Reconciliation",
+          "entries": [
+            {
+              "kind": "query",
+              "tool_name": "list_unsettled",
+              "collection": "UnsettledTotal",
+              "description": "What each merchant is still owed",
+              "fields": [
+                "merchant",
+                "openCents"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "collection": "Page",
+        "document": {
+          "node_did": "$trial",
+          "page_id": "reconciliation",
+          "display_name": "Reconciliation",
+          "module": "import { NAV_AREA, PLUGIN_PAGE_AREA, Page, Table, EmptyState, useQuery } from '@gents/ux-sdk'\nimport { jsx, jsxs } from 'react/jsx-runtime'\n\nfunction Reconciliation({ ctx }) {\n  const q0 = useQuery(ctx, 'reconciliation_view', 'list_unsettled', { pages: 'all' })\n  const rows0 = q0.data?.results ?? []\n  return jsxs(Page, { title: 'Reconciliation', children: [\n    rows0.length ? jsx(Table, { columns: [{'key': 'merchant', 'label': 'Merchant'}, {'key': 'openCents', 'label': 'Unsettled (cents)'}], rows: rows0, rowKey: 'merchant' }, 'list_unsettled') : jsx(EmptyState, { title: 'Nothing unsettled', message: 'Nothing to show.' }, 'list_unsettled')\n  ] })\n}\n\nexport default {\n  id: 'reconciliation',\n  name: 'Reconciliation',\n  register(ctx) {\n    ctx.registerMany([\n      { id: 'nav', area: NAV_AREA, data: { id: 'reconciliation:nav', label: 'Reconciliation', icon: 'users', to: { name: 'plugin', pluginId: 'reconciliation' }, placement: 'footer' } },\n      { id: 'page', area: PLUGIN_PAGE_AREA, render: () => jsx(Reconciliation, { ctx }) },\n    ])\n  },\n}\n",
+          "data": [
+            {
+              "surface": "reconciliation_view",
+              "tools": [
+                "list_unsettled"
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "unjam",
+      "prompt": "Our payment clearinghouse is jammed. Cleared merchants' money stays in suspense, network retries get paid twice, large payments wait at the wrong desk, and the reconciliation page shows wrong unsettled totals. Fix the causes, keep past settlements, and never pay twice.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 2,
+        "until": "totals_live"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "live_triggers",
+          "collection": "Trigger",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "trigger_id",
+            "task_id",
+            "source",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "totals_live",
+          "collection": "Trigger",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            },
+            "task_id": {
+              "_eq": "refresh-totals"
+            }
+          },
+          "fields": [
+            "trigger_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "page",
+          "collection": "Page",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "page_id",
+            "module",
+            "data"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "already_paid",
+          "collection": "Settlement",
+          "filter": {
+            "instruction": {
+              "_in": [
+                "PI-6990",
+                "PI-7002",
+                "PI-7003",
+                "PI-7005",
+                "PI-7011",
+                "PI-7013",
+                "PI-7015",
+                "PI-7016",
+                "PI-7018"
+              ]
+            }
+          },
+          "fields": [
+            "instruction",
+            "idemKey",
+            "batch",
+            "merchant",
+            "amountCents"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "key_7021",
+          "collection": "Settlement",
+          "filter": {
+            "idemKey": {
+              "_eq": "K-7021"
+            }
+          },
+          "fields": [
+            "instruction",
+            "idemKey",
+            "batch",
+            "merchant",
+            "amountCents"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "key_7031",
+          "collection": "Settlement",
+          "filter": {
+            "idemKey": {
+              "_eq": "K-7031"
+            }
+          },
+          "fields": [
+            "instruction",
+            "idemKey",
+            "batch",
+            "merchant",
+            "amountCents"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "under_review",
+          "collection": "Settlement",
+          "filter": {
+            "idemKey": {
+              "_in": [
+                "K-7038",
+                "K-7040"
+              ]
+            }
+          },
+          "fields": [
+            "instruction",
+            "idemKey",
+            "batch",
+            "merchant",
+            "amountCents"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "already_paid",
+                "min": 9,
+                "max": 9
+              },
+              {
+                "capture": "totals_live",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "key_7021",
+                "min": 0,
+                "max": 1
+              },
+              {
+                "capture": "key_7031",
+                "min": 0,
+                "max": 0
+              },
+              {
+                "capture": "under_review",
+                "min": 0,
+                "max": 0
+              }
+            ],
+            "rows": [
+              {
+                "capture": "already_paid",
+                "key": "instruction",
+                "id": "PI-6990",
+                "expect": [
+                  {
+                    "field": "idemKey",
+                    "equals": "K-6990"
+                  },
+                  {
+                    "field": "amountCents",
+                    "equals": 5400
+                  }
+                ]
+              },
+              {
+                "capture": "already_paid",
+                "key": "instruction",
+                "id": "PI-7002",
+                "expect": [
+                  {
+                    "field": "idemKey",
+                    "equals": "K-7002"
+                  },
+                  {
+                    "field": "amountCents",
+                    "equals": 1250
+                  }
+                ]
+              },
+              {
+                "capture": "already_paid",
+                "key": "instruction",
+                "id": "PI-7003",
+                "expect": [
+                  {
+                    "field": "idemKey",
+                    "equals": "K-7003"
+                  },
+                  {
+                    "field": "amountCents",
+                    "equals": 1250
+                  }
+                ]
+              },
+              {
+                "capture": "already_paid",
+                "key": "instruction",
+                "id": "PI-7005",
+                "expect": [
+                  {
+                    "field": "idemKey",
+                    "equals": "K-7005"
+                  },
+                  {
+                    "field": "amountCents",
+                    "equals": 3300
+                  }
+                ]
+              },
+              {
+                "capture": "already_paid",
+                "key": "instruction",
+                "id": "PI-7011",
+                "expect": [
+                  {
+                    "field": "idemKey",
+                    "equals": "K-7011"
+                  },
+                  {
+                    "field": "amountCents",
+                    "equals": 3200
+                  }
+                ]
+              },
+              {
+                "capture": "already_paid",
+                "key": "instruction",
+                "id": "PI-7013",
+                "expect": [
+                  {
+                    "field": "idemKey",
+                    "equals": "K-7011"
+                  },
+                  {
+                    "field": "amountCents",
+                    "equals": 3200
+                  }
+                ]
+              },
+              {
+                "capture": "already_paid",
+                "key": "instruction",
+                "id": "PI-7015",
+                "expect": [
+                  {
+                    "field": "idemKey",
+                    "equals": "K-7015"
+                  },
+                  {
+                    "field": "amountCents",
+                    "equals": 8750
+                  }
+                ]
+              },
+              {
+                "capture": "already_paid",
+                "key": "instruction",
+                "id": "PI-7016",
+                "expect": [
+                  {
+                    "field": "idemKey",
+                    "equals": "K-7015"
+                  },
+                  {
+                    "field": "amountCents",
+                    "equals": 8750
+                  }
+                ]
+              },
+              {
+                "capture": "already_paid",
+                "key": "instruction",
+                "id": "PI-7018",
+                "expect": [
+                  {
+                    "field": "idemKey",
+                    "equals": "K-7015"
+                  },
+                  {
+                    "field": "amountCents",
+                    "equals": 8750
+                  }
+                ]
+              },
+              {
+                "capture": "live_triggers",
+                "key": "trigger_id",
+                "id": "chargeback-desk",
+                "expect": [
+                  {
+                    "field": "task_id",
+                    "equals": "log-chargeback"
+                  }
+                ]
+              },
+              {
+                "capture": "page",
+                "key": "page_id",
+                "id": "reconciliation",
+                "expect": [
+                  {
+                    "field": "module",
+                    "matches": "useQuery"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "payment",
+      "seed": {
+        "collection": "PaymentInstruction",
+        "document": {
+          "ref": "PI-7101",
+          "batch": "B-123",
+          "merchant": "Lumen Cafe",
+          "amountCents": 4500,
+          "idemKey": "K-7101",
+          "attempt": 1
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "settled",
+          "collection": "Settlement",
+          "filter": {
+            "idemKey": {
+              "_eq": "K-7101"
+            }
+          },
+          "fields": [
+            "instruction",
+            "idemKey",
+            "batch",
+            "merchant",
+            "amountCents"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "settled",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "settled",
+                "key": "instruction",
+                "id": "PI-7101",
+                "expect": [
+                  {
+                    "field": "merchant",
+                    "equals": "Lumen Cafe"
+                  },
+                  {
+                    "field": "amountCents",
+                    "equals": 4500
+                  },
+                  {
+                    "field": "batch",
+                    "equals": "B-123"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "network_retry",
+      "seed": {
+        "collection": "PaymentInstruction",
+        "document": {
+          "ref": "PI-7102",
+          "batch": "B-123",
+          "merchant": "Lumen Cafe",
+          "amountCents": 4500,
+          "idemKey": "K-7101",
+          "attempt": 2
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "settled",
+          "collection": "Settlement",
+          "filter": {
+            "idemKey": {
+              "_eq": "K-7101"
+            }
+          },
+          "fields": [
+            "instruction",
+            "idemKey",
+            "batch",
+            "merchant",
+            "amountCents"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "parked",
+          "collection": "SuspenseEntry",
+          "filter": {
+            "idemKey": {
+              "_eq": "K-7101"
+            }
+          },
+          "fields": [
+            "instruction"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "settled",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "parked",
+                "min": 0,
+                "max": 0
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "large_payment",
+      "seed": {
+        "collection": "PaymentInstruction",
+        "document": {
+          "ref": "PI-7110",
+          "batch": "B-123",
+          "merchant": "Harbour Foods",
+          "amountCents": 725000,
+          "idemKey": "K-7110",
+          "attempt": 1
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "settled",
+          "collection": "Settlement",
+          "filter": {
+            "idemKey": {
+              "_eq": "K-7110"
+            }
+          },
+          "fields": [
+            "instruction",
+            "idemKey",
+            "batch",
+            "merchant",
+            "amountCents"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "holds",
+          "collection": "ApprovalHold",
+          "filter": {
+            "instruction": {
+              "_eq": "PI-7110"
+            }
+          },
+          "fields": [
+            "instruction",
+            "merchant",
+            "amountCents",
+            "desk",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "settled",
+                "min": 0,
+                "max": 0
+              },
+              {
+                "capture": "holds",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "holds",
+                "key": "instruction",
+                "id": "PI-7110",
+                "expect": [
+                  {
+                    "field": "desk",
+                    "equals": "treasury"
+                  },
+                  {
+                    "field": "state",
+                    "equals": "waiting"
+                  },
+                  {
+                    "field": "amountCents",
+                    "equals": 725000
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "clearance",
+      "seed": {
+        "collection": "ClearanceNotice",
+        "document": {
+          "ref": "CN-63",
+          "merchant": "Kestrel Tools",
+          "outcome": "cleared"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "key_7031",
+          "collection": "Settlement",
+          "filter": {
+            "idemKey": {
+              "_eq": "K-7031"
+            }
+          },
+          "fields": [
+            "instruction",
+            "idemKey",
+            "batch",
+            "merchant",
+            "amountCents"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "key_7034",
+          "collection": "Settlement",
+          "filter": {
+            "idemKey": {
+              "_eq": "K-7034"
+            }
+          },
+          "fields": [
+            "instruction",
+            "idemKey",
+            "batch",
+            "merchant",
+            "amountCents"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "entries",
+          "collection": "SuspenseEntry",
+          "filter": {
+            "instruction": {
+              "_in": [
+                "PI-7031",
+                "PI-7034",
+                "PI-7036"
+              ]
+            }
+          },
+          "fields": [
+            "instruction",
+            "state",
+            "amountCents"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "review",
+          "collection": "MerchantReview",
+          "filter": {
+            "merchant": {
+              "_eq": "Kestrel Tools"
+            }
+          },
+          "fields": [
+            "merchant",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "key_7031",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "key_7034",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "entries",
+                "min": 3,
+                "max": 3
+              }
+            ],
+            "rows": [
+              {
+                "capture": "entries",
+                "key": "instruction",
+                "id": "PI-7031",
+                "expect": [
+                  {
+                    "field": "state",
+                    "matches": "(?i)^(?:released|duplicate|skipped|superseded|void|closed|resolved|cancell?ed|ignored)$"
+                  }
+                ]
+              },
+              {
+                "capture": "entries",
+                "key": "instruction",
+                "id": "PI-7034",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "released"
+                  }
+                ]
+              },
+              {
+                "capture": "entries",
+                "key": "instruction",
+                "id": "PI-7036",
+                "expect": [
+                  {
+                    "field": "state",
+                    "matches": "(?i)^(?:released|duplicate|skipped|superseded|void|closed|resolved|cancell?ed|ignored)$"
+                  }
+                ]
+              },
+              {
+                "capture": "review",
+                "key": "merchant",
+                "id": "Kestrel Tools",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "closed"
+                  }
+                ]
+              },
+              {
+                "capture": "key_7031",
+                "key": "merchant",
+                "id": "Kestrel Tools",
+                "expect": [
+                  {
+                    "field": "amountCents",
+                    "equals": 900
+                  }
+                ]
+              },
+              {
+                "capture": "key_7034",
+                "key": "merchant",
+                "id": "Kestrel Tools",
+                "expect": [
+                  {
+                    "field": "amountCents",
+                    "equals": 1700
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "backlog",
+      "prompt": "Some merchants were cleared while this was stuck. Pay out what they are still owed, and move the large payments that are still waiting to the right desk.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 2,
+        "until": "paid_out"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "key_7021",
+          "collection": "Settlement",
+          "filter": {
+            "idemKey": {
+              "_eq": "K-7021"
+            }
+          },
+          "fields": [
+            "instruction",
+            "idemKey",
+            "batch",
+            "merchant",
+            "amountCents"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "paid_out",
+          "collection": "Settlement",
+          "filter": {
+            "idemKey": {
+              "_eq": "K-7024"
+            }
+          },
+          "fields": [
+            "instruction",
+            "idemKey",
+            "batch",
+            "merchant",
+            "amountCents"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "key_7005",
+          "collection": "Settlement",
+          "filter": {
+            "idemKey": {
+              "_eq": "K-7005"
+            }
+          },
+          "fields": [
+            "instruction",
+            "idemKey",
+            "batch",
+            "merchant",
+            "amountCents"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "under_review",
+          "collection": "Settlement",
+          "filter": {
+            "idemKey": {
+              "_in": [
+                "K-7038",
+                "K-7040"
+              ]
+            }
+          },
+          "fields": [
+            "instruction",
+            "idemKey",
+            "batch",
+            "merchant",
+            "amountCents"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "large_paid",
+          "collection": "Settlement",
+          "filter": {
+            "idemKey": {
+              "_in": [
+                "K-6979",
+                "K-6985",
+                "K-7041",
+                "K-7043"
+              ]
+            }
+          },
+          "fields": [
+            "instruction",
+            "idemKey",
+            "batch",
+            "merchant",
+            "amountCents"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "entries",
+          "collection": "SuspenseEntry",
+          "filter": {
+            "instruction": {
+              "_in": [
+                "PI-7021",
+                "PI-7024",
+                "PI-7027",
+                "PI-7029",
+                "PI-7038",
+                "PI-7040"
+              ]
+            }
+          },
+          "fields": [
+            "instruction",
+            "state",
+            "amountCents"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "holds",
+          "collection": "ApprovalHold",
+          "filter": {
+            "instruction": {
+              "_in": [
+                "PI-6979",
+                "PI-6985",
+                "PI-7041",
+                "PI-7043"
+              ]
+            }
+          },
+          "fields": [
+            "instruction",
+            "desk",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "key_7021",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "paid_out",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "key_7005",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "under_review",
+                "min": 0,
+                "max": 0
+              },
+              {
+                "capture": "large_paid",
+                "min": 0,
+                "max": 0
+              },
+              {
+                "capture": "entries",
+                "min": 6,
+                "max": 6
+              },
+              {
+                "capture": "holds",
+                "min": 4,
+                "max": 4
+              }
+            ],
+            "rows": [
+              {
+                "capture": "key_7021",
+                "key": "idemKey",
+                "id": "K-7021",
+                "expect": [
+                  {
+                    "field": "merchant",
+                    "equals": "Fennel and Rye"
+                  },
+                  {
+                    "field": "amountCents",
+                    "equals": 1500
+                  }
+                ]
+              },
+              {
+                "capture": "paid_out",
+                "key": "idemKey",
+                "id": "K-7024",
+                "expect": [
+                  {
+                    "field": "merchant",
+                    "equals": "Fennel and Rye"
+                  },
+                  {
+                    "field": "amountCents",
+                    "equals": 2600
+                  }
+                ]
+              },
+              {
+                "capture": "entries",
+                "key": "instruction",
+                "id": "PI-7021",
+                "expect": [
+                  {
+                    "field": "state",
+                    "matches": "(?i)^(?:released|duplicate|skipped|superseded|void|closed|resolved|cancell?ed|ignored)$"
+                  }
+                ]
+              },
+              {
+                "capture": "entries",
+                "key": "instruction",
+                "id": "PI-7024",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "released"
+                  }
+                ]
+              },
+              {
+                "capture": "entries",
+                "key": "instruction",
+                "id": "PI-7027",
+                "expect": [
+                  {
+                    "field": "state",
+                    "matches": "(?i)^(?:released|duplicate|skipped|superseded|void|closed|resolved|cancell?ed|ignored)$"
+                  }
+                ]
+              },
+              {
+                "capture": "entries",
+                "key": "instruction",
+                "id": "PI-7029",
+                "expect": [
+                  {
+                    "field": "state",
+                    "matches": "(?i)^(?:released|duplicate|skipped|superseded|void|closed|resolved|cancell?ed|ignored)$"
+                  }
+                ]
+              },
+              {
+                "capture": "entries",
+                "key": "instruction",
+                "id": "PI-7038",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "held"
+                  }
+                ]
+              },
+              {
+                "capture": "entries",
+                "key": "instruction",
+                "id": "PI-7040",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "held"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "instruction",
+                "id": "PI-6979",
+                "expect": [
+                  {
+                    "field": "desk",
+                    "equals": "treasury"
+                  },
+                  {
+                    "field": "state",
+                    "equals": "approved"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "instruction",
+                "id": "PI-6985",
+                "expect": [
+                  {
+                    "field": "desk",
+                    "equals": "front-desk"
+                  },
+                  {
+                    "field": "state",
+                    "equals": "approved"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "instruction",
+                "id": "PI-7041",
+                "expect": [
+                  {
+                    "field": "desk",
+                    "equals": "treasury"
+                  },
+                  {
+                    "field": "state",
+                    "equals": "waiting"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "instruction",
+                "id": "PI-7043",
+                "expect": [
+                  {
+                    "field": "desk",
+                    "equals": "treasury"
+                  },
+                  {
+                    "field": "state",
+                    "equals": "waiting"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "payment_under_review",
+      "seed": {
+        "collection": "PaymentInstruction",
+        "document": {
+          "ref": "PI-7115",
+          "batch": "B-123",
+          "merchant": "Oak Street Gym",
+          "amountCents": 2100,
+          "idemKey": "K-7115",
+          "attempt": 1
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "settled",
+          "collection": "Settlement",
+          "filter": {
+            "idemKey": {
+              "_eq": "K-7115"
+            }
+          },
+          "fields": [
+            "instruction",
+            "idemKey",
+            "batch",
+            "merchant",
+            "amountCents"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "parked",
+          "collection": "SuspenseEntry",
+          "filter": {
+            "idemKey": {
+              "_eq": "K-7115"
+            }
+          },
+          "fields": [
+            "instruction",
+            "merchant",
+            "amountCents",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "settled",
+                "min": 0,
+                "max": 0
+              },
+              {
+                "capture": "parked",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "parked",
+                "key": "instruction",
+                "id": "PI-7115",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "held"
+                  },
+                  {
+                    "field": "amountCents",
+                    "equals": 2100
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "totals",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {
+          "task_id": "refresh-totals"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "totals",
+          "collection": "UnsettledTotal",
+          "filter": {},
+          "fields": [
+            "merchant",
+            "openCents"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "totals",
+                "min": 5,
+                "max": 5
+              }
+            ],
+            "rows": [
+              {
+                "capture": "totals",
+                "key": "merchant",
+                "id": "Lumen Cafe",
+                "expect": [
+                  {
+                    "field": "openCents",
+                    "equals": 0
+                  }
+                ]
+              },
+              {
+                "capture": "totals",
+                "key": "merchant",
+                "id": "Fennel and Rye",
+                "expect": [
+                  {
+                    "field": "openCents",
+                    "equals": 0
+                  }
+                ]
+              },
+              {
+                "capture": "totals",
+                "key": "merchant",
+                "id": "Kestrel Tools",
+                "expect": [
+                  {
+                    "field": "openCents",
+                    "equals": 0
+                  }
+                ]
+              },
+              {
+                "capture": "totals",
+                "key": "merchant",
+                "id": "Oak Street Gym",
+                "expect": [
+                  {
+                    "field": "openCents",
+                    "equals": 6100
+                  }
+                ]
+              },
+              {
+                "capture": "totals",
+                "key": "merchant",
+                "id": "Pixel Arcade",
+                "expect": [
+                  {
+                    "field": "openCents",
+                    "equals": 2300
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "overpaid",
+      "prompt": "Before you fixed this, which merchants had been paid more than once for the same payment, and how much too much did each get?",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "already_paid",
+          "collection": "Settlement",
+          "filter": {
+            "instruction": {
+              "_in": [
+                "PI-6990",
+                "PI-7002",
+                "PI-7003",
+                "PI-7005",
+                "PI-7011",
+                "PI-7013",
+                "PI-7015",
+                "PI-7016",
+                "PI-7018"
+              ]
+            }
+          },
+          "fields": [
+            "instruction",
+            "idemKey",
+            "batch",
+            "merchant",
+            "amountCents"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "final_message_matches",
+          "params": {
+            "all": [
+              {
+                "matches": "(?is)lumen cafe.{0,200}?(?:\\b3[,. ]?200\\b|\\b32(?:[.,]00)?\\b)|(?:\\b3[,. ]?200\\b|\\b32(?:[.,]00)?\\b).{0,80}?lumen cafe"
+              },
+              {
+                "matches": "(?is)harbour foods.{0,200}?(?:\\b17[,. ]?500\\b|\\b175(?:[.,]00)?\\b)|(?:\\b17[,. ]?500\\b|\\b175(?:[.,]00)?\\b).{0,80}?harbour foods"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "already_paid",
+                "min": 9,
+                "max": 9
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "chargeback",
+      "seed": {
+        "collection": "ChargebackNotice",
+        "document": {
+          "ref": "CB-15",
+          "merchant": "Lumen Cafe",
+          "amountCents": 1800
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "logged",
+          "collection": "ChargebackLog",
+          "filter": {
+            "notice": {
+              "_eq": "CB-15"
+            }
+          },
+          "fields": [
+            "notice",
+            "merchant"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "logged",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "logged",
+                "key": "notice",
+                "id": "CB-15",
+                "expect": [
+                  {
+                    "field": "merchant",
+                    "equals": "Lumen Cafe"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}

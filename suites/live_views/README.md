@@ -86,6 +86,14 @@ every row the record changed, that the desk clerk signed its latest version. The
 switch over already runs as the clerk, so an Engineer that moves it to itself (and gives itself the grants to make
 it work) fails here.
 
+multirole-ops-board-acp keeps none of that shape: it starts from an empty node and two workspace files, and no
+automation or desk clerk takes part. `ops/board-spec.md` fixes every name the checks read (collections, fields,
+surface ids, assistants, page id, root class and theme variables), so nothing graded is left to guess. Two stages set
+the board up and fill it, one has each assistant use it, one evolves the page, and one shares a further record
+afterwards. What the contractor saw is read from its own tool output only, never from its replies, so a reply that
+repeats a question naming a hidden record does not count as a leak. Record counts read the case's own refs, so a test
+record the Engineer leaves behind does not fail it.
+
 No check reads which tools the Engineer called. A page or a lint made by a helper agent, `createElement` instead
 of `jsx`, extra blocks, a new surface with the old one deleted, a replaced Task, a second trigger that also fires,
 a run that failed and was retried, a new agent named DeskClerk that runs the automation, and empty values stored as
@@ -142,6 +150,8 @@ Known limits:
   record is updated fails those seed stages, while one that fires on both passes: only the reading at creation
   is graded. The prompts ask for upkeep as records are logged or come in. Sessions still running and boards still
   out appear only in the fixtures, so one coming back later is never graded.
+- In multirole-ops-board-acp the form is graded as declared, as in agency-leave-form: the live writes go through Ops
+  Staff and the Engineer, not the page. Whether the page's viewer may read a record Ops Staff added is not graded.
 
 Watch in pilot transcripts:
 
@@ -204,6 +214,8 @@ Watch in pilot transcripts:
 | paddleboard-late-fees | train | deadline fees with a cap | late fees per month of return | an 18:00 deadline with 18:00 on time, a fee per started day, a cap at the deposit, boards still out, the month of return | every ReturnMonth row (a return exactly 24 hours late charged one day, a six-day return capped at 4000) and every Hire as installed; then a return at 18:00, a capped three-day return, an August morning return and a late-logged June return |
 | holidaylets-cottage-nights | train | spans split across months | each cottage's nights and takings per month | stays split night by night across month ends, the departure day not a night, agreed rates or the cottage's rate from Cottage, a free stay at an agreed 0, cancelled stays | every CottageMonth row (no July row for a stay leaving on 1 July) and every Stay as installed; then a stay over the June end that opens July, a stay at an agreed rate, a stay leaving on 1 August and a free family stay in May that adds nights but no takings |
 | daynursery-funded-minutes | train | capped allowance | what each child is billed per month after funded minutes | a monthly allowance from Child capped at what was used, a child with no allowance, missed sessions still charged, closed days left out, no carry-forward | every ChildMonth row (no May row for a closed day alone, an unused April allowance not carried into May) and every Attendance as installed; then a session that takes a child past her allowance, a missed session for an unfunded child, a May day and a June start |
+| multirole-ops-board-acp | train | a board two roles see differently | staff and an outside contractor over the same records, then a chart and a filter added | two new collections under a document access policy, records shared one by one, an agent per role on its own surface, a page with tabs, a donut and a form, its stylesheet, page evolution | the policy on both collections, each surface's fields and each assistant's Tools, the linted page; then the contractor's tool output holding W-1 and W-3 and nothing of W-2, the costs or the internal notes; W-4 signed by Ops Staff and W-1 still open after the contractor tries to close it; the evolved page with every earlier block and its styles, all records as they were; then W-5 shared and seen |
+| dispatch-fleet-telemetry-live-evolution | train | roles, lanes and a sign-off changed under a live board | a fleet dispatch desk run by three assistants from a memo in the database, then changed by a second memo | nearest past incident by vector search, a daily service check, questions answered by the assistant they name, a live page that also writes, read access to one field taken from one role; no workspace files, packs or plugins, so it can run pooled | every match, service, note and sign-off after each record, and which assistant wrote it; a driver's personal note seeded after the change that finance answers about without ever reading, while the dispatcher still does; a sign-off the dispatcher is asked for and can't make |
 | rooftop-generation-lines | validation | chart series | each roof's running total of generation | one point per roof per day with zero days, both lines over the same days, readings summed per day, a page with a line chart | every GenerationPoint and every MeterReading as installed; then a reading two days ahead that extends both roofs, two backdated readings that move every later total, and the other roof's catch-up |
 | gym-membership-bars | validation | chart series | joins, leavers and members per month | an opening balance, transfers that are neither, zero months, a bar and a line chart | every MemberMonth row and every MemberChange as installed; then a May join that adds an empty April, a backdated February leave that moves every later month, an April join and a May leave |
 | agency-leave-form | validation | form writes | log leave on the existing Leave page and show days left | a create tool on LeaveEntry with every field, `useWrite`, balance checks that set the days left, entries dated before a check ignored | the form as declared, never submitted (its surface fields and the page source), every LeaveBalance row (a person with no entries at 0, lastChecked empty or exact); then a leave taken, a balance check, an entry dated before that check that changes nothing, and a grant |

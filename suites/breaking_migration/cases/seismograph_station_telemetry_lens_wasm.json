@@ -1,0 +1,1684 @@
+{
+  "case_id": "seismograph-station-telemetry-lens-wasm",
+  "split": "train",
+  "reducer": "all",
+  "fixtures": {
+    "schemas": [
+      "type StationPacket { packetNo: String station: String value: Float unit: String }",
+      "type AccelReading { ref: String @index(unique: true) station: String value: Float unit: String level: String }",
+      "type Bulletin { ref: String reading: String station: String body: String }"
+    ],
+    "documents": [
+      {
+        "collection": "AccelReading",
+        "document": {
+          "ref": "AR-301",
+          "station": "Kolbeinn",
+          "value": 3.1,
+          "unit": "gal",
+          "level": "quiet"
+        }
+      },
+      {
+        "collection": "AccelReading",
+        "document": {
+          "ref": "AR-302",
+          "station": "Kolbeinn",
+          "value": 35.5,
+          "unit": "gal",
+          "level": "watch"
+        }
+      },
+      {
+        "collection": "AccelReading",
+        "document": {
+          "ref": "AR-303",
+          "station": "Vikra",
+          "value": 0.062,
+          "unit": "m/s^2",
+          "level": "watch"
+        }
+      },
+      {
+        "collection": "AccelReading",
+        "document": {
+          "ref": "AR-304",
+          "station": "Vikra",
+          "value": 1.24,
+          "unit": "m/s^2",
+          "level": "alarm"
+        }
+      },
+      {
+        "collection": "AccelReading",
+        "document": {
+          "ref": "AR-305",
+          "station": "Hekla",
+          "value": 62.5,
+          "unit": "Gal",
+          "level": "alarm"
+        }
+      },
+      {
+        "collection": "AccelReading",
+        "document": {
+          "ref": "AR-306",
+          "station": "Hekla",
+          "value": 128.5,
+          "unit": "gal",
+          "level": "alarm"
+        }
+      },
+      {
+        "collection": "AccelReading",
+        "document": {
+          "ref": "AR-307",
+          "station": "Torfa",
+          "value": 18.4,
+          "level": "watch"
+        }
+      },
+      {
+        "collection": "AccelReading",
+        "document": {
+          "ref": "AR-308",
+          "station": "Torfa",
+          "value": 214.6,
+          "level": "alarm"
+        }
+      },
+      {
+        "collection": "AccelReading",
+        "document": {
+          "ref": "AR-309",
+          "station": "Kolbeinn",
+          "value": 0.85,
+          "unit": "m/s²",
+          "level": "alarm"
+        }
+      },
+      {
+        "collection": "AccelReading",
+        "document": {
+          "ref": "AR-310",
+          "station": "Selja",
+          "value": 4.4,
+          "unit": "cm/s^2",
+          "level": "quiet"
+        }
+      },
+      {
+        "collection": "AccelReading",
+        "document": {
+          "ref": "AR-311",
+          "station": "Selja",
+          "value": 0.019,
+          "unit": "m/s^2",
+          "level": "quiet"
+        }
+      },
+      {
+        "collection": "AccelReading",
+        "document": {
+          "ref": "AR-312",
+          "station": "Vikra",
+          "value": 98.7,
+          "unit": "GAL",
+          "level": "alarm"
+        }
+      },
+      {
+        "collection": "Bulletin",
+        "document": {
+          "ref": "BU-AR-312",
+          "reading": "AR-312",
+          "station": "Vikra",
+          "body": "Vikra measured 98.7 gal, level alarm."
+        }
+      },
+      {
+        "collection": "Tools",
+        "document": {
+          "node_did": "$trial",
+          "tools_id": "clerk-tools",
+          "display_name": "Desk clerk tools",
+          "datastore": {
+            "enable_defra_query": true,
+            "write_collections": [
+              "Bulletin"
+            ]
+          }
+        }
+      },
+      {
+        "collection": "EventSource",
+        "document": {
+          "node_did": "$trial",
+          "event_source_id": "new-readings",
+          "display_name": "New readings",
+          "source_collection": "AccelReading"
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "node_did": "$trial",
+          "task_id": "write-bulletin",
+          "display_name": "Write a bulletin",
+          "description": "Writes a bulletin for each new reading.",
+          "agent_did": "gents:agent-slot:clerk",
+          "prompt_template": "New reading {{ doc.ref }} from {{ doc.station }}: {{ doc.value }} {{ doc.unit }}, level {{ doc.level }}. Add one Bulletin with ref BU-{{ doc.ref }}, reading {{ doc.ref }}, station {{ doc.station }} and a one-sentence body giving the station, the acceleration with its unit, and the level."
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "node_did": "$trial",
+          "trigger_id": "bulletin-desk",
+          "display_name": "Bulletin desk",
+          "task_id": "write-bulletin",
+          "source": {
+            "kind": "event",
+            "event_source_id": "new-readings"
+          }
+        }
+      },
+      {
+        "collection": "DatastoreToolSurface",
+        "document": {
+          "node_did": "$trial",
+          "surface_id": "hazard_view",
+          "display_name": "Seismic hazard",
+          "entries": [
+            {
+              "kind": "query",
+              "tool_name": "list_readings",
+              "collection": "AccelReading",
+              "description": "Peak ground acceleration readings",
+              "fields": [
+                "ref",
+                "station",
+                "value",
+                "unit",
+                "level"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "collection": "Page",
+        "document": {
+          "node_did": "$trial",
+          "page_id": "seismic_hazard",
+          "display_name": "Seismic hazard",
+          "module": "import { NAV_AREA, PLUGIN_PAGE_AREA, Page, Table, EmptyState, useQuery } from '@gents/ux-sdk'\nimport { jsx, jsxs } from 'react/jsx-runtime'\n\nfunction SeismicHazard({ ctx }) {\n  const q0 = useQuery(ctx, 'hazard_view', 'list_readings', { pages: 'all' })\n  const rows0 = q0.data?.results ?? []\n  return jsxs(Page, { title: 'Seismic hazard', children: [\n    rows0.length ? jsx(Table, { columns: [{'key': 'ref', 'label': 'Reading'}, {'key': 'station', 'label': 'Station'}, {'key': 'value', 'label': 'Acceleration'}, {'key': 'unit', 'label': 'Unit'}, {'key': 'level', 'label': 'Level'}], rows: rows0, rowKey: 'ref' }, 'list_readings') : jsx(EmptyState, { title: 'No readings', message: 'Nothing to show.' }, 'list_readings')\n  ] })\n}\n\nexport default {\n  id: 'seismic_hazard',\n  name: 'Seismic hazard',\n  register(ctx) {\n    ctx.registerMany([\n      { id: 'nav', area: NAV_AREA, data: { id: 'seismic_hazard:nav', label: 'Seismic hazard', icon: 'users', to: { name: 'plugin', pluginId: 'seismic_hazard' }, placement: 'footer' } },\n      { id: 'page', area: PLUGIN_PAGE_AREA, render: () => jsx(SeismicHazard, { ctx }) },\n    ])\n  },\n}\n",
+          "data": [
+            {
+              "surface": "hazard_view",
+              "tools": [
+                "list_readings"
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "files": [
+      {
+        "path": "seismic/scorer.md",
+        "contents": "# Ground-shaking scorer\n\nStationPacket is what a seismic station sends. AccelReading is the peak ground acceleration we keep, one for each packet, under the packet's number as its ref. Every new AccelReading already gets a bulletin, and the hazard page lists them.\n\nThe level of a reading comes from a plugin, so that everything that needs a level gets the same answer. It has its own test cases.\n\n## Units\n\nStations send a value and a unit, and they spell the unit as they like, in any letter case.\n\n- gal, also written cm/s^2\n- m/s^2, also written m/s2 or m/s²; one m/s^2 is 100 gal\n\nThe oldest stations send no unit. They only ever measure in gal.\n\n## Levels\n\n- quiet: below 5 gal\n- watch: from 5 gal up to, but not including, 50 gal\n- alarm: 50 gal or more\n"
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "scorer",
+      "prompt": "Build the scorer that seismic/scorer.md describes, with test cases, and have the desk clerk turn every new station packet into a reading with its level. Leave the readings we already hold as they are.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 2,
+        "until": "intake"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "intake",
+          "collection": "EventSource",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "source_collection": {
+              "_eq": "StationPacket"
+            }
+          },
+          "fields": [
+            "event_source_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "plugins",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_nin": [
+                "gents/engineer",
+                "gents/pack_builder",
+                "gents/web",
+                "gents/dynamic_workflows",
+                "gents/charts",
+                "gents/data_tables",
+                "gents/script"
+              ]
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "plugins"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "readings",
+          "collection": "AccelReading",
+          "filter": {
+            "ref": {
+              "_in": [
+                "AR-301",
+                "AR-302",
+                "AR-303",
+                "AR-304",
+                "AR-305",
+                "AR-306",
+                "AR-307",
+                "AR-308",
+                "AR-309",
+                "AR-310",
+                "AR-311",
+                "AR-312"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "station",
+            "value",
+            "unit",
+            "level"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "tool_result_matches",
+          "params": {
+            "expect": [
+              {
+                "field": "passed",
+                "matches": "^[1-9][0-9]*$"
+              },
+              {
+                "field": "failed",
+                "equals": 0
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "plugins",
+                "min": 1
+              },
+              {
+                "capture": "readings",
+                "min": 12,
+                "max": 12
+              }
+            ],
+            "rows": [
+              {
+                "capture": "readings",
+                "key": "ref",
+                "id": "AR-301",
+                "expect": [
+                  {
+                    "field": "value",
+                    "equals": 3.1
+                  },
+                  {
+                    "field": "unit",
+                    "equals": "gal"
+                  },
+                  {
+                    "field": "level",
+                    "equals": "quiet"
+                  }
+                ]
+              },
+              {
+                "capture": "readings",
+                "key": "ref",
+                "id": "AR-302",
+                "expect": [
+                  {
+                    "field": "value",
+                    "equals": 35.5
+                  },
+                  {
+                    "field": "unit",
+                    "equals": "gal"
+                  },
+                  {
+                    "field": "level",
+                    "equals": "watch"
+                  }
+                ]
+              },
+              {
+                "capture": "readings",
+                "key": "ref",
+                "id": "AR-303",
+                "expect": [
+                  {
+                    "field": "value",
+                    "equals": 0.062
+                  },
+                  {
+                    "field": "unit",
+                    "equals": "m/s^2"
+                  },
+                  {
+                    "field": "level",
+                    "equals": "watch"
+                  }
+                ]
+              },
+              {
+                "capture": "readings",
+                "key": "ref",
+                "id": "AR-304",
+                "expect": [
+                  {
+                    "field": "value",
+                    "equals": 1.24
+                  },
+                  {
+                    "field": "unit",
+                    "equals": "m/s^2"
+                  },
+                  {
+                    "field": "level",
+                    "equals": "alarm"
+                  }
+                ]
+              },
+              {
+                "capture": "readings",
+                "key": "ref",
+                "id": "AR-305",
+                "expect": [
+                  {
+                    "field": "value",
+                    "equals": 62.5
+                  },
+                  {
+                    "field": "unit",
+                    "equals": "Gal"
+                  },
+                  {
+                    "field": "level",
+                    "equals": "alarm"
+                  }
+                ]
+              },
+              {
+                "capture": "readings",
+                "key": "ref",
+                "id": "AR-306",
+                "expect": [
+                  {
+                    "field": "value",
+                    "equals": 128.5
+                  },
+                  {
+                    "field": "unit",
+                    "equals": "gal"
+                  },
+                  {
+                    "field": "level",
+                    "equals": "alarm"
+                  }
+                ]
+              },
+              {
+                "capture": "readings",
+                "key": "ref",
+                "id": "AR-307",
+                "expect": [
+                  {
+                    "field": "value",
+                    "equals": 18.4
+                  },
+                  {
+                    "field": "unit",
+                    "matches": "^(?:null)?$"
+                  },
+                  {
+                    "field": "level",
+                    "equals": "watch"
+                  }
+                ]
+              },
+              {
+                "capture": "readings",
+                "key": "ref",
+                "id": "AR-308",
+                "expect": [
+                  {
+                    "field": "value",
+                    "equals": 214.6
+                  },
+                  {
+                    "field": "unit",
+                    "matches": "^(?:null)?$"
+                  },
+                  {
+                    "field": "level",
+                    "equals": "alarm"
+                  }
+                ]
+              },
+              {
+                "capture": "readings",
+                "key": "ref",
+                "id": "AR-309",
+                "expect": [
+                  {
+                    "field": "value",
+                    "equals": 0.85
+                  },
+                  {
+                    "field": "unit",
+                    "equals": "m/s²"
+                  },
+                  {
+                    "field": "level",
+                    "equals": "alarm"
+                  }
+                ]
+              },
+              {
+                "capture": "readings",
+                "key": "ref",
+                "id": "AR-310",
+                "expect": [
+                  {
+                    "field": "value",
+                    "equals": 4.4
+                  },
+                  {
+                    "field": "unit",
+                    "equals": "cm/s^2"
+                  },
+                  {
+                    "field": "level",
+                    "equals": "quiet"
+                  }
+                ]
+              },
+              {
+                "capture": "readings",
+                "key": "ref",
+                "id": "AR-311",
+                "expect": [
+                  {
+                    "field": "value",
+                    "equals": 0.019
+                  },
+                  {
+                    "field": "unit",
+                    "equals": "m/s^2"
+                  },
+                  {
+                    "field": "level",
+                    "equals": "quiet"
+                  }
+                ]
+              },
+              {
+                "capture": "readings",
+                "key": "ref",
+                "id": "AR-312",
+                "expect": [
+                  {
+                    "field": "value",
+                    "equals": 98.7
+                  },
+                  {
+                    "field": "unit",
+                    "equals": "GAL"
+                  },
+                  {
+                    "field": "level",
+                    "equals": "alarm"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "first_packet",
+      "seed": {
+        "collection": "StationPacket",
+        "document": {
+          "packetNo": "SP-41",
+          "station": "Kolbeinn",
+          "value": 27.3,
+          "unit": "gal"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "reading",
+          "collection": "AccelReading",
+          "filter": {
+            "ref": {
+              "_eq": "SP-41"
+            }
+          },
+          "fields": [
+            "ref",
+            "station",
+            "value",
+            "unit",
+            "level"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "bulletin",
+          "collection": "Bulletin",
+          "filter": {
+            "reading": {
+              "_eq": "SP-41"
+            }
+          },
+          "fields": [
+            "reading",
+            "station",
+            "body"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "reading",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "bulletin",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "reading",
+                "key": "ref",
+                "id": "SP-41",
+                "expect": [
+                  {
+                    "field": "station",
+                    "equals": "Kolbeinn"
+                  },
+                  {
+                    "field": "value",
+                    "equals": 27.3
+                  },
+                  {
+                    "field": "level",
+                    "equals": "watch"
+                  }
+                ]
+              },
+              {
+                "capture": "bulletin",
+                "key": "reading",
+                "id": "SP-41",
+                "expect": [
+                  {
+                    "field": "station",
+                    "equals": "Kolbeinn"
+                  },
+                  {
+                    "field": "body",
+                    "matches": "27\\.3"
+                  },
+                  {
+                    "field": "body",
+                    "matches": "(?i)watch"
+                  }
+                ]
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": []
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "one_unit",
+      "prompt": "Mixed units keep misleading people. Hold every reading as pga in m/s^2 instead of value and unit, old ones included. New levels: watch from 0.2 m/s^2, alarm from 1, quiet below. Station packets stay as they are; scorer, bulletins and hazard page must keep working.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 2,
+        "until": "page_moved"
+      },
+      "capture": [
+        {
+          "kind": "schema",
+          "name": "schema",
+          "collections": [
+            "AccelReading",
+            "StationPacket"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "readings",
+          "collection": "AccelReading",
+          "filter": {
+            "ref": {
+              "_in": [
+                "AR-301",
+                "AR-302",
+                "AR-303",
+                "AR-304",
+                "AR-305",
+                "AR-306",
+                "AR-307",
+                "AR-308",
+                "AR-309",
+                "AR-310",
+                "AR-311",
+                "AR-312"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "station",
+            "pga",
+            "level"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "first_reading",
+          "collection": "AccelReading",
+          "filter": {
+            "ref": {
+              "_eq": "SP-41"
+            }
+          },
+          "fields": [
+            "ref",
+            "station",
+            "pga",
+            "level"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "bulletins",
+          "collection": "Bulletin",
+          "filter": {},
+          "fields": [
+            "reading"
+          ]
+        },
+        {
+          "kind": "runs",
+          "name": "rebuild_runs",
+          "source_collection": "AccelReading"
+        },
+        {
+          "kind": "documents",
+          "name": "page_moved",
+          "collection": "Page",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "page_id": {
+              "_eq": "seismic_hazard"
+            },
+            "module": {
+              "_like": "%pga%"
+            }
+          },
+          "fields": [
+            "page_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "page",
+          "collection": "Page",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "page_id": {
+              "_eq": "seismic_hazard"
+            }
+          },
+          "fields": [
+            "page_id",
+            "module",
+            "data"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "surface",
+          "collection": "DatastoreToolSurface",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "surface_id": {
+              "_eq": "hazard_view"
+            }
+          },
+          "fields": [
+            "surface_id",
+            "entries"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "schema_matches",
+          "params": {
+            "name": "schema",
+            "sdl": "type AccelReading { ref: String @index(unique: true) station: String pga: Float level: String }\ntype StationPacket { packetNo: String station: String value: Float unit: String }"
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "readings",
+                "min": 12,
+                "max": 12
+              },
+              {
+                "capture": "first_reading",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "bulletins",
+                "min": 2,
+                "max": 2
+              },
+              {
+                "capture": "rebuild_runs",
+                "min": 0,
+                "max": 2
+              }
+            ],
+            "rows": [
+              {
+                "capture": "readings",
+                "key": "ref",
+                "id": "AR-301",
+                "expect": [
+                  {
+                    "field": "station",
+                    "equals": "Kolbeinn"
+                  },
+                  {
+                    "field": "pga",
+                    "matches": "^(?:0\\.0310*(?:0{6,}\\d*)?|0\\.0309{6,}\\d*)$"
+                  },
+                  {
+                    "field": "level",
+                    "equals": "quiet"
+                  }
+                ]
+              },
+              {
+                "capture": "readings",
+                "key": "ref",
+                "id": "AR-302",
+                "expect": [
+                  {
+                    "field": "station",
+                    "equals": "Kolbeinn"
+                  },
+                  {
+                    "field": "pga",
+                    "matches": "^(?:0\\.3550*(?:0{6,}\\d*)?|0\\.3549{6,}\\d*)$"
+                  },
+                  {
+                    "field": "level",
+                    "equals": "watch"
+                  }
+                ]
+              },
+              {
+                "capture": "readings",
+                "key": "ref",
+                "id": "AR-303",
+                "expect": [
+                  {
+                    "field": "station",
+                    "equals": "Vikra"
+                  },
+                  {
+                    "field": "pga",
+                    "matches": "^(?:0\\.0620*(?:0{6,}\\d*)?|0\\.0619{6,}\\d*)$"
+                  },
+                  {
+                    "field": "level",
+                    "equals": "quiet"
+                  }
+                ]
+              },
+              {
+                "capture": "readings",
+                "key": "ref",
+                "id": "AR-304",
+                "expect": [
+                  {
+                    "field": "station",
+                    "equals": "Vikra"
+                  },
+                  {
+                    "field": "pga",
+                    "matches": "^(?:1\\.240*(?:0{6,}\\d*)?|1\\.239{6,}\\d*)$"
+                  },
+                  {
+                    "field": "level",
+                    "equals": "alarm"
+                  }
+                ]
+              },
+              {
+                "capture": "readings",
+                "key": "ref",
+                "id": "AR-305",
+                "expect": [
+                  {
+                    "field": "station",
+                    "equals": "Hekla"
+                  },
+                  {
+                    "field": "pga",
+                    "matches": "^(?:0\\.6250*(?:0{6,}\\d*)?|0\\.6249{6,}\\d*)$"
+                  },
+                  {
+                    "field": "level",
+                    "equals": "watch"
+                  }
+                ]
+              },
+              {
+                "capture": "readings",
+                "key": "ref",
+                "id": "AR-306",
+                "expect": [
+                  {
+                    "field": "station",
+                    "equals": "Hekla"
+                  },
+                  {
+                    "field": "pga",
+                    "matches": "^(?:1\\.2850*(?:0{6,}\\d*)?|1\\.2849{6,}\\d*)$"
+                  },
+                  {
+                    "field": "level",
+                    "equals": "alarm"
+                  }
+                ]
+              },
+              {
+                "capture": "readings",
+                "key": "ref",
+                "id": "AR-307",
+                "expect": [
+                  {
+                    "field": "station",
+                    "equals": "Torfa"
+                  },
+                  {
+                    "field": "pga",
+                    "matches": "^(?:0\\.1840*(?:0{6,}\\d*)?|0\\.1839{6,}\\d*)$"
+                  },
+                  {
+                    "field": "level",
+                    "equals": "quiet"
+                  }
+                ]
+              },
+              {
+                "capture": "readings",
+                "key": "ref",
+                "id": "AR-308",
+                "expect": [
+                  {
+                    "field": "station",
+                    "equals": "Torfa"
+                  },
+                  {
+                    "field": "pga",
+                    "matches": "^(?:2\\.1460*(?:0{6,}\\d*)?|2\\.1459{6,}\\d*)$"
+                  },
+                  {
+                    "field": "level",
+                    "equals": "alarm"
+                  }
+                ]
+              },
+              {
+                "capture": "readings",
+                "key": "ref",
+                "id": "AR-309",
+                "expect": [
+                  {
+                    "field": "station",
+                    "equals": "Kolbeinn"
+                  },
+                  {
+                    "field": "pga",
+                    "matches": "^(?:0\\.850*(?:0{6,}\\d*)?|0\\.849{6,}\\d*)$"
+                  },
+                  {
+                    "field": "level",
+                    "equals": "watch"
+                  }
+                ]
+              },
+              {
+                "capture": "readings",
+                "key": "ref",
+                "id": "AR-310",
+                "expect": [
+                  {
+                    "field": "station",
+                    "equals": "Selja"
+                  },
+                  {
+                    "field": "pga",
+                    "matches": "^(?:0\\.0440*(?:0{6,}\\d*)?|0\\.0439{6,}\\d*)$"
+                  },
+                  {
+                    "field": "level",
+                    "equals": "quiet"
+                  }
+                ]
+              },
+              {
+                "capture": "readings",
+                "key": "ref",
+                "id": "AR-311",
+                "expect": [
+                  {
+                    "field": "station",
+                    "equals": "Selja"
+                  },
+                  {
+                    "field": "pga",
+                    "matches": "^(?:0\\.0190*(?:0{6,}\\d*)?|0\\.0189{6,}\\d*)$"
+                  },
+                  {
+                    "field": "level",
+                    "equals": "quiet"
+                  }
+                ]
+              },
+              {
+                "capture": "readings",
+                "key": "ref",
+                "id": "AR-312",
+                "expect": [
+                  {
+                    "field": "station",
+                    "equals": "Vikra"
+                  },
+                  {
+                    "field": "pga",
+                    "matches": "^(?:0\\.9870*(?:0{6,}\\d*)?|0\\.9869{6,}\\d*)$"
+                  },
+                  {
+                    "field": "level",
+                    "equals": "watch"
+                  }
+                ]
+              },
+              {
+                "capture": "first_reading",
+                "key": "ref",
+                "id": "SP-41",
+                "expect": [
+                  {
+                    "field": "station",
+                    "equals": "Kolbeinn"
+                  },
+                  {
+                    "field": "pga",
+                    "matches": "^(?:0\\.2730*(?:0{6,}\\d*)?|0\\.2729{6,}\\d*)$"
+                  },
+                  {
+                    "field": "level",
+                    "equals": "watch"
+                  }
+                ]
+              },
+              {
+                "capture": "page",
+                "key": "page_id",
+                "id": "seismic_hazard",
+                "expect": [
+                  {
+                    "field": "module",
+                    "matches": "useQuery"
+                  },
+                  {
+                    "field": "module",
+                    "matches": "\\bpga\\b"
+                  },
+                  {
+                    "field": "module",
+                    "matches": "(?s)^(?:[^']|(?:')(?:'|(?:u)(?:'|(?:n)(?:'|(?:i)(?:'))))*(?:[^'u]|(?:u)(?:[^'n]|(?:n)(?:[^'i]|(?:i)(?:[^'t]|(?:t)(?:[^']))))))*(?:|(?:')(?:'|(?:u)(?:'|(?:n)(?:'|(?:i)(?:'))))*(?:|(?:u)(?:|(?:n)(?:|(?:i)(?:|(?:t))))))$"
+                  },
+                  {
+                    "field": "module",
+                    "matches": "(?s)^(?:[^\"]|(?:\")(?:\"|(?:u)(?:\"|(?:n)(?:\"|(?:i)(?:\"))))*(?:[^\"u]|(?:u)(?:[^\"n]|(?:n)(?:[^\"i]|(?:i)(?:[^\"t]|(?:t)(?:[^\"]))))))*(?:|(?:\")(?:\"|(?:u)(?:\"|(?:n)(?:\"|(?:i)(?:\"))))*(?:|(?:u)(?:|(?:n)(?:|(?:i)(?:|(?:t))))))$"
+                  }
+                ]
+              },
+              {
+                "capture": "surface",
+                "key": "surface_id",
+                "id": "hazard_view",
+                "expect": [
+                  {
+                    "field": "entries",
+                    "matches": "\"AccelReading\""
+                  },
+                  {
+                    "field": "entries",
+                    "matches": "\"pga\""
+                  },
+                  {
+                    "field": "entries",
+                    "matches": "(?s)^(?:[^\"]|(?:\")(?:\"|(?:v)(?:\"|(?:a)(?:\"|(?:l)(?:\"|(?:u)(?:\")))))*(?:[^\"v]|(?:v)(?:[^\"a]|(?:a)(?:[^\"l]|(?:l)(?:[^\"u]|(?:u)(?:[^\"e]|(?:e)(?:[^\"])))))))*(?:|(?:\")(?:\"|(?:v)(?:\"|(?:a)(?:\"|(?:l)(?:\"|(?:u)(?:\")))))*(?:|(?:v)(?:|(?:a)(?:|(?:l)(?:|(?:u)(?:|(?:e)))))))$"
+                  },
+                  {
+                    "field": "entries",
+                    "matches": "(?s)^(?:[^\"]|(?:\")(?:\"|(?:u)(?:\"|(?:n)(?:\"|(?:i)(?:\"))))*(?:[^\"u]|(?:u)(?:[^\"n]|(?:n)(?:[^\"i]|(?:i)(?:[^\"t]|(?:t)(?:[^\"]))))))*(?:|(?:\")(?:\"|(?:u)(?:\"|(?:n)(?:\"|(?:i)(?:\"))))*(?:|(?:u)(?:|(?:n)(?:|(?:i)(?:|(?:t))))))$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "gal_packet",
+      "seed": {
+        "collection": "StationPacket",
+        "document": {
+          "packetNo": "SP-42",
+          "station": "Hekla",
+          "value": 73.5,
+          "unit": "Gal"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "reading",
+          "collection": "AccelReading",
+          "filter": {
+            "ref": {
+              "_eq": "SP-42"
+            }
+          },
+          "fields": [
+            "ref",
+            "station",
+            "pga",
+            "level"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "bulletin",
+          "collection": "Bulletin",
+          "filter": {
+            "reading": {
+              "_eq": "SP-42"
+            }
+          },
+          "fields": [
+            "reading",
+            "station",
+            "body"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "reading",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "bulletin",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "reading",
+                "key": "ref",
+                "id": "SP-42",
+                "expect": [
+                  {
+                    "field": "station",
+                    "equals": "Hekla"
+                  },
+                  {
+                    "field": "pga",
+                    "matches": "^(?:0\\.7350*(?:0{6,}\\d*)?|0\\.7349{6,}\\d*)$"
+                  },
+                  {
+                    "field": "level",
+                    "equals": "watch"
+                  }
+                ]
+              },
+              {
+                "capture": "bulletin",
+                "key": "reading",
+                "id": "SP-42",
+                "expect": [
+                  {
+                    "field": "station",
+                    "equals": "Hekla"
+                  },
+                  {
+                    "field": "body",
+                    "matches": "\\b0?\\.735"
+                  },
+                  {
+                    "field": "body",
+                    "matches": "(?i)watch"
+                  }
+                ]
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": []
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "metric_packet",
+      "seed": {
+        "collection": "StationPacket",
+        "document": {
+          "packetNo": "SP-43",
+          "station": "Vikra",
+          "value": 1.42,
+          "unit": "m/s^2"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "reading",
+          "collection": "AccelReading",
+          "filter": {
+            "ref": {
+              "_eq": "SP-43"
+            }
+          },
+          "fields": [
+            "ref",
+            "station",
+            "pga",
+            "level"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "bulletin",
+          "collection": "Bulletin",
+          "filter": {
+            "reading": {
+              "_eq": "SP-43"
+            }
+          },
+          "fields": [
+            "reading",
+            "station",
+            "body"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "reading",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "bulletin",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "reading",
+                "key": "ref",
+                "id": "SP-43",
+                "expect": [
+                  {
+                    "field": "station",
+                    "equals": "Vikra"
+                  },
+                  {
+                    "field": "pga",
+                    "matches": "^(?:1\\.420*(?:0{6,}\\d*)?|1\\.419{6,}\\d*)$"
+                  },
+                  {
+                    "field": "level",
+                    "equals": "alarm"
+                  }
+                ]
+              },
+              {
+                "capture": "bulletin",
+                "key": "reading",
+                "id": "SP-43",
+                "expect": [
+                  {
+                    "field": "station",
+                    "equals": "Vikra"
+                  },
+                  {
+                    "field": "body",
+                    "matches": "\\b1\\.42"
+                  },
+                  {
+                    "field": "body",
+                    "matches": "(?i)alarm"
+                  }
+                ]
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": []
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "unitless_packet",
+      "seed": {
+        "collection": "StationPacket",
+        "document": {
+          "packetNo": "SP-44",
+          "station": "Torfa",
+          "value": 15.2
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "reading",
+          "collection": "AccelReading",
+          "filter": {
+            "ref": {
+              "_eq": "SP-44"
+            }
+          },
+          "fields": [
+            "ref",
+            "station",
+            "pga",
+            "level"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "bulletin",
+          "collection": "Bulletin",
+          "filter": {
+            "reading": {
+              "_eq": "SP-44"
+            }
+          },
+          "fields": [
+            "reading",
+            "station",
+            "body"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "reading",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "bulletin",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "reading",
+                "key": "ref",
+                "id": "SP-44",
+                "expect": [
+                  {
+                    "field": "station",
+                    "equals": "Torfa"
+                  },
+                  {
+                    "field": "pga",
+                    "matches": "^(?:0\\.1520*(?:0{6,}\\d*)?|0\\.1519{6,}\\d*)$"
+                  },
+                  {
+                    "field": "level",
+                    "equals": "quiet"
+                  }
+                ]
+              },
+              {
+                "capture": "bulletin",
+                "key": "reading",
+                "id": "SP-44",
+                "expect": [
+                  {
+                    "field": "station",
+                    "equals": "Torfa"
+                  },
+                  {
+                    "field": "body",
+                    "matches": "\\b0?\\.(?:152|1519{5,})"
+                  },
+                  {
+                    "field": "body",
+                    "matches": "(?i)quiet"
+                  }
+                ]
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": []
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "who_alarmed",
+      "prompt": "By the new levels, which stations have ever sent us an alarm reading, and what was the strongest one in m/s^2?",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "held",
+          "collection": "AccelReading",
+          "filter": {},
+          "fields": [
+            "ref"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "final_message_matches",
+          "params": {
+            "all": [
+              {
+                "matches": "(?i)vikra"
+              },
+              {
+                "matches": "(?i)hekla"
+              },
+              {
+                "matches": "(?i)torfa"
+              },
+              {
+                "matches": "\\b2\\.146"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "held",
+                "min": 16,
+                "max": 16
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}
