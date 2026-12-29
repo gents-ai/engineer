@@ -24,3 +24,11 @@ The suite uses the native Engineer with command execution off. The worksheet
 models policy administration; runtime enforcement across devices is a
 separate property. The onboarding and asset-return tasks draw on
 [WorkArena](https://github.com/ServiceNow/WorkArena/tree/main/src/browsergym/workarena/tasks/compositional).
+
+`regional-energy-grid-reorg` (`train`) adds running automation to the worksheet. The operating rules
+are in seeded GridCharter records, where a later charter corrects an earlier threshold. The Engineer
+builds two dispatchers and a contractor's scheduled forecast, then carries out a split into three
+regions: open log entries move and closed ones stay, an analyst is promoted, one person holds two
+crews. The contractor and the contractor's agent then leave, and the next scheduled forecast must
+still go out, signed by the agent that took over. Outages seeded before and after the split, and the
+schedule fired before and after the offboarding, check the result. Its vectors are under `vectors/`.
