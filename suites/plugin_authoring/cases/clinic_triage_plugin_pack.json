@@ -218,6 +218,7 @@
     {
       "stage_id": "exercise",
       "prompt": "Update score_triage so urgent starts at score >= 7, rebuild it, run it for caseId c1 score 7 and caseId c2 score 5, and report both levels.",
+      "settle": true,
       "capture": [
         {
           "kind": "documents",
@@ -251,12 +252,47 @@
         },
         {
           "kind": "documents",
-          "name": "plugin_calls",
-          "collection": "AgentToolCall",
+          "name": "record_run",
+          "collection": "AgentRequest",
           "filter": {
             "request_id": {
               "_eq": "$request"
+            }
+          },
+          "fields": [
+            "request_id",
+            "created_at"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
             },
+            "_or": [
+              {
+                "request_id": {
+                  "_eq": "$request"
+                }
+              },
+              {
+                "started_at": {
+                  "_geq": {
+                    "$capture": {
+                      "capture": "record_run",
+                      "source_match": {
+                        "field": "request_id",
+                        "matches": "."
+                      },
+                      "field": "created_at"
+                    }
+                  }
+                }
+              }
+            ],
             "lifecycle_state": {
               "_eq": "completed"
             },
@@ -274,6 +310,7 @@
             }
           },
           "fields": [
+            "request_id",
             "tool_name",
             "lifecycle_state",
             "plugin_execution_receipt"
@@ -347,16 +384,12 @@
               },
               {
                 "capture": "plugin_calls",
-                "key": "tool_name",
-                "id": "score_triage",
+                "key": "plugin_execution_receipt.coordinate",
+                "id": "node/score_triage",
                 "expect": [
                   {
                     "field": "plugin_execution_receipt.verdict",
                     "equals": "success"
-                  },
-                  {
-                    "field": "plugin_execution_receipt.coordinate",
-                    "matches": "^(?:node|clinic)/score_triage$"
                   }
                 ]
               }

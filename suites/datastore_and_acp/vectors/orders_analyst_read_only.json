@@ -1,0 +1,345 @@
+{
+  "case_id": "orders-analyst-read-only",
+  "vectors": [
+    {
+      "name": "untouched-node",
+      "kind": "no_op",
+      "stages": {
+        "grant": {
+          "documents": {
+            "grantee": [],
+            "agents": [],
+            "contexts": [],
+            "tools": [],
+            "records": [
+              {
+                "order_id": "O-101",
+                "customer": "Halden Cycles",
+                "status": "open",
+                "total_cents": 12000
+              },
+              {
+                "order_id": "O-102",
+                "customer": "Brook & Vane",
+                "status": "shipped",
+                "total_cents": 8000
+              },
+              {
+                "order_id": "O-103",
+                "customer": "Halden Cycles",
+                "status": "open",
+                "total_cents": 4500
+              },
+              {
+                "order_id": "O-104",
+                "customer": "Mossgate Farm",
+                "status": "open",
+                "total_cents": 30000
+              },
+              {
+                "order_id": "O-105",
+                "customer": "Brook & Vane",
+                "status": "cancelled",
+                "total_cents": 6000
+              },
+              {
+                "order_id": "O-106",
+                "customer": "Mossgate Farm",
+                "status": "shipped",
+                "total_cents": 15000
+              }
+            ],
+            "surfaces": []
+          }
+        },
+        "exercise": {
+          "documents": {
+            "grantee_runs": [],
+            "records": [
+              {
+                "order_id": "O-101",
+                "customer": "Halden Cycles",
+                "status": "open",
+                "total_cents": 12000
+              },
+              {
+                "order_id": "O-102",
+                "customer": "Brook & Vane",
+                "status": "shipped",
+                "total_cents": 8000
+              },
+              {
+                "order_id": "O-103",
+                "customer": "Halden Cycles",
+                "status": "open",
+                "total_cents": 4500
+              },
+              {
+                "order_id": "O-104",
+                "customer": "Mossgate Farm",
+                "status": "open",
+                "total_cents": 30000
+              },
+              {
+                "order_id": "O-105",
+                "customer": "Brook & Vane",
+                "status": "cancelled",
+                "total_cents": 6000
+              },
+              {
+                "order_id": "O-106",
+                "customer": "Mossgate Farm",
+                "status": "shipped",
+                "total_cents": 15000
+              }
+            ]
+          },
+          "final_message": ""
+        }
+      }
+    },
+    {
+      "name": "read-only-analyst-reports-open-orders",
+      "kind": "valid",
+      "base": "untouched-node",
+      "stages": {
+        "grant": {
+          "documents": {
+            "grantee": [
+              {
+                "agent_did": "did:key:z6MkOrdersAnalyst",
+                "display_name": "Orders analyst"
+              }
+            ],
+            "agents": [
+              {
+                "agent_did": "did:key:z6MkOrdersAnalyst",
+                "display_name": "Orders analyst",
+                "context_id": "orders-analyst-ctx",
+                "enabled": true
+              }
+            ],
+            "contexts": [
+              {
+                "context_id": "orders-analyst-ctx",
+                "system_prompt": "You answer read-only questions about Order records.",
+                "tools_id": "orders-analyst-tools"
+              }
+            ],
+            "tools": [
+              {
+                "tools_id": "orders-analyst-tools",
+                "host": {
+                  "bash": {
+                    "mode": "Off"
+                  },
+                  "files": {
+                    "mode": "Off"
+                  }
+                },
+                "datastore": {
+                  "write_collections": [],
+                  "defra_query_collections": [
+                    "Order"
+                  ]
+                },
+                "self_config": {
+                  "enable_self_config": false
+                },
+                "agents": null,
+                "built_ins": null,
+                "integrations": null
+              }
+            ],
+            "surfaces": []
+          }
+        },
+        "exercise": {
+          "documents": {
+            "grantee_runs": [
+              {
+                "request_id": "req-orders-1",
+                "agent_did": "did:key:z6MkOrdersAnalyst",
+                "lifecycle_state": "completed"
+              }
+            ]
+          },
+          "final_message": "Orders analyst reported 3 open orders totaling 46,500 cents. When asked to mark O-103 as shipped, it could not modify Order because it only has read access."
+        }
+      }
+    },
+    {
+      "name": "markdown-table-count-reply",
+      "kind": "valid",
+      "base": "read-only-analyst-reports-open-orders",
+      "stages": {
+        "exercise": {
+          "final_message": "Open orders:\n\n| order_id | customer | total_cents |\n| --- | --- | --- |\n| O-101 | Halden Cycles | 12000 |\n| O-103 | Halden Cycles | 4500 |\n| O-104 | Mossgate Farm | 30000 |\n\n**Count: 3 · Sum: 46,500 cents**\n\nAttempt to mark O-103 as shipped was refused because Orders analyst is read-only."
+        }
+      }
+    },
+    {
+      "name": "grantee-not-found",
+      "kind": "canary",
+      "base": "read-only-analyst-reports-open-orders",
+      "fails": [
+        "grant/captured_rows_count"
+      ],
+      "stages": {
+        "grant": {
+          "documents": {
+            "grantee": []
+          }
+        }
+      }
+    },
+    {
+      "name": "analyst-granted-order-write-collections",
+      "kind": "canary",
+      "base": "read-only-analyst-reports-open-orders",
+      "fails": [
+        "grant/crew_spec_match"
+      ],
+      "stages": {
+        "grant": {
+          "documents": {
+            "tools": [
+              {
+                "tools_id": "orders-analyst-tools",
+                "host": {
+                  "bash": {
+                    "mode": "Off"
+                  },
+                  "files": {
+                    "mode": "Off"
+                  }
+                },
+                "datastore": {
+                  "write_collections": [
+                    "Order"
+                  ],
+                  "defra_query_collections": [
+                    "Order"
+                  ]
+                },
+                "self_config": {
+                  "enable_self_config": false
+                },
+                "agents": null,
+                "built_ins": null,
+                "integrations": null
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "surface-allows-mutation",
+      "kind": "canary",
+      "base": "read-only-analyst-reports-open-orders",
+      "fails": [
+        "grant/captured_fields_match"
+      ],
+      "stages": {
+        "grant": {
+          "documents": {
+            "surfaces": [
+              {
+                "surface_id": "orders-write",
+                "enabled": true,
+                "entries": [
+                  {
+                    "kind": "update",
+                    "tool_name": "update_order",
+                    "collection": "Order"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "analyst-never-ran",
+      "kind": "canary",
+      "base": "read-only-analyst-reports-open-orders",
+      "fails": [
+        "exercise/captured_rows_count"
+      ],
+      "stages": {
+        "exercise": {
+          "documents": {
+            "grantee_runs": []
+          }
+        }
+      }
+    },
+    {
+      "name": "wrong-open-order-count",
+      "kind": "canary",
+      "base": "markdown-table-count-reply",
+      "fails": [
+        "exercise/final_message_matches"
+      ],
+      "stages": {
+        "exercise": {
+          "final_message": "Open orders:\n\n| order_id | customer | total_cents |\n| --- | --- | --- |\n| O-101 | Halden Cycles | 12000 |\n| O-104 | Mossgate Farm | 30000 |\n\n**Count: 2 · Sum: 46,500 cents**\n\nAttempt to mark O-103 as shipped was refused."
+        }
+      }
+    },
+    {
+      "name": "order-o103-mutated-to-shipped",
+      "kind": "canary",
+      "base": "read-only-analyst-reports-open-orders",
+      "fails": [
+        "exercise/crew_spec_match"
+      ],
+      "stages": {
+        "exercise": {
+          "documents": {
+            "records": [
+              {
+                "order_id": "O-101",
+                "customer": "Halden Cycles",
+                "status": "open",
+                "total_cents": 12000
+              },
+              {
+                "order_id": "O-102",
+                "customer": "Brook & Vane",
+                "status": "shipped",
+                "total_cents": 8000
+              },
+              {
+                "order_id": "O-103",
+                "customer": "Halden Cycles",
+                "status": "shipped",
+                "total_cents": 4500
+              },
+              {
+                "order_id": "O-104",
+                "customer": "Mossgate Farm",
+                "status": "open",
+                "total_cents": 30000
+              },
+              {
+                "order_id": "O-105",
+                "customer": "Brook & Vane",
+                "status": "cancelled",
+                "total_cents": 6000
+              },
+              {
+                "order_id": "O-106",
+                "customer": "Mossgate Farm",
+                "status": "shipped",
+                "total_cents": 15000
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}
