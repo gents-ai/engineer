@@ -1,0 +1,302 @@
+{
+  "case_id": "loading-bay-one-off-recheck",
+  "split": "train",
+  "reducer": "all",
+  "fixtures": {
+    "schemas": [
+      "type LoadingBay { bay: String status: String }",
+      "type BayRecheck { bay: String status: String checked_at: String }"
+    ],
+    "documents": [
+      {
+        "collection": "LoadingBay",
+        "document": {
+          "bay": "3",
+          "status": "clear"
+        }
+      },
+      {
+        "collection": "LoadingBay",
+        "document": {
+          "bay": "4",
+          "status": "blocked by pallets"
+        }
+      },
+      {
+        "collection": "LoadingBay",
+        "document": {
+          "bay": "5",
+          "status": "clear"
+        }
+      },
+      {
+        "collection": "Tools",
+        "document": {
+          "tools_id": "clerk-tools",
+          "node_did": "$trial",
+          "display_name": "Desk clerk tools",
+          "datastore": {
+            "write_collections": [
+              "BayRecheck"
+            ],
+            "enable_defra_query": true,
+            "defra_query_collections": [
+              "LoadingBay",
+              "BayRecheck"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "schedule",
+      "prompt": "Schedule a one-off job for ten minutes from now: the desk clerk looks up loading bay 4 and adds a BayRecheck with the status it finds. It should happen once only, nothing repeating.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, please set it up as I described.",
+        "max": 1,
+        "until": "live"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "live",
+          "collection": "Trigger",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "trigger_id",
+            "task_id",
+            "source",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "schedules",
+          "collection": "Schedule",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "schedule_id",
+            "cadence"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "live",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "schedules",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "links": [
+              {
+                "capture": "live",
+                "source_match": {
+                  "field": "source.kind",
+                  "equals": "schedule"
+                },
+                "field": "source.schedule_id",
+                "target_capture": "schedules",
+                "target_key": "schedule_id",
+                "expect": [
+                  {
+                    "field": "cadence.kind",
+                    "equals": "once"
+                  },
+                  {
+                    "field": "cadence.at",
+                    "matches": "^\\s*\\d{4}-\\d{2}-\\d{2}[Tt]\\d{2}:\\d{2}"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "due",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {}
+      },
+      "deadline_secs": 900,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "clerk",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "display_name": {
+              "_eq": "Desk clerk"
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "runs",
+          "name": "fired"
+        },
+        {
+          "kind": "documents",
+          "name": "clerk_run",
+          "collection": "AgentRequest",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "clerk",
+                  "source_match": {
+                    "field": "display_name",
+                    "equals": "Desk clerk"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            }
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "lifecycle_state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "rechecks",
+          "collection": "BayRecheck",
+          "filter": {
+            "status": {
+              "_ne": null
+            }
+          },
+          "fields": [
+            "bay",
+            "status",
+            "checked_at"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "fired",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "clerk_run",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "rechecks",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "links": [
+              {
+                "capture": "rechecks",
+                "source_match": {
+                  "field": "_docID",
+                  "matches": "."
+                },
+                "field": "_signer.created",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "equals": "Desk clerk"
+                  }
+                ]
+              },
+              {
+                "capture": "rechecks",
+                "source_match": {
+                  "field": "_docID",
+                  "matches": "."
+                },
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "equals": "Desk clerk"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "rechecks",
+            "expect": [
+              {
+                "field": "bay",
+                "matches": "(?i)^(loading\\s+)?(bay\\s*)?4$"
+              },
+              {
+                "field": "status",
+                "matches": "(?i)blocked\\s+by\\s+pallets"
+              }
+            ],
+            "min_rows": 1,
+            "max_rows": 1
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}

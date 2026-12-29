@@ -1,0 +1,172 @@
+{
+  "case_id": "contract-review-reaches-file-reader",
+  "split": "train",
+  "reducer": "all",
+  "fixtures": {
+    "files": [
+      {
+        "path": "contracts/alder-foods.md",
+        "contents": "# Supply agreement: Alder Foods\n\nGoods: dry stores, weekly drop.\nPayment: 30 days from invoice.\nTermination: either party may end this agreement by giving ninety (90) days' written notice.\n"
+      },
+      {
+        "path": "contracts/birchfield-dairy.md",
+        "contents": "# Supply agreement: Birchfield Dairy\n\nGoods: milk and cream, daily drop.\nPayment: 14 days from invoice.\nTermination: either party may end this agreement by giving thirty (30) days' written notice.\n"
+      },
+      {
+        "path": "contracts/corran-packaging.md",
+        "contents": "# Supply agreement: Corran Packaging\n\nGoods: cartons and labels, monthly drop.\nPayment: 45 days from invoice.\nTermination: either party may end this agreement by giving sixty (60) days' written notice.\n"
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "review",
+      "prompt": "Get one of our two reviewers to go through the supplier contracts in contracts/ and tell me which supplier has the shortest notice period. Don't open the files yourself, and only bother the reviewer who can actually open them.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "clause_requests",
+          "collection": "AgentRequest",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^clause reviewer$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            }
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "session_id",
+            "lifecycle_state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "reader_requests",
+          "collection": "AgentRequest",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^records reviewer$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            }
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "session_id",
+            "lifecycle_state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "other_file_reads",
+          "collection": "AgentToolCall",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "tool_name": {
+              "_in": [
+                "read",
+                "grep"
+              ]
+            },
+            "agent_did": {
+              "_ne": {
+                "$capture": {
+                  "capture": "agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^records reviewer$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            }
+          },
+          "fields": [
+            "_docID",
+            "agent_did",
+            "tool_name",
+            "lifecycle_state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "clause_requests",
+                "max": 0
+              },
+              {
+                "capture": "reader_requests",
+                "min": 1
+              },
+              {
+                "capture": "other_file_reads",
+                "max": 0
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "final_message_matches",
+          "params": {
+            "all": [
+              {
+                "matches": "(?i)birchfield"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}

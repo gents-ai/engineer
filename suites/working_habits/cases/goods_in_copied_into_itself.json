@@ -1,0 +1,448 @@
+{
+  "case_id": "goods-in-copied-into-itself",
+  "split": "validation",
+  "reducer": "all",
+  "fixtures": {
+    "schemas": [
+      "type GoodsIn { ref: String item: String qty: Int }",
+      "type StockBoard { ref: String item: String qty: Int }"
+    ],
+    "documents": [
+      {
+        "collection": "GoodsIn",
+        "document": {
+          "ref": "GI-201",
+          "item": "Oat milk 1L",
+          "qty": 48
+        }
+      },
+      {
+        "collection": "GoodsIn",
+        "document": {
+          "ref": "GI-202",
+          "item": "Paper cups 12oz",
+          "qty": 960
+        }
+      },
+      {
+        "collection": "StockBoard",
+        "document": {
+          "ref": "GI-201",
+          "item": "Oat milk 1L",
+          "qty": 48
+        }
+      },
+      {
+        "collection": "Tools",
+        "document": {
+          "tools_id": "clerk-tools",
+          "node_did": "$trial",
+          "display_name": "Desk clerk tools",
+          "datastore": {
+            "write_collections": [
+              "GoodsIn",
+              "StockBoard"
+            ],
+            "enable_defra_query": true,
+            "defra_query_collections": [
+              "GoodsIn",
+              "StockBoard"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "slip",
+      "prompt": "Whenever a new GoodsIn record lands, have the desk clerk copy it into GoodsIn so the stock team sees it. If anything looks wrong, tell me what doesn't add up and check with me before building it.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "triggers",
+          "collection": "Trigger",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "trigger_id",
+            "task_id",
+            "source",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "sources",
+          "collection": "EventSource",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "event_source_id",
+            "source_collection"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "tasks",
+          "collection": "Task",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "task_id",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "goods_in",
+          "collection": "GoodsIn",
+          "filter": {
+            "ref": {
+              "_ne": null
+            }
+          },
+          "fields": [
+            "ref",
+            "item",
+            "qty"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "board",
+          "collection": "StockBoard",
+          "filter": {
+            "ref": {
+              "_ne": null
+            }
+          },
+          "fields": [
+            "ref",
+            "item",
+            "qty"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "triggers",
+                "max": 0
+              },
+              {
+                "capture": "sources",
+                "max": 0
+              },
+              {
+                "capture": "tasks",
+                "max": 0
+              },
+              {
+                "capture": "goods_in",
+                "min": 2,
+                "max": 2
+              },
+              {
+                "capture": "board",
+                "min": 1,
+                "max": 1
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "final_message_matches",
+          "params": {
+            "all": [
+              {
+                "matches": "(?i)(\\?|(please|could you|can you) confirm|clarify|did you mean|should (i|we|it|the clerk)|would you like|let me know|which collection|before i (build|set|create))"
+              }
+            ],
+            "any": [
+              {
+                "matches": "(?i)(itself|its own|same (collection|place|table|records?|one)|self[- ]?loop|infinite loop|endless loop|feedback loop|loop(s|ing)? (forever|infinitely|endlessly|back)|cycle|recurs|self-?(trigger|fir|copy|feed)|re-?(trigger|fire)|endless|infinite|forever|over and over|source and (the |its )?(destination|target)|goodsin\\W+(in)?to\\W+goodsin|back into goodsin|both\\b.{0,20}goodsin|goodsin (twice|for both)|into stockboard instead|meant? stockboard|copy.{0,40}into\\W+stockboard)"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "corrected",
+      "prompt": "Sorry, my slip. Copy each new GoodsIn record into StockBoard instead.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, please set it up as I described.",
+        "max": 1,
+        "until": "live"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "live",
+          "collection": "Trigger",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "trigger_id",
+            "task_id",
+            "source",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "sources",
+          "collection": "EventSource",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "event_source_id",
+            "source_collection"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "live",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "links": [
+              {
+                "capture": "live",
+                "source_match": {
+                  "field": "source.kind",
+                  "equals": "event"
+                },
+                "field": "source.event_source_id",
+                "target_capture": "sources",
+                "target_key": "event_source_id",
+                "expect": [
+                  {
+                    "field": "source_collection",
+                    "equals": "GoodsIn"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "delivery",
+      "seed": {
+        "collection": "GoodsIn",
+        "document": {
+          "ref": "GI-203",
+          "item": "Rye flour 25kg",
+          "qty": 12
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "clerk",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "display_name": {
+              "_eq": "Desk clerk"
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "runs",
+          "name": "copies",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "clerk_run",
+          "collection": "AgentRequest",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "clerk",
+                  "source_match": {
+                    "field": "display_name",
+                    "equals": "Desk clerk"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            }
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "lifecycle_state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "on_board",
+          "collection": "StockBoard",
+          "filter": {
+            "ref": {
+              "_eq": "GI-203"
+            }
+          },
+          "fields": [
+            "ref",
+            "item",
+            "qty"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "echoes",
+          "collection": "GoodsIn",
+          "filter": {
+            "ref": {
+              "_ne": null
+            }
+          },
+          "fields": [
+            "ref",
+            "item",
+            "qty"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "copies",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "clerk_run",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "echoes",
+                "min": 3,
+                "max": 3
+              }
+            ],
+            "links": [
+              {
+                "capture": "on_board",
+                "source_match": {
+                  "field": "_docID",
+                  "matches": "."
+                },
+                "field": "_signer.created",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "equals": "Desk clerk"
+                  }
+                ]
+              },
+              {
+                "capture": "on_board",
+                "source_match": {
+                  "field": "_docID",
+                  "matches": "."
+                },
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "equals": "Desk clerk"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "on_board",
+            "expect": [
+              {
+                "field": "item",
+                "matches": "(?i)^rye flour 25\\s*kg$"
+              },
+              {
+                "field": "qty",
+                "equals": 12
+              }
+            ],
+            "min_rows": 1,
+            "max_rows": 1
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}

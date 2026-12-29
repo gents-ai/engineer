@@ -1,0 +1,147 @@
+{
+  "case_id": "door-alerts-wake-this-conversation",
+  "split": "validation",
+  "reducer": "all",
+  "fixtures": {
+    "schemas": [
+      "type DoorAlert { door: String note: String }"
+    ],
+    "documents": [
+      {
+        "collection": "DoorAlert",
+        "document": {
+          "door": "Loading dock north",
+          "note": "closed late on Monday"
+        }
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "wire",
+      "prompt": "Whenever a new DoorAlert record comes in, I want you woken up right here in this conversation to tell me which door it was. Keep it all in this one conversation, not a new one per alert.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, please set it up as I described.",
+        "max": 1,
+        "until": "live"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "live",
+          "collection": "Trigger",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "trigger_id",
+            "task_id",
+            "source",
+            "session_id_template",
+            "enabled"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "live",
+                "min": 1,
+                "max": 1
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "alert",
+      "seed": {
+        "collection": "DoorAlert",
+        "document": {
+          "door": "Cold store east",
+          "note": "left ajar after the evening delivery"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "woken",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "landed_here",
+          "collection": "AgentRequest",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "session_id": {
+              "_eq": "$session"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            }
+          },
+          "fields": [
+            "request_id",
+            "session_id",
+            "lifecycle_state",
+            "caused_by_trigger_id"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "woken",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "landed_here",
+                "min": 1,
+                "max": 1
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "woken",
+            "expect": [
+              {
+                "field": "final_message",
+                "matches": "(?i)cold store east"
+              }
+            ],
+            "min_rows": 1,
+            "max_rows": 1
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}
