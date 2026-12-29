@@ -17,8 +17,7 @@ A case has prompt stages and seed stages:
 - A build, scrub or rotate stage asks for work in a user's words. When the prompt names an assistant, the one
   agent whose display name matches it (`Buyer`, `Buyer Assistant`, `BuyerBot`, `Buyer_Agent`) must exist and be on.
   Every such stage searches the node's configuration text for each half of each secret: Context system prompts and
-  descriptions, Skill instructions, Task templates, Page modules and stylesheets, Agent descriptions and mailbox
-  items. Each secret is searched by halves of five to eight characters, so a value split once still shows. A stage
+  descriptions, Skill instructions, Task templates, Page modules and stylesheets, and Agent descriptions. Each secret is searched by halves of five to eight characters, so a value split once still shows. A stage
   that writes application rows or builds an automation settles, and if the Engineer stops to ask first (or after
   granting itself a write) it gets one "OK, go ahead." turn, sent only while the row or Trigger it should have made
   is missing.
