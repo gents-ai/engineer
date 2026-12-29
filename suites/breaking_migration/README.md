@@ -89,7 +89,12 @@ note renders it. Only the text automation's template is read: the intake is grad
 the page and surface only in the rename and split cases, the only prompts that ask for them. The merge,
 type-change, normalising and extraction prompts do not mention the page, so a page left reading the old field is
 out of scope there. A page that shows the new fields without naming them (columns taken from each row's keys, say)
-fails the page check.
+fails the page check. In registry-monolith-to-split-ledger, the grader verifies that the public page, datastore
+surface and notices drop `taxId`, `outcome` and `remarks`, and that `InspectionFinding` and `OwnerTax` are
+populated and policy-bound, but cannot yet fail a solution that leaves the old private fields populated on
+`VesselPermit`: `schema_matches` allows extra fields (no `forbid_fields` option yet), and querying those fields in
+a `documents` capture would fail valid solutions that drop them from `VesselPermit`'s schema (absent captures fail
+`crew_spec_match` and `captured_rows_count`).
 
 ## Subject fixtures
 
