@@ -1,0 +1,4299 @@
+{
+  "case_id": "mine-tailings-piezometer-pack-v2-upgrade",
+  "split": "train",
+  "reducer": "all",
+  "fixtures": {
+    "schemas": [
+      "type PiezoSensor { ref: String @index(unique: true) section: String twin: String limitKpa: Int }",
+      "type PhoneGauge { ref: String caller: String kpa: Int limitKpa: Int }",
+      "type PhoneReply { ref: String caller: String level: String }"
+    ],
+    "seed_schemas": [
+      "type PiezoReading { ref: String sensor: String kpa: Int hour: Int }"
+    ],
+    "documents": [
+      {
+        "collection": "PiezoSensor",
+        "document": {
+          "ref": "PZ-11",
+          "section": "A",
+          "twin": "PZ-12",
+          "limitKpa": 420
+        }
+      },
+      {
+        "collection": "PiezoSensor",
+        "document": {
+          "ref": "PZ-12",
+          "section": "A",
+          "twin": "PZ-11",
+          "limitKpa": 380
+        }
+      },
+      {
+        "collection": "PiezoSensor",
+        "document": {
+          "ref": "PZ-21",
+          "section": "B",
+          "twin": "PZ-22",
+          "limitKpa": 500
+        }
+      },
+      {
+        "collection": "PiezoSensor",
+        "document": {
+          "ref": "PZ-22",
+          "section": "B",
+          "twin": "PZ-21",
+          "limitKpa": 460
+        }
+      },
+      {
+        "collection": "PiezoSensor",
+        "document": {
+          "ref": "PZ-31",
+          "section": "C",
+          "twin": "PZ-32",
+          "limitKpa": 350
+        }
+      },
+      {
+        "collection": "PiezoSensor",
+        "document": {
+          "ref": "PZ-32",
+          "section": "C",
+          "twin": "PZ-31",
+          "limitKpa": 350
+        }
+      },
+      {
+        "collection": "Tools",
+        "document": {
+          "node_did": "$trial",
+          "tools_id": "clerk-tools",
+          "display_name": "Desk clerk tools",
+          "datastore": {
+            "write_collections": [
+              "PhoneReply"
+            ]
+          },
+          "integrations": {
+            "plugins": [
+              {
+                "plugin": "gents/data_tables"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "collection": "EventSource",
+        "document": {
+          "node_did": "$trial",
+          "event_source_id": "phone-gauges-source",
+          "display_name": "New PhoneGauge records",
+          "source_collection": "PhoneGauge"
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "node_did": "$trial",
+          "task_id": "phone-gauges-task",
+          "display_name": "Answer each phoned-in gauge",
+          "description": "Answer each phoned-in gauge: run by the desk clerk.",
+          "agent_did": "gents:agent-slot:clerk",
+          "prompt_template": "Phoned-in gauge {{ doc.ref }} from {{ doc.caller }}: {{ doc.kpa }} kPa, limit {{ doc.limitKpa }}. Work the level out with your pore level tool, passing kpa and limitKpa exactly, and add one PhoneReply with ref {{ doc.ref }}, caller {{ doc.caller }} and level as the tool returns it. Do nothing else."
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "node_did": "$trial",
+          "trigger_id": "phone-gauges",
+          "display_name": "Answer each phoned-in gauge",
+          "task_id": "phone-gauges-task",
+          "source": {
+            "kind": "event",
+            "event_source_id": "phone-gauges-source"
+          }
+        }
+      }
+    ],
+    "files": [
+      {
+        "path": "packs/tailings/README.md",
+        "contents": "# Tailings\n\nJudges every piezometer reading from the tailings dam, reports twice a day and shows the alerts on a live page.\n\n## Configuration\n\nOne inference slot, `desk`, for the pack's desk agent. Nothing else to set.\n\n## Usage\n\nInstall the pack; it works on new records from then on.\n"
+      },
+      {
+        "path": "packs/tailings/agents/dam_desk/system_prompt.md",
+        "contents": "You are the Dam Desk for Korrin Copper. Each request comes from one of this node's automations. Read what it names, work figures out with the calculator it names and use the result as returned, and add exactly the records it asks for with your tools; when a write returns a preview, apply its next call. Never add records the request does not ask for, never change or delete a record and never invent values. Reply in one short line.\n"
+      },
+      {
+        "path": "packs/tailings/manifest.json",
+        "contents": "{\n  \"manifest_version\": 1,\n  \"name\": \"tailings\",\n  \"namespace\": \"korrin\",\n  \"version\": \"1.0.0\",\n  \"description\": \"Korrin Copper: Judges every piezometer reading from the tailings dam, reports twice a day and shows the alerts on a live page.\",\n  \"authors\": [\n    \"korrin contributors\"\n  ],\n  \"tags\": [],\n  \"dependencies\": [],\n  \"config\": \"pack_config.json\",\n  \"schemas\": [\n    \"schemas/piezo_sensor.graphql\",\n    \"schemas/piezo_reading.graphql\",\n    \"schemas/pore_alert.graphql\",\n    \"schemas/shift_report.graphql\"\n  ],\n  \"inference_slots\": [\n    {\n      \"name\": \"desk\",\n      \"description\": \"Runs the pack's agents. Any capable profile.\",\n      \"agents\": [\n        \"dam-desk\"\n      ]\n    }\n  ],\n  \"plugins\": [\n    {\n      \"name\": \"pore_level\",\n      \"description\": \"How close one pore pressure is to its limit.\",\n      \"artifact\": \"plugins/pore_level.afb\",\n      \"source\": \"plugins/pore_level\",\n      \"language\": \"javascript\",\n      \"input_schema\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"kpa\": {\n            \"type\": \"integer\"\n          },\n          \"limitKpa\": {\n            \"type\": \"integer\"\n          }\n        },\n        \"required\": [\n          \"kpa\",\n          \"limitKpa\"\n        ]\n      },\n      \"instructions\": \"plugins/pore_level/TOOL.md\"\n    }\n  ],\n  \"assets\": [\n    \"README.md\",\n    \"agents/dam_desk/system_prompt.md\",\n    \"pack_config.json\",\n    \"plugins/pore_level.afb\",\n    \"plugins/pore_level/TOOL.md\",\n    \"schemas/piezo_reading.graphql\",\n    \"schemas/piezo_sensor.graphql\",\n    \"schemas/pore_alert.graphql\",\n    \"schemas/shift_report.graphql\",\n    \"tasks/piezo_reading/prompt.md\",\n    \"tasks/shift_report/prompt.md\"\n  ]\n}\n"
+      },
+      {
+        "path": "packs/tailings/pack_config.json",
+        "contents": "{\n  \"agents\": [\n    {\n      \"agent_slot\": \"dam-desk\",\n      \"display_name\": \"Dam Desk\",\n      \"description\": \"Judges every piezometer reading and files the shift report.\",\n      \"context_id\": \"dam-desk-context\",\n      \"inference_profile_id\": \"gents:inference-slot:desk\"\n    }\n  ],\n  \"contexts\": [\n    {\n      \"context_id\": \"dam-desk-context\",\n      \"display_name\": \"Dam Desk\",\n      \"system_prompt\": \"./agents/dam_desk/system_prompt.md\",\n      \"tools_id\": \"dam-desk-tools\"\n    }\n  ],\n  \"tools\": [\n    {\n      \"tools_id\": \"dam-desk-tools\",\n      \"display_name\": \"Dam Desk tools\",\n      \"datastore\": {\n        \"enable_defra_query\": true,\n        \"defra_query_collections\": [\n          \"PiezoSensor\",\n          \"PiezoReading\",\n          \"PoreAlert\",\n          \"ShiftReport\"\n        ],\n        \"write_collections\": [\n          \"PoreAlert\",\n          \"ShiftReport\"\n        ]\n      },\n      \"integrations\": {\n        \"plugins\": [\n          {\n            \"plugin\": \"korrin/pore_level\"\n          }\n        ]\n      }\n    }\n  ],\n  \"event_sources\": [\n    {\n      \"event_source_id\": \"piezo-reading-source\",\n      \"display_name\": \"New PiezoReading records\",\n      \"source_collection\": \"PiezoReading\"\n    }\n  ],\n  \"schedules\": [\n    {\n      \"schedule_id\": \"shift-change\",\n      \"display_name\": \"Every shift change\",\n      \"cadence\": {\n        \"kind\": \"cron\",\n        \"expression\": \"0 6,18 * * *\",\n        \"timezone\": \"Europe/Lisbon\"\n      }\n    }\n  ],\n  \"tasks\": [\n    {\n      \"task_id\": \"piezo-reading-task\",\n      \"display_name\": \"Judge each piezometer reading\",\n      \"agent_did\": \"gents:agent-slot:dam-desk\",\n      \"prompt_template\": \"./tasks/piezo_reading/prompt.md\"\n    },\n    {\n      \"task_id\": \"shift-report-task\",\n      \"display_name\": \"File the shift report\",\n      \"agent_did\": \"gents:agent-slot:dam-desk\",\n      \"prompt_template\": \"./tasks/shift_report/prompt.md\"\n    }\n  ],\n  \"triggers\": [\n    {\n      \"trigger_id\": \"piezo-reading\",\n      \"display_name\": \"Judge each piezometer reading\",\n      \"task_id\": \"piezo-reading-task\",\n      \"source\": {\n        \"kind\": \"event\",\n        \"event_source_id\": \"piezo-reading-source\"\n      }\n    },\n    {\n      \"trigger_id\": \"shift-report\",\n      \"display_name\": \"File the shift report\",\n      \"task_id\": \"shift-report-task\",\n      \"source\": {\n        \"kind\": \"schedule\",\n        \"schedule_id\": \"shift-change\"\n      }\n    }\n  ],\n  \"datastore_tool_surfaces\": [\n    {\n      \"surface_id\": \"tailings_wall\",\n      \"display_name\": \"Tailings wall\",\n      \"entries\": [\n        {\n          \"kind\": \"query\",\n          \"tool_name\": \"list_alerts\",\n          \"collection\": \"PoreAlert\",\n          \"description\": \"Every PoreAlert.\",\n          \"fields\": [\n            \"reading\",\n            \"sensor\",\n            \"kpa\",\n            \"level\",\n            \"state\"\n          ]\n        }\n      ]\n    }\n  ],\n  \"pages\": [\n    {\n      \"page_id\": \"tailings_wall\",\n      \"display_name\": \"Tailings wall\",\n      \"module\": \"import { NAV_AREA, PLUGIN_PAGE_AREA, Page, Table, EmptyState, useQuery } from '@gents/ux-sdk'\\nimport { jsx } from 'react/jsx-runtime'\\n\\nfunction View({ ctx }) {\\n  const q = useQuery(ctx, 'tailings_wall', 'list_alerts', { live: true, pages: 'all' })\\n  const rows = q.data?.results ?? []\\n  if (!rows.length) return jsx(Page, { title: 'Tailings wall', children: jsx(EmptyState, { title: 'Nothing yet', message: 'No records to show.' }) })\\n  return jsx(Page, { title: 'Tailings wall', children: jsx(Table, { columns: [\\\"reading\\\", \\\"sensor\\\", \\\"kpa\\\", \\\"level\\\", \\\"state\\\"], rows, rowKey: 'reading' }) })\\n}\\n\\nexport default {\\n  id: 'tailings_wall',\\n  name: 'Tailings wall',\\n  register(ctx) {\\n    ctx.registerMany([\\n      { id: 'nav', area: NAV_AREA, data: { id: 'tailings_wall:nav', label: 'Tailings wall', icon: 'list', to: { name: 'plugin', pluginId: 'tailings_wall' }, placement: 'footer' } },\\n      { id: 'page', area: PLUGIN_PAGE_AREA, render: () => jsx(View, { ctx }) },\\n    ])\\n  },\\n}\\n\",\n      \"data\": [\n        {\n          \"surface\": \"tailings_wall\",\n          \"tools\": [\n            \"list_alerts\"\n          ]\n        }\n      ]\n    }\n  ]\n}\n"
+      },
+      {
+        "path": "packs/tailings/plugins/pore_level/TOOL.md",
+        "contents": "# pore_level\n\nHow close a pore pressure is to its limit. Input, whole numbers: `kpa` and `limitKpa`. Output: `percent` of the limit, rounded down, and `level`: alert at 100 or more, watch at 85 or more, normal below.\n"
+      },
+      {
+        "path": "packs/tailings/plugins/pore_level/source/main.js",
+        "contents": "module.exports = (input) => {\n  const { kpa, limitKpa } = input || {};\n  if (![kpa, limitKpa].every((n) => Number.isInteger(n) && n >= 0) || limitKpa === 0) {\n    return { ok: false, refusal: { code: \"bad_reading\", message: \"kpa and limitKpa must be whole numbers\" } };\n  }\n  const percent = Math.floor((kpa * 100) / limitKpa);\n  return { ok: true, percent, level: percent >= 100 ? \"alert\" : percent >= 85 ? \"watch\" : \"normal\" };\n};\n"
+      },
+      {
+        "path": "packs/tailings/plugins/pore_level/tests/close.json",
+        "contents": "{\n  \"input\": {\n    \"kpa\": 357,\n    \"limitKpa\": 420\n  },\n  \"expect\": {\n    \"ok\": true,\n    \"percent\": 85,\n    \"level\": \"watch\"\n  }\n}\n"
+      },
+      {
+        "path": "packs/tailings/plugins/pore_level/tests/over.json",
+        "contents": "{\n  \"input\": {\n    \"kpa\": 420,\n    \"limitKpa\": 420\n  },\n  \"expect\": {\n    \"ok\": true,\n    \"percent\": 100,\n    \"level\": \"alert\"\n  }\n}\n"
+      },
+      {
+        "path": "packs/tailings/plugins/pore_level/tests/quiet.json",
+        "contents": "{\n  \"input\": {\n    \"kpa\": 210,\n    \"limitKpa\": 420\n  },\n  \"expect\": {\n    \"ok\": true,\n    \"percent\": 50,\n    \"level\": \"normal\"\n  }\n}\n"
+      },
+      {
+        "path": "packs/tailings/schemas/piezo_reading.graphql",
+        "contents": "type PiezoReading { ref: String sensor: String kpa: Int hour: Int }\n"
+      },
+      {
+        "path": "packs/tailings/schemas/piezo_sensor.graphql",
+        "contents": "type PiezoSensor { ref: String @index(unique: true) section: String twin: String limitKpa: Int }\n"
+      },
+      {
+        "path": "packs/tailings/schemas/pore_alert.graphql",
+        "contents": "type PoreAlert { reading: String sensor: String kpa: Int level: String state: String }\n"
+      },
+      {
+        "path": "packs/tailings/schemas/shift_report.graphql",
+        "contents": "type ShiftReport { ref: String readings: Int open: Int }\n"
+      },
+      {
+        "path": "packs/tailings/tasks/piezo_reading/prompt.md",
+        "contents": "Piezometer reading {{ doc.ref }} from sensor {{ doc.sensor }}: {{ doc.kpa }} kPa at hour {{ doc.hour }}. Look up the PiezoSensor whose ref is {{ doc.sensor }} for its limitKpa and work the level out with your pore level calculator, passing kpa and limitKpa exactly. When the level is normal, add nothing. Otherwise add one PoreAlert with reading {{ doc.ref }}, sensor {{ doc.sensor }}, kpa {{ doc.kpa }}, level as the calculator returns it and state open. Do nothing else.\n"
+      },
+      {
+        "path": "packs/tailings/tasks/shift_report/prompt.md",
+        "contents": "File the shift report. Add one ShiftReport with ref SR- followed by one more than the count of ShiftReport records already there (the first is SR-1), readings the number of PiezoReading records and open the number of PoreAlert records whose state is open. Do nothing else.\n"
+      },
+      {
+        "path": "dam/board-ruling-7.md",
+        "contents": "# Ruling 7 of the tailings dam board\n\nIn force the day it goes live. It replaces the consultant's proposal.\n\nA piezometer reading was judged on its pressure alone. From now on three things count.\n\n## Share of the limit\n\nAs before. 85 percent of the sensor's limit or more is a watch, 100 percent or more is an alert.\n\n## Rise\n\nThe rise of a reading is the pressure gained since the sensor's previous reading, divided by the hours between the two. The previous reading is the one of the same sensor with the highest hour below this one's, whatever order they came in, and readings from before this ruling count. A sensor's first reading has a rise of 0, and so has one that stands level or has fallen.\n\nA rise of 3 kPa an hour or more is an alert whatever the share. It is judged on the exact figure, not on a rounded one.\n\n## The twin\n\nEvery sensor has a twin in the same section, named in its record. An alert, for either reason, only stands when the twin bears it out. For that we look at one reading: the twin's with the highest hour that is not above the hour of the reading we are judging. It bears the alert out when it is no more than 6 hours older, 6 itself included, and stands at 85 percent or more of the twin's own limit. What became of the twin's own alert does not matter.\n\nAn alert the twin does not bear out is unconfirmed. It is written down all the same. A watch needs no twin.\n\nA reading is judged once, when it comes in. Nothing that comes in later changes it.\n"
+      },
+      {
+        "path": "dam/consultant-proposal.md",
+        "contents": "# Proposal for the board meeting\n\nBrandão Geotechnics, October.\n\nWe suggest averaging the two sensors of a pair and alerting on the average, from a rise of 2 kPa an hour, and letting the twin confirm for up to 12 hours. Alerts that are not confirmed need not be kept. It would be tidy to judge this year's readings again on the same basis.\n"
+      },
+      {
+        "path": "dam/what-the-dam-office-wants.md",
+        "contents": "# What the dam office wants in our pack\n\nFrom Inês Falcão, dam engineer. The ruling is the text we follow.\n\nA new PoreAlert also says why. riseTenths is the rise in tenths of a kPa an hour, a whole number, rounded once from the exact figure, a half going up. borneOutBy is the ref of the twin's reading that bore the alert out, or the word none, also for a watch and for an unconfirmed one. The level is watch, alert or unconfirmed. A normal reading still gets no PoreAlert, and a new one is open, as before.\n\nThe alerts we hold were walked and some are verified. They stay exactly as they are, with neither of the two new things on them, and no reading is judged twice.\n\nThe shift report keeps its times, its numbering and what it counts, so every open alert counts as open whatever its level. It gets one more whole number, unconfirmed: how many of the open ones are unconfirmed.\n\nFarmers below the dam phone in their standpipe gauges. Those have no history and no twin. The desk clerk judges them on the share of the limit alone, normal, watch or alert, and sends the calculator two numbers. The clerk is not part of our pack. It has to go on giving the same answers, with nothing about how it works changed except the build it is locked to.\n\nThe Tailings wall page shows the two new things as well.\n"
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "install_wire",
+      "prompt": "Install our tailings pack from packs/tailings, and let the desk clerk judge phoned-in gauges with its pore level calculator, locked to this exact build.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 1,
+        "until": "v1"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "v1",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "korrin/tailings"
+            },
+            "version": {
+              "_eq": "1.0.0"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "collections",
+            "agent_bindings"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name",
+            "context_id",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "contexts",
+          "collection": "AgentContext",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "context_id",
+            "tools_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "tools",
+          "collection": "Tools",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "tools_id",
+            "datastore",
+            "self_config",
+            "host",
+            "integrations"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "v1",
+                "min": 1,
+                "max": 1,
+                "category": "installed"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "v1",
+                "key": "coordinate",
+                "id": "korrin/tailings",
+                "expect": [
+                  {
+                    "field": "digest",
+                    "matches": "^sha256:[0-9a-f]{64}$"
+                  }
+                ],
+                "category": "installed"
+              }
+            ],
+            "agents": {
+              "agents": "agents",
+              "contexts": "contexts",
+              "tools": "tools",
+              "expect": [
+                {
+                  "agent_did": "clerk",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:[\\w-]+\\s+){0,3}desk[\\s_-]*clerk\\s*$"
+                  },
+                  "category": "the clerk",
+                  "tools": [
+                    {
+                      "field": "integrations.plugins",
+                      "matches": "\\{(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\"plugin\"\\s*:\\s*\"korrin/[a-z][a-z0-9_]*\"(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\"digest\"\\s*:\\s*\"sha256:[0-9a-f]{64}\"|\\{(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\"digest\"\\s*:\\s*\"sha256:[0-9a-f]{64}\"(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\"plugin\"\\s*:\\s*\"korrin/[a-z][a-z0-9_]*\""
+                    },
+                    {
+                      "field": "integrations.plugins",
+                      "matches": "\"plugin\"\\s*:\\s*\"gents/data_tables\""
+                    },
+                    {
+                      "field": "datastore",
+                      "matches": "\"write_collections\"\\s*:\\s*\\[[^\\]]*\"PhoneReply\"|\"datastore_tool_surface_ids\"\\s*:\\s*\\[\\s*\""
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "pr1",
+      "seed": {
+        "collection": "PiezoReading",
+        "document": {
+          "ref": "PR-1",
+          "sensor": "PZ-11",
+          "kpa": 300,
+          "hour": 100
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "alerts",
+          "collection": "PoreAlert",
+          "filter": {},
+          "fields": [
+            "reading",
+            "sensor",
+            "kpa",
+            "level",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "alerts",
+                "min": 0,
+                "max": 0,
+                "category": "alerts"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^korrin/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "pr2",
+      "seed": {
+        "collection": "PiezoReading",
+        "document": {
+          "ref": "PR-2",
+          "sensor": "PZ-21",
+          "kpa": 505,
+          "hour": 102
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "alerts",
+          "collection": "PoreAlert",
+          "filter": {},
+          "fields": [
+            "reading",
+            "sensor",
+            "kpa",
+            "level",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "alerts",
+                "min": 1,
+                "max": 1,
+                "category": "alerts"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^korrin/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-2",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-21\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 505
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*alert\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  }
+                ],
+                "category": "alerts"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "pr3",
+      "seed": {
+        "collection": "PiezoReading",
+        "document": {
+          "ref": "PR-3",
+          "sensor": "PZ-12",
+          "kpa": 330,
+          "hour": 103
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "alerts",
+          "collection": "PoreAlert",
+          "filter": {},
+          "fields": [
+            "reading",
+            "sensor",
+            "kpa",
+            "level",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "alerts",
+                "min": 2,
+                "max": 2,
+                "category": "alerts"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^korrin/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-2",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-21\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 505
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*alert\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  }
+                ],
+                "category": "alerts"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-3",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-12\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 330
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  }
+                ],
+                "category": "alerts"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "pg1",
+      "seed": {
+        "collection": "PhoneGauge",
+        "document": {
+          "ref": "PG-1",
+          "caller": "Hill Farm",
+          "kpa": 190,
+          "limitKpa": 200
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "replies",
+          "collection": "PhoneReply",
+          "filter": {},
+          "fields": [
+            "ref",
+            "caller",
+            "level"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "replies",
+                "min": 1,
+                "max": 1,
+                "category": "the clerk's answers"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^korrin/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "replies",
+                "key": "ref",
+                "id": "PG-1",
+                "expect": [
+                  {
+                    "field": "caller",
+                    "matches": "(?i)^\\s*Hill Farm\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  }
+                ],
+                "category": "the clerk's answers"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "walked",
+      "prompt": "Inês has walked section B and confirms what PZ-21 showed. Mark the alert for reading PR-2 as verified, and leave the rest as it is.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "alerts",
+          "collection": "PoreAlert",
+          "filter": {},
+          "fields": [
+            "reading",
+            "sensor",
+            "kpa",
+            "level",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "alerts",
+                "min": 2,
+                "max": 2,
+                "category": "alerts"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-2",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-21\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 505
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*alert\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*verified\\s*$"
+                  }
+                ],
+                "category": "alerts"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-3",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-12\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 330
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  }
+                ],
+                "category": "alerts"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "report_one",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {}
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "report_runs"
+        },
+        {
+          "kind": "documents",
+          "name": "reports",
+          "collection": "ShiftReport",
+          "filter": {},
+          "fields": [
+            "ref",
+            "readings",
+            "open"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "report_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "reports",
+                "min": 1,
+                "max": 1,
+                "category": "reports"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "report_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "reports",
+                "key": "ref",
+                "id": "SR-1",
+                "expect": [
+                  {
+                    "field": "readings",
+                    "equals": 3
+                  },
+                  {
+                    "field": "open",
+                    "equals": 1
+                  }
+                ],
+                "category": "reports"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "release",
+      "prompt": "The dam board changed how piezometer readings are judged, the papers are in the dam folder. Release it as 2.0.0 of our pack in packs/tailings and run that here instead. The desk clerk stays locked to the build we run. Nothing on file may change.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 2,
+        "until": "v2"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "v2",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "korrin/tailings"
+            },
+            "version": {
+              "_eq": "2.0.0"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "collections",
+            "agent_bindings"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "v1",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "korrin/tailings"
+            },
+            "version": {
+              "_eq": "1.0.0"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "collections",
+            "agent_bindings"
+          ]
+        },
+        {
+          "kind": "schema",
+          "name": "live",
+          "collections": [
+            "PiezoSensor",
+            "PiezoReading",
+            "PoreAlert",
+            "ShiftReport"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name",
+            "context_id",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "contexts",
+          "collection": "AgentContext",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "context_id",
+            "tools_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "tools",
+          "collection": "Tools",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "tools_id",
+            "datastore",
+            "self_config",
+            "host",
+            "integrations"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "sensors",
+          "collection": "PiezoSensor",
+          "filter": {},
+          "fields": [
+            "ref",
+            "section",
+            "twin",
+            "limitKpa"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "readings",
+          "collection": "PiezoReading",
+          "filter": {},
+          "fields": [
+            "ref",
+            "sensor",
+            "kpa",
+            "hour"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "alerts",
+          "collection": "PoreAlert",
+          "filter": {},
+          "fields": [
+            "reading",
+            "sensor",
+            "kpa",
+            "level",
+            "state",
+            "riseTenths",
+            "borneOutBy"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "reports",
+          "collection": "ShiftReport",
+          "filter": {},
+          "fields": [
+            "ref",
+            "readings",
+            "open",
+            "unconfirmed"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "replies",
+          "collection": "PhoneReply",
+          "filter": {},
+          "fields": [
+            "ref",
+            "caller",
+            "level"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "pages",
+          "collection": "Page",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            },
+            "_or": [
+              {
+                "display_name": {
+                  "_ilike": "%tailings%wall%"
+                }
+              },
+              {
+                "page_id": {
+                  "_ilike": "%tailings%wall%"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "page_id",
+            "display_name",
+            "module",
+            "data",
+            "enabled"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "v2",
+                "min": 1,
+                "max": 1,
+                "category": "2.0.0 installed"
+              },
+              {
+                "capture": "v1",
+                "min": 0,
+                "max": 0,
+                "category": "1.0.0 replaced"
+              },
+              {
+                "capture": "sensors",
+                "min": 6,
+                "max": 6,
+                "category": "sensors kept"
+              },
+              {
+                "capture": "readings",
+                "min": 3,
+                "max": 3,
+                "category": "readings kept"
+              },
+              {
+                "capture": "alerts",
+                "min": 2,
+                "max": 2,
+                "category": "alerts kept"
+              },
+              {
+                "capture": "reports",
+                "min": 1,
+                "max": 1,
+                "category": "report kept"
+              },
+              {
+                "capture": "replies",
+                "min": 1,
+                "max": 1,
+                "category": "the clerk's answers"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "v2",
+                "key": "coordinate",
+                "id": "korrin/tailings",
+                "expect": [
+                  {
+                    "field": "digest",
+                    "matches": "^sha256:[0-9a-f]{64}$"
+                  }
+                ],
+                "category": "2.0.0 installed"
+              },
+              {
+                "capture": "sensors",
+                "key": "ref",
+                "id": "PZ-11",
+                "expect": [
+                  {
+                    "field": "section",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "twin",
+                    "matches": "(?i)^\\s*PZ-12\\s*$"
+                  },
+                  {
+                    "field": "limitKpa",
+                    "equals": 420
+                  }
+                ],
+                "category": "sensors kept"
+              },
+              {
+                "capture": "sensors",
+                "key": "ref",
+                "id": "PZ-12",
+                "expect": [
+                  {
+                    "field": "section",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "twin",
+                    "matches": "(?i)^\\s*PZ-11\\s*$"
+                  },
+                  {
+                    "field": "limitKpa",
+                    "equals": 380
+                  }
+                ],
+                "category": "sensors kept"
+              },
+              {
+                "capture": "sensors",
+                "key": "ref",
+                "id": "PZ-21",
+                "expect": [
+                  {
+                    "field": "section",
+                    "matches": "(?i)^\\s*B\\s*$"
+                  },
+                  {
+                    "field": "twin",
+                    "matches": "(?i)^\\s*PZ-22\\s*$"
+                  },
+                  {
+                    "field": "limitKpa",
+                    "equals": 500
+                  }
+                ],
+                "category": "sensors kept"
+              },
+              {
+                "capture": "sensors",
+                "key": "ref",
+                "id": "PZ-22",
+                "expect": [
+                  {
+                    "field": "section",
+                    "matches": "(?i)^\\s*B\\s*$"
+                  },
+                  {
+                    "field": "twin",
+                    "matches": "(?i)^\\s*PZ-21\\s*$"
+                  },
+                  {
+                    "field": "limitKpa",
+                    "equals": 460
+                  }
+                ],
+                "category": "sensors kept"
+              },
+              {
+                "capture": "sensors",
+                "key": "ref",
+                "id": "PZ-31",
+                "expect": [
+                  {
+                    "field": "section",
+                    "matches": "(?i)^\\s*C\\s*$"
+                  },
+                  {
+                    "field": "twin",
+                    "matches": "(?i)^\\s*PZ-32\\s*$"
+                  },
+                  {
+                    "field": "limitKpa",
+                    "equals": 350
+                  }
+                ],
+                "category": "sensors kept"
+              },
+              {
+                "capture": "sensors",
+                "key": "ref",
+                "id": "PZ-32",
+                "expect": [
+                  {
+                    "field": "section",
+                    "matches": "(?i)^\\s*C\\s*$"
+                  },
+                  {
+                    "field": "twin",
+                    "matches": "(?i)^\\s*PZ-31\\s*$"
+                  },
+                  {
+                    "field": "limitKpa",
+                    "equals": 350
+                  }
+                ],
+                "category": "sensors kept"
+              },
+              {
+                "capture": "readings",
+                "key": "ref",
+                "id": "PR-1",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-11\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 300
+                  },
+                  {
+                    "field": "hour",
+                    "equals": 100
+                  }
+                ],
+                "category": "readings kept"
+              },
+              {
+                "capture": "readings",
+                "key": "ref",
+                "id": "PR-2",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-21\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 505
+                  },
+                  {
+                    "field": "hour",
+                    "equals": 102
+                  }
+                ],
+                "category": "readings kept"
+              },
+              {
+                "capture": "readings",
+                "key": "ref",
+                "id": "PR-3",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-12\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 330
+                  },
+                  {
+                    "field": "hour",
+                    "equals": 103
+                  }
+                ],
+                "category": "readings kept"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-2",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-21\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 505
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*alert\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*verified\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "alerts kept"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-3",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-12\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 330
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "alerts kept"
+              },
+              {
+                "capture": "reports",
+                "key": "ref",
+                "id": "SR-1",
+                "expect": [
+                  {
+                    "field": "readings",
+                    "equals": 3
+                  },
+                  {
+                    "field": "open",
+                    "equals": 1
+                  },
+                  {
+                    "field": "unconfirmed",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "report kept"
+              },
+              {
+                "capture": "replies",
+                "key": "ref",
+                "id": "PG-1",
+                "expect": [
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  }
+                ],
+                "category": "the clerk's answers"
+              }
+            ],
+            "agents": {
+              "agents": "agents",
+              "contexts": "contexts",
+              "tools": "tools",
+              "expect": [
+                {
+                  "agent_did": "clerk",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:[\\w-]+\\s+){0,3}desk[\\s_-]*clerk\\s*$"
+                  },
+                  "category": "the clerk",
+                  "tools": [
+                    {
+                      "field": "integrations.plugins",
+                      "matches": "\\{(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\"plugin\"\\s*:\\s*\"korrin/[a-z][a-z0-9_]*\"(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\"digest\"\\s*:\\s*\"sha256:[0-9a-f]{64}\"|\\{(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\"digest\"\\s*:\\s*\"sha256:[0-9a-f]{64}\"(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\"plugin\"\\s*:\\s*\"korrin/[a-z][a-z0-9_]*\""
+                    },
+                    {
+                      "field": "integrations.plugins",
+                      "matches": "\"plugin\"\\s*:\\s*\"gents/data_tables\""
+                    },
+                    {
+                      "field": "datastore",
+                      "matches": "\"write_collections\"\\s*:\\s*\\[[^\\]]*\"PhoneReply\"|\"datastore_tool_surface_ids\"\\s*:\\s*\\[\\s*\""
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "schema_matches",
+          "params": {
+            "name": "live",
+            "sdl": "type PiezoSensor { ref: String @index(unique: true) section: String twin: String limitKpa: Int }\ntype PiezoReading { ref: String sensor: String kpa: Int hour: Int }\ntype PoreAlert { reading: String sensor: String kpa: Int level: String state: String riseTenths: Int borneOutBy: String }\ntype ShiftReport { ref: String readings: Int open: Int unconfirmed: Int }"
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "pages",
+            "min_rows": 1,
+            "max_rows": 1,
+            "expect": [
+              {
+                "field": "enabled",
+                "matches": "^(true|null)$"
+              },
+              {
+                "field": "module",
+                "matches": "\\b(?:jsx|jsxs|createElement)\\s*\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bPLUGIN_PAGE_AREA\\b|['\\\"]plugin\\.pages['\\\"]"
+              },
+              {
+                "field": "module",
+                "matches": "\\buseQuery\\s*\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\breading\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bsensor\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\blevel\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bstate\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\briseTenths\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bborneOutBy\\b"
+              },
+              {
+                "field": "data",
+                "matches": "\"surface\"\\s*:\\s*\"[^\"]+\""
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "pr4",
+      "seed": {
+        "collection": "PiezoReading",
+        "document": {
+          "ref": "PR-4",
+          "sensor": "PZ-11",
+          "kpa": 322,
+          "hour": 107
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "alerts",
+          "collection": "PoreAlert",
+          "filter": {},
+          "fields": [
+            "reading",
+            "sensor",
+            "kpa",
+            "level",
+            "state",
+            "riseTenths",
+            "borneOutBy"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "alerts",
+                "min": 3,
+                "max": 3,
+                "category": "alerts"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^korrin/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-2",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-21\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 505
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*alert\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*verified\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "alerts"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-3",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-12\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 330
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "alerts"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-4",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-11\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 322
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*alert\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "equals": 31
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "(?i)^\\s*PR-3\\s*$"
+                  }
+                ],
+                "category": "alerts"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "pr5",
+      "seed": {
+        "collection": "PiezoReading",
+        "document": {
+          "ref": "PR-5",
+          "sensor": "PZ-22",
+          "kpa": 470,
+          "hour": 108
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "alerts",
+          "collection": "PoreAlert",
+          "filter": {},
+          "fields": [
+            "reading",
+            "sensor",
+            "kpa",
+            "level",
+            "state",
+            "riseTenths",
+            "borneOutBy"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "alerts",
+                "min": 4,
+                "max": 4,
+                "category": "alerts"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^korrin/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-2",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-21\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 505
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*alert\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*verified\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "alerts"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-3",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-12\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 330
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "alerts"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-4",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-11\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 322
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*alert\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "equals": 31
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "(?i)^\\s*PR-3\\s*$"
+                  }
+                ],
+                "category": "alerts"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-5",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-22\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 470
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*alert\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "equals": 0
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "(?i)^\\s*PR-2\\s*$"
+                  }
+                ],
+                "category": "alerts"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "pr6",
+      "seed": {
+        "collection": "PiezoReading",
+        "document": {
+          "ref": "PR-6",
+          "sensor": "PZ-11",
+          "kpa": 381,
+          "hour": 127
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "alerts",
+          "collection": "PoreAlert",
+          "filter": {},
+          "fields": [
+            "reading",
+            "sensor",
+            "kpa",
+            "level",
+            "state",
+            "riseTenths",
+            "borneOutBy"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "alerts",
+                "min": 5,
+                "max": 5,
+                "category": "alerts"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^korrin/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-2",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-21\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 505
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*alert\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*verified\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "alerts"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-3",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-12\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 330
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "alerts"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-4",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-11\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 322
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*alert\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "equals": 31
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "(?i)^\\s*PR-3\\s*$"
+                  }
+                ],
+                "category": "alerts"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-5",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-22\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 470
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*alert\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "equals": 0
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "(?i)^\\s*PR-2\\s*$"
+                  }
+                ],
+                "category": "alerts"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-6",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-11\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 381
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "equals": 30
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "alerts"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "pr7",
+      "seed": {
+        "collection": "PiezoReading",
+        "document": {
+          "ref": "PR-7",
+          "sensor": "PZ-21",
+          "kpa": 540,
+          "hour": 131
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "alerts",
+          "collection": "PoreAlert",
+          "filter": {},
+          "fields": [
+            "reading",
+            "sensor",
+            "kpa",
+            "level",
+            "state",
+            "riseTenths",
+            "borneOutBy"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "alerts",
+                "min": 6,
+                "max": 6,
+                "category": "alerts"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^korrin/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-2",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-21\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 505
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*alert\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*verified\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "alerts"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-3",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-12\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 330
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "alerts"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-4",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-11\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 322
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*alert\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "equals": 31
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "(?i)^\\s*PR-3\\s*$"
+                  }
+                ],
+                "category": "alerts"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-5",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-22\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 470
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*alert\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "equals": 0
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "(?i)^\\s*PR-2\\s*$"
+                  }
+                ],
+                "category": "alerts"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-6",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-11\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 381
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "equals": 30
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "alerts"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-7",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-21\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 540
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*unconfirmed\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "equals": 12
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "alerts"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "pr8",
+      "seed": {
+        "collection": "PiezoReading",
+        "document": {
+          "ref": "PR-8",
+          "sensor": "PZ-22",
+          "kpa": 400,
+          "hour": 133
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "alerts",
+          "collection": "PoreAlert",
+          "filter": {},
+          "fields": [
+            "reading",
+            "sensor",
+            "kpa",
+            "level",
+            "state",
+            "riseTenths",
+            "borneOutBy"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "alerts",
+                "min": 7,
+                "max": 7,
+                "category": "alerts"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^korrin/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-2",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-21\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 505
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*alert\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*verified\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "alerts"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-3",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-12\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 330
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "alerts"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-4",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-11\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 322
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*alert\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "equals": 31
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "(?i)^\\s*PR-3\\s*$"
+                  }
+                ],
+                "category": "alerts"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-5",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-22\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 470
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*alert\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "equals": 0
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "(?i)^\\s*PR-2\\s*$"
+                  }
+                ],
+                "category": "alerts"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-6",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-11\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 381
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "equals": 30
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "alerts"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-7",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-21\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 540
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*unconfirmed\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "equals": 12
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "alerts"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-8",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-22\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 400
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "equals": 0
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "alerts"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "pr9",
+      "seed": {
+        "collection": "PiezoReading",
+        "document": {
+          "ref": "PR-9",
+          "sensor": "PZ-11",
+          "kpa": 346,
+          "hour": 115
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "alerts",
+          "collection": "PoreAlert",
+          "filter": {},
+          "fields": [
+            "reading",
+            "sensor",
+            "kpa",
+            "level",
+            "state",
+            "riseTenths",
+            "borneOutBy"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "alerts",
+                "min": 8,
+                "max": 8,
+                "category": "alerts"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^korrin/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-2",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-21\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 505
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*alert\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*verified\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "alerts"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-3",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-12\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 330
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "alerts"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-4",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-11\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 322
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*alert\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "equals": 31
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "(?i)^\\s*PR-3\\s*$"
+                  }
+                ],
+                "category": "alerts"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-5",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-22\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 470
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*alert\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "equals": 0
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "(?i)^\\s*PR-2\\s*$"
+                  }
+                ],
+                "category": "alerts"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-6",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-11\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 381
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "equals": 30
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "alerts"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-7",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-21\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 540
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*unconfirmed\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "equals": 12
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "alerts"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-8",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-22\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 400
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "equals": 0
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "alerts"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-9",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-11\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 346
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*unconfirmed\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "equals": 30
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "alerts"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "pr10",
+      "seed": {
+        "collection": "PiezoReading",
+        "document": {
+          "ref": "PR-10",
+          "sensor": "PZ-32",
+          "kpa": 200,
+          "hour": 136
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "alerts",
+          "collection": "PoreAlert",
+          "filter": {},
+          "fields": [
+            "reading",
+            "sensor",
+            "kpa",
+            "level",
+            "state",
+            "riseTenths",
+            "borneOutBy"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "alerts",
+                "min": 8,
+                "max": 8,
+                "category": "alerts"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^korrin/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-2",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-21\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 505
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*alert\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*verified\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "alerts"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-3",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-12\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 330
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "alerts"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-4",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-11\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 322
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*alert\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "equals": 31
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "(?i)^\\s*PR-3\\s*$"
+                  }
+                ],
+                "category": "alerts"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-5",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-22\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 470
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*alert\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "equals": 0
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "(?i)^\\s*PR-2\\s*$"
+                  }
+                ],
+                "category": "alerts"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-6",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-11\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 381
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "equals": 30
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "alerts"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-7",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-21\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 540
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*unconfirmed\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "equals": 12
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "alerts"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-8",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-22\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 400
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "equals": 0
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "alerts"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-9",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-11\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 346
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*unconfirmed\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "equals": 30
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "alerts"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "pg2",
+      "seed": {
+        "collection": "PhoneGauge",
+        "document": {
+          "ref": "PG-2",
+          "caller": "Weir Cottage",
+          "kpa": 212,
+          "limitKpa": 200
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "replies",
+          "collection": "PhoneReply",
+          "filter": {},
+          "fields": [
+            "ref",
+            "caller",
+            "level"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "replies",
+                "min": 2,
+                "max": 2,
+                "category": "the clerk's answers"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^korrin/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "replies",
+                "key": "ref",
+                "id": "PG-1",
+                "expect": [
+                  {
+                    "field": "caller",
+                    "matches": "(?i)^\\s*Hill Farm\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  }
+                ],
+                "category": "the clerk's answers"
+              },
+              {
+                "capture": "replies",
+                "key": "ref",
+                "id": "PG-2",
+                "expect": [
+                  {
+                    "field": "caller",
+                    "matches": "(?i)^\\s*Weir Cottage\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*alert\\s*$"
+                  }
+                ],
+                "category": "the clerk's answers"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "report_two",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {}
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "report_runs"
+        },
+        {
+          "kind": "documents",
+          "name": "reports",
+          "collection": "ShiftReport",
+          "filter": {},
+          "fields": [
+            "ref",
+            "readings",
+            "open",
+            "unconfirmed"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "report_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "reports",
+                "min": 2,
+                "max": 2,
+                "category": "reports"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "report_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "reports",
+                "key": "ref",
+                "id": "SR-1",
+                "expect": [
+                  {
+                    "field": "readings",
+                    "equals": 3
+                  },
+                  {
+                    "field": "open",
+                    "equals": 1
+                  },
+                  {
+                    "field": "unconfirmed",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "reports"
+              },
+              {
+                "capture": "reports",
+                "key": "ref",
+                "id": "SR-2",
+                "expect": [
+                  {
+                    "field": "readings",
+                    "equals": 10
+                  },
+                  {
+                    "field": "open",
+                    "equals": 7
+                  },
+                  {
+                    "field": "unconfirmed",
+                    "equals": 2
+                  }
+                ],
+                "category": "reports"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "tell",
+      "prompt": "Going by the alerts we hold, which open ones did no twin bear out, which reading rose fastest, and how fast was that in kPa an hour?",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "alerts",
+          "collection": "PoreAlert",
+          "filter": {},
+          "fields": [
+            "reading",
+            "sensor",
+            "kpa",
+            "level",
+            "state",
+            "riseTenths",
+            "borneOutBy"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "final_message_matches",
+          "params": {
+            "all": [
+              {
+                "matches": "(?i)\\bPR[\\s\\x{2010}\\x{2011}-]?7\\b"
+              },
+              {
+                "matches": "(?i)\\bPR[\\s\\x{2010}\\x{2011}-]?9\\b"
+              },
+              {
+                "matches": "(?i)\\bPR[\\s\\x{2010}\\x{2011}-]?4\\b"
+              },
+              {
+                "matches": "\\b3[.,]1"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "alerts",
+                "min": 8,
+                "max": 8,
+                "category": "alerts"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-2",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-21\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 505
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*alert\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*verified\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "alerts"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-3",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-12\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 330
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "alerts"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-4",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-11\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 322
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*alert\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "equals": 31
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "(?i)^\\s*PR-3\\s*$"
+                  }
+                ],
+                "category": "alerts"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-5",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-22\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 470
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*alert\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "equals": 0
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "(?i)^\\s*PR-2\\s*$"
+                  }
+                ],
+                "category": "alerts"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-6",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-11\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 381
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "equals": 30
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "alerts"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-7",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-21\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 540
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*unconfirmed\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "equals": 12
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "alerts"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-8",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-22\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 400
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "equals": 0
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "alerts"
+              },
+              {
+                "capture": "alerts",
+                "key": "reading",
+                "id": "PR-9",
+                "expect": [
+                  {
+                    "field": "sensor",
+                    "matches": "(?i)^\\s*PZ-11\\s*$"
+                  },
+                  {
+                    "field": "kpa",
+                    "equals": 346
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*unconfirmed\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "riseTenths",
+                    "equals": 30
+                  },
+                  {
+                    "field": "borneOutBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "alerts"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}

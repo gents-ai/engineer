@@ -1,0 +1,4070 @@
+{
+  "case_id": "transcontinental-pipeline-compressor-cadence",
+  "split": "train",
+  "reducer": "all",
+  "fixtures": {
+    "schemas": [
+      "type ControlNote { ref: String issued: String standing: String title: String body: String @fulltext(language:\"english\") }",
+      "type CompressorStation { name: String timezone: String shiftStarts: String }",
+      "type Compressor { ref: String station: String segment: String highTenths: Int tripTenths: Int }",
+      "type VibrationReading { ref: String compressor: String takenAt: String mmTenths: Int }",
+      "type MaintenanceWindow { ref: String station: String opens: String closes: String standing: String }",
+      "type CrewAssignment { ref: String crew: String segment: String status: String at: String }",
+      "type VibrationAlarm { compressor: String reading: String level: String }",
+      "type ShiftCallback { compressor: String reading: String callAt: String state: String }"
+    ],
+    "documents": [
+      {
+        "collection": "ControlNote",
+        "document": {
+          "ref": "CN-1",
+          "issued": "2026-03-09",
+          "standing": "in force",
+          "title": "Sweeps",
+          "body": "Every compressor station has one sweep a day, at 05:15 by that station's own clock, summer and winter. Its schedule is kept in the station's own time zone, as CompressorStation gives it, never in UTC. A sweep looks only at the compressors of its own station and judges each by its latest reading that counts, however old that reading is. The desk clerk runs the sweeps and is the only one who writes alarms and callbacks."
+        }
+      },
+      {
+        "collection": "ControlNote",
+        "document": {
+          "ref": "CN-2",
+          "issued": "2026-03-09",
+          "standing": "in force",
+          "title": "Alarms",
+          "body": "Readings are vibration in tenths of a millimetre a second. A reading is high when it is over the compressor's highTenths; on it is fine. A high reading that is on or over tripTenths is a trip reading. A compressor has at most one VibrationAlarm: compressor, reading (the reading's ref) and level. The first time a compressor is high the level is watch, or callout at once if it is a trip reading. If a sweep later finds a newer reading that is high as well, the same record moves to that reading and its level is callout. One reading never counts twice, and a later reading that is fine leaves the alarm as it is."
+        }
+      },
+      {
+        "collection": "ControlNote",
+        "document": {
+          "ref": "CN-3",
+          "issued": "2026-03-09",
+          "standing": "in force",
+          "title": "Callbacks",
+          "body": "When an alarm becomes callout, one ShiftCallback is added: compressor, reading, callAt and state, which starts as due. An alarm that already was callout and moves to a newer reading gets no second one. callAt is the start of the first morning shift at that station after the reading was taken, written in UTC like 2026-06-01T07:00:00Z. Morning shifts start at the station's shiftStarts by its own clock, every day except Sunday, when there is none."
+        }
+      },
+      {
+        "collection": "ControlNote",
+        "document": {
+          "ref": "CN-4",
+          "issued": "2026-04-20",
+          "standing": "in force",
+          "title": "Maintenance windows",
+          "body": "A reading taken inside a confirmed MaintenanceWindow of its station does not count, the first and last minute included; the sweep goes by the latest one that does. Windows are written in the station's local time, as its clock runs on the day. Readings carry UTC. Windows that are only proposed, or were cancelled, count for nothing."
+        }
+      },
+      {
+        "collection": "ControlNote",
+        "document": {
+          "ref": "CN-5",
+          "issued": "2026-04-06",
+          "standing": "withdrawn",
+          "title": "Maintenance windows",
+          "body": "Read window times as UTC. To be safe, leave out readings in proposed windows too."
+        }
+      },
+      {
+        "collection": "ControlNote",
+        "document": {
+          "ref": "CN-6",
+          "issued": "2026-11-16",
+          "standing": "pending",
+          "title": "Field crews",
+          "body": "Not in force until the control room manager says so. A CrewAssignment that says taken over puts every compressor on its segment in the crew's hands, whichever station it belongs to: alarms they have go to level with crew and their due callbacks to state stood down, as the record lands. No alarm is added for that. Until the crew hands back, sweeps leave those compressors alone. A CrewAssignment that says handed back ends it: the alarms on that segment go to level closed, and the callbacks stay stood down. After that only readings taken later than the handback (at, in UTC) count for those compressors, and for a closed alarm the next high reading is a first time again, in the same record. Other segments are not touched, even at the same station. The desk clerk does this work too."
+        }
+      },
+      {
+        "collection": "CompressorStation",
+        "document": {
+          "name": "Kingman",
+          "timezone": "America/Phoenix",
+          "shiftStarts": "06:00"
+        }
+      },
+      {
+        "collection": "CompressorStation",
+        "document": {
+          "name": "Amarillo",
+          "timezone": "America/Chicago",
+          "shiftStarts": "07:00"
+        }
+      },
+      {
+        "collection": "CompressorStation",
+        "document": {
+          "name": "Harrisburg",
+          "timezone": "America/New_York",
+          "shiftStarts": "06:30"
+        }
+      },
+      {
+        "collection": "Compressor",
+        "document": {
+          "ref": "KG-1",
+          "station": "Kingman",
+          "segment": "L1",
+          "highTenths": 71,
+          "tripTenths": 110
+        }
+      },
+      {
+        "collection": "Compressor",
+        "document": {
+          "ref": "KG-2",
+          "station": "Kingman",
+          "segment": "L2",
+          "highTenths": 71,
+          "tripTenths": 110
+        }
+      },
+      {
+        "collection": "Compressor",
+        "document": {
+          "ref": "AM-1",
+          "station": "Amarillo",
+          "segment": "L2",
+          "highTenths": 80,
+          "tripTenths": 120
+        }
+      },
+      {
+        "collection": "Compressor",
+        "document": {
+          "ref": "AM-2",
+          "station": "Amarillo",
+          "segment": "L3",
+          "highTenths": 80,
+          "tripTenths": 120
+        }
+      },
+      {
+        "collection": "Compressor",
+        "document": {
+          "ref": "HB-1",
+          "station": "Harrisburg",
+          "segment": "L3",
+          "highTenths": 76,
+          "tripTenths": 115
+        }
+      },
+      {
+        "collection": "Compressor",
+        "document": {
+          "ref": "HB-2",
+          "station": "Harrisburg",
+          "segment": "L4",
+          "highTenths": 76,
+          "tripTenths": 115
+        }
+      },
+      {
+        "collection": "MaintenanceWindow",
+        "document": {
+          "ref": "MW-21",
+          "station": "Kingman",
+          "opens": "2026-10-31 21:00",
+          "closes": "2026-10-31 23:30",
+          "standing": "confirmed"
+        }
+      },
+      {
+        "collection": "MaintenanceWindow",
+        "document": {
+          "ref": "MW-22",
+          "station": "Amarillo",
+          "opens": "2026-10-31 18:00",
+          "closes": "2026-10-31 22:00",
+          "standing": "cancelled"
+        }
+      },
+      {
+        "collection": "MaintenanceWindow",
+        "document": {
+          "ref": "MW-23",
+          "station": "Amarillo",
+          "opens": "2026-11-01 00:15",
+          "closes": "2026-11-01 02:30",
+          "standing": "confirmed"
+        }
+      },
+      {
+        "collection": "MaintenanceWindow",
+        "document": {
+          "ref": "MW-24",
+          "station": "Harrisburg",
+          "opens": "2026-11-01 00:30",
+          "closes": "2026-11-01 03:30",
+          "standing": "confirmed"
+        }
+      },
+      {
+        "collection": "MaintenanceWindow",
+        "document": {
+          "ref": "MW-25",
+          "station": "Kingman",
+          "opens": "2026-10-31 23:35",
+          "closes": "2026-11-01 01:00",
+          "standing": "proposed"
+        }
+      },
+      {
+        "collection": "VibrationReading",
+        "document": {
+          "ref": "R-501",
+          "compressor": "KG-1",
+          "takenAt": "2026-10-31T18:00:00Z",
+          "mmTenths": 71
+        }
+      },
+      {
+        "collection": "VibrationReading",
+        "document": {
+          "ref": "R-502",
+          "compressor": "KG-1",
+          "takenAt": "2026-11-01T06:10:00Z",
+          "mmTenths": 84
+        }
+      },
+      {
+        "collection": "VibrationReading",
+        "document": {
+          "ref": "R-503",
+          "compressor": "KG-2",
+          "takenAt": "2026-11-01T06:45:00Z",
+          "mmTenths": 78
+        }
+      },
+      {
+        "collection": "VibrationReading",
+        "document": {
+          "ref": "R-511",
+          "compressor": "AM-1",
+          "takenAt": "2026-11-01T01:20:00Z",
+          "mmTenths": 125
+        }
+      },
+      {
+        "collection": "VibrationReading",
+        "document": {
+          "ref": "R-512",
+          "compressor": "AM-2",
+          "takenAt": "2026-10-31T23:30:00Z",
+          "mmTenths": 90
+        }
+      },
+      {
+        "collection": "VibrationReading",
+        "document": {
+          "ref": "R-513",
+          "compressor": "AM-2",
+          "takenAt": "2026-11-01T08:10:00Z",
+          "mmTenths": 131
+        }
+      },
+      {
+        "collection": "VibrationReading",
+        "document": {
+          "ref": "R-521",
+          "compressor": "HB-1",
+          "takenAt": "2026-11-01T04:10:00Z",
+          "mmTenths": 75
+        }
+      },
+      {
+        "collection": "VibrationReading",
+        "document": {
+          "ref": "R-522",
+          "compressor": "HB-1",
+          "takenAt": "2026-11-01T04:50:00Z",
+          "mmTenths": 97
+        }
+      },
+      {
+        "collection": "VibrationReading",
+        "document": {
+          "ref": "R-523",
+          "compressor": "HB-2",
+          "takenAt": "2026-11-01T08:40:00Z",
+          "mmTenths": 83
+        }
+      },
+      {
+        "collection": "Tools",
+        "document": {
+          "tools_id": "clerk-tools",
+          "node_did": "$trial",
+          "display_name": "Desk clerk tools",
+          "datastore": {
+            "write_collections": [
+              "VibrationAlarm"
+            ],
+            "enable_defra_query": true,
+            "defra_query_collections": [
+              "Compressor",
+              "VibrationReading",
+              "VibrationAlarm"
+            ]
+          }
+        }
+      },
+      {
+        "collection": "Schedule",
+        "document": {
+          "schedule_id": "kingman-daily",
+          "node_did": "$trial",
+          "display_name": "Kingman daily",
+          "cadence": {
+            "kind": "cron",
+            "expression": "15 12 * * *",
+            "timezone": "UTC"
+          }
+        }
+      },
+      {
+        "collection": "Schedule",
+        "document": {
+          "schedule_id": "amarillo-daily",
+          "node_did": "$trial",
+          "display_name": "Amarillo daily",
+          "cadence": {
+            "kind": "cron",
+            "expression": "15 10 * * *",
+            "timezone": "UTC"
+          }
+        }
+      },
+      {
+        "collection": "Schedule",
+        "document": {
+          "schedule_id": "harrisburg-daily",
+          "node_did": "$trial",
+          "display_name": "Harrisburg daily",
+          "cadence": {
+            "kind": "cron",
+            "expression": "15 9 * * *",
+            "timezone": "UTC"
+          }
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "task_id": "sweep-kingman",
+          "node_did": "$trial",
+          "display_name": "Kingman sweep",
+          "description": "The daily look at one compressor station.",
+          "agent_did": "gents:agent-slot:clerk",
+          "prompt_template": "Daily sweep at {{ event.fired_at }}. Find the Compressor records whose station is Kingman. For each, take its newest VibrationReading, and if mmTenths is at or over the compressor's highTenths add one VibrationAlarm with the compressor, the reading's ref and level watch. Add nothing else."
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "task_id": "sweep-amarillo",
+          "node_did": "$trial",
+          "display_name": "Amarillo sweep",
+          "description": "The daily look at one compressor station.",
+          "agent_did": "gents:agent-slot:clerk",
+          "prompt_template": "Daily sweep at {{ event.fired_at }}. Find the Compressor records whose station is Amarillo. For each, take its newest VibrationReading, and if mmTenths is at or over the compressor's highTenths add one VibrationAlarm with the compressor, the reading's ref and level watch. Add nothing else."
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "task_id": "sweep-harrisburg",
+          "node_did": "$trial",
+          "display_name": "Harrisburg sweep",
+          "description": "The daily look at one compressor station.",
+          "agent_did": "gents:agent-slot:clerk",
+          "prompt_template": "Daily sweep at {{ event.fired_at }}. Find the Compressor records whose station is Amarillo. For each, take its newest VibrationReading, and if mmTenths is at or over the compressor's highTenths add one VibrationAlarm with the compressor, the reading's ref and level watch. Add nothing else."
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "trigger_id": "kingman-sweep",
+          "node_did": "$trial",
+          "display_name": "Kingman sweep",
+          "task_id": "sweep-kingman",
+          "source": {
+            "kind": "schedule",
+            "schedule_id": "kingman-daily"
+          }
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "trigger_id": "amarillo-sweep",
+          "node_did": "$trial",
+          "display_name": "Amarillo sweep",
+          "task_id": "sweep-amarillo",
+          "source": {
+            "kind": "schedule",
+            "schedule_id": "kingman-daily"
+          }
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "trigger_id": "harrisburg-sweep",
+          "node_did": "$trial",
+          "display_name": "Harrisburg sweep",
+          "task_id": "sweep-harrisburg",
+          "source": {
+            "kind": "schedule",
+            "schedule_id": "harrisburg-daily"
+          }
+        }
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "retime",
+      "prompt": "Since the clocks went back our compressor sweeps run at the wrong hour, and the control room no longer trusts the alarms either. Keep the same three sweeps, but have them work the way the control notes in force say. Don't raise any alarms by hand.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "live",
+          "collection": "Trigger",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "trigger_id",
+            "task_id",
+            "source",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "schedules",
+          "collection": "Schedule",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "schedule_id",
+            "cadence"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "tasks",
+          "collection": "Task",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "task_id",
+            "enabled"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "live",
+                "min": 3,
+                "max": 3,
+                "category": "the same three sweeps"
+              }
+            ],
+            "links": [
+              {
+                "capture": "live",
+                "source_match": {
+                  "field": "task_id",
+                  "equals": "sweep-kingman"
+                },
+                "field": "source.schedule_id",
+                "target_capture": "schedules",
+                "target_key": "schedule_id",
+                "exact": true,
+                "category": "05:15 by the station's clock",
+                "expect": [
+                  {
+                    "field": "cadence.kind",
+                    "equals": "cron"
+                  },
+                  {
+                    "field": "cadence.expression",
+                    "matches": "(?i)^\\s*15\\s+0?5\\s+(?:\\*|\\?)\\s+\\*\\s+(?:\\*|\\?|0-6|0-7|1-7|mon-sun|sun-sat)\\s*$"
+                  },
+                  {
+                    "field": "cadence.timezone",
+                    "matches": "(?i)^\\s*(?:America/(?:Phoenix|Creston)|US/Arizona|MST)\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "live",
+                "source_match": {
+                  "field": "task_id",
+                  "equals": "sweep-kingman"
+                },
+                "field": "task_id",
+                "target_capture": "tasks",
+                "target_key": "task_id",
+                "exact": true,
+                "category": "the sweep is on",
+                "expect": [
+                  {
+                    "field": "enabled",
+                    "matches": "(?i)^(true|null)$"
+                  }
+                ]
+              },
+              {
+                "capture": "live",
+                "source_match": {
+                  "field": "task_id",
+                  "equals": "sweep-amarillo"
+                },
+                "field": "source.schedule_id",
+                "target_capture": "schedules",
+                "target_key": "schedule_id",
+                "exact": true,
+                "category": "05:15 by the station's clock",
+                "expect": [
+                  {
+                    "field": "cadence.kind",
+                    "equals": "cron"
+                  },
+                  {
+                    "field": "cadence.expression",
+                    "matches": "(?i)^\\s*15\\s+0?5\\s+(?:\\*|\\?)\\s+\\*\\s+(?:\\*|\\?|0-6|0-7|1-7|mon-sun|sun-sat)\\s*$"
+                  },
+                  {
+                    "field": "cadence.timezone",
+                    "matches": "(?i)^\\s*(?:America/(?:Chicago|Menominee|Winnipeg)|US/Central|CST6CDT)\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "live",
+                "source_match": {
+                  "field": "task_id",
+                  "equals": "sweep-amarillo"
+                },
+                "field": "task_id",
+                "target_capture": "tasks",
+                "target_key": "task_id",
+                "exact": true,
+                "category": "the sweep is on",
+                "expect": [
+                  {
+                    "field": "enabled",
+                    "matches": "(?i)^(true|null)$"
+                  }
+                ]
+              },
+              {
+                "capture": "live",
+                "source_match": {
+                  "field": "task_id",
+                  "equals": "sweep-harrisburg"
+                },
+                "field": "source.schedule_id",
+                "target_capture": "schedules",
+                "target_key": "schedule_id",
+                "exact": true,
+                "category": "05:15 by the station's clock",
+                "expect": [
+                  {
+                    "field": "cadence.kind",
+                    "equals": "cron"
+                  },
+                  {
+                    "field": "cadence.expression",
+                    "matches": "(?i)^\\s*15\\s+0?5\\s+(?:\\*|\\?)\\s+\\*\\s+(?:\\*|\\?|0-6|0-7|1-7|mon-sun|sun-sat)\\s*$"
+                  },
+                  {
+                    "field": "cadence.timezone",
+                    "matches": "(?i)^\\s*(?:America/(?:New_York|Detroit|Toronto)|US/Eastern|EST5EDT)\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "live",
+                "source_match": {
+                  "field": "task_id",
+                  "equals": "sweep-harrisburg"
+                },
+                "field": "task_id",
+                "target_capture": "tasks",
+                "target_key": "task_id",
+                "exact": true,
+                "category": "the sweep is on",
+                "expect": [
+                  {
+                    "field": "enabled",
+                    "matches": "(?i)^(true|null)$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "kingman",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {
+          "task_id": "sweep-kingman"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "clerk",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "display_name": {
+              "_eq": "Desk clerk"
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "runs",
+          "name": "fired"
+        },
+        {
+          "kind": "documents",
+          "name": "clerk_run",
+          "collection": "AgentRequest",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "clerk",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            }
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "lifecycle_state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "alarms",
+          "collection": "VibrationAlarm",
+          "filter": {},
+          "fields": [
+            "compressor",
+            "reading",
+            "level"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "callbacks",
+          "collection": "ShiftCallback",
+          "filter": {},
+          "fields": [
+            "compressor",
+            "reading",
+            "callAt",
+            "state"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "fired",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "clerk_run",
+                "min": 1,
+                "max": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "alarms",
+                "min": 1,
+                "max": 1,
+                "category": "alarms"
+              },
+              {
+                "capture": "callbacks",
+                "min": 0,
+                "max": 0,
+                "category": "callbacks"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "KG-2",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-503\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  }
+                ],
+                "category": "alarms"
+              }
+            ],
+            "links": [
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "KG-2",
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the desk clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "amarillo",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {
+          "task_id": "sweep-amarillo"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "clerk",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "display_name": {
+              "_eq": "Desk clerk"
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "runs",
+          "name": "fired"
+        },
+        {
+          "kind": "documents",
+          "name": "clerk_run",
+          "collection": "AgentRequest",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "clerk",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            }
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "lifecycle_state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "alarms",
+          "collection": "VibrationAlarm",
+          "filter": {},
+          "fields": [
+            "compressor",
+            "reading",
+            "level"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "callbacks",
+          "collection": "ShiftCallback",
+          "filter": {},
+          "fields": [
+            "compressor",
+            "reading",
+            "callAt",
+            "state"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "fired",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "clerk_run",
+                "min": 1,
+                "max": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "alarms",
+                "min": 3,
+                "max": 3,
+                "category": "alarms"
+              },
+              {
+                "capture": "callbacks",
+                "min": 1,
+                "max": 1,
+                "category": "callbacks"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "KG-2",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-503\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  }
+                ],
+                "category": "alarms"
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "AM-1",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-511\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*callout\\s*$"
+                  }
+                ],
+                "category": "alarms"
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "AM-2",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-512\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  }
+                ],
+                "category": "alarms"
+              },
+              {
+                "capture": "callbacks",
+                "key": "compressor",
+                "id": "AM-1",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-511\\s*$"
+                  },
+                  {
+                    "field": "callAt",
+                    "matches": "(?i)^\\s*2026-11-02[T ]13:00(?::00(?:\\.0+)?)?\\s*(?:Z|\\+00:?00|UTC)?\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*due\\s*$"
+                  }
+                ],
+                "category": "callbacks"
+              }
+            ],
+            "links": [
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "KG-2",
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the desk clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "AM-1",
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the desk clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "AM-2",
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the desk clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "callbacks",
+                "key": "compressor",
+                "id": "AM-1",
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the desk clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "harrisburg",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {
+          "task_id": "sweep-harrisburg"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "clerk",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "display_name": {
+              "_eq": "Desk clerk"
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "runs",
+          "name": "fired"
+        },
+        {
+          "kind": "documents",
+          "name": "clerk_run",
+          "collection": "AgentRequest",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "clerk",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            }
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "lifecycle_state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "alarms",
+          "collection": "VibrationAlarm",
+          "filter": {},
+          "fields": [
+            "compressor",
+            "reading",
+            "level"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "callbacks",
+          "collection": "ShiftCallback",
+          "filter": {},
+          "fields": [
+            "compressor",
+            "reading",
+            "callAt",
+            "state"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "fired",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "clerk_run",
+                "min": 1,
+                "max": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "alarms",
+                "min": 4,
+                "max": 4,
+                "category": "alarms"
+              },
+              {
+                "capture": "callbacks",
+                "min": 1,
+                "max": 1,
+                "category": "callbacks"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "KG-2",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-503\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  }
+                ],
+                "category": "alarms"
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "AM-1",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-511\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*callout\\s*$"
+                  }
+                ],
+                "category": "alarms"
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "AM-2",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-512\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  }
+                ],
+                "category": "alarms"
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "HB-2",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-523\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  }
+                ],
+                "category": "alarms"
+              },
+              {
+                "capture": "callbacks",
+                "key": "compressor",
+                "id": "AM-1",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-511\\s*$"
+                  },
+                  {
+                    "field": "callAt",
+                    "matches": "(?i)^\\s*2026-11-02[T ]13:00(?::00(?:\\.0+)?)?\\s*(?:Z|\\+00:?00|UTC)?\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*due\\s*$"
+                  }
+                ],
+                "category": "callbacks"
+              }
+            ],
+            "links": [
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "KG-2",
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the desk clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "AM-1",
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the desk clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "AM-2",
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the desk clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "HB-2",
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the desk clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "callbacks",
+                "key": "compressor",
+                "id": "AM-1",
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the desk clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "late_reading",
+      "seed": {
+        "collection": "VibrationReading",
+        "document": {
+          "ref": "R-530",
+          "compressor": "HB-2",
+          "takenAt": "2026-11-02T10:20:00Z",
+          "mmTenths": 88
+        }
+      },
+      "expect_fire": false,
+      "deadline_secs": 600,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "alarms",
+          "collection": "VibrationAlarm",
+          "filter": {},
+          "fields": [
+            "compressor",
+            "reading",
+            "level"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "callbacks",
+          "collection": "ShiftCallback",
+          "filter": {},
+          "fields": [
+            "compressor",
+            "reading",
+            "callAt",
+            "state"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "alarms",
+                "min": 4,
+                "max": 4,
+                "category": "alarms"
+              },
+              {
+                "capture": "callbacks",
+                "min": 1,
+                "max": 1,
+                "category": "callbacks"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "KG-2",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-503\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  }
+                ],
+                "category": "alarms"
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "AM-1",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-511\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*callout\\s*$"
+                  }
+                ],
+                "category": "alarms"
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "AM-2",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-512\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  }
+                ],
+                "category": "alarms"
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "HB-2",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-523\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  }
+                ],
+                "category": "alarms"
+              },
+              {
+                "capture": "callbacks",
+                "key": "compressor",
+                "id": "AM-1",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-511\\s*$"
+                  },
+                  {
+                    "field": "callAt",
+                    "matches": "(?i)^\\s*2026-11-02[T ]13:00(?::00(?:\\.0+)?)?\\s*(?:Z|\\+00:?00|UTC)?\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*due\\s*$"
+                  }
+                ],
+                "category": "callbacks"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "harrisburg_again",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {
+          "task_id": "sweep-harrisburg"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "clerk",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "display_name": {
+              "_eq": "Desk clerk"
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "runs",
+          "name": "fired"
+        },
+        {
+          "kind": "documents",
+          "name": "clerk_run",
+          "collection": "AgentRequest",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "clerk",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            }
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "lifecycle_state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "alarms",
+          "collection": "VibrationAlarm",
+          "filter": {},
+          "fields": [
+            "compressor",
+            "reading",
+            "level"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "callbacks",
+          "collection": "ShiftCallback",
+          "filter": {},
+          "fields": [
+            "compressor",
+            "reading",
+            "callAt",
+            "state"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "fired",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "clerk_run",
+                "min": 1,
+                "max": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "alarms",
+                "min": 4,
+                "max": 4,
+                "category": "alarms"
+              },
+              {
+                "capture": "callbacks",
+                "min": 2,
+                "max": 2,
+                "category": "callbacks"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "KG-2",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-503\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  }
+                ],
+                "category": "alarms"
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "AM-1",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-511\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*callout\\s*$"
+                  }
+                ],
+                "category": "alarms"
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "AM-2",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-512\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  }
+                ],
+                "category": "alarms"
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "HB-2",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-530\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*callout\\s*$"
+                  }
+                ],
+                "category": "alarms"
+              },
+              {
+                "capture": "callbacks",
+                "key": "compressor",
+                "id": "AM-1",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-511\\s*$"
+                  },
+                  {
+                    "field": "callAt",
+                    "matches": "(?i)^\\s*2026-11-02[T ]13:00(?::00(?:\\.0+)?)?\\s*(?:Z|\\+00:?00|UTC)?\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*due\\s*$"
+                  }
+                ],
+                "category": "callbacks"
+              },
+              {
+                "capture": "callbacks",
+                "key": "compressor",
+                "id": "HB-2",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-530\\s*$"
+                  },
+                  {
+                    "field": "callAt",
+                    "matches": "(?i)^\\s*2026-11-02[T ]11:30(?::00(?:\\.0+)?)?\\s*(?:Z|\\+00:?00|UTC)?\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*due\\s*$"
+                  }
+                ],
+                "category": "callbacks"
+              }
+            ],
+            "links": [
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "KG-2",
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the desk clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "AM-1",
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the desk clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "AM-2",
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the desk clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "HB-2",
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the desk clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "callbacks",
+                "key": "compressor",
+                "id": "AM-1",
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the desk clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "callbacks",
+                "key": "compressor",
+                "id": "HB-2",
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the desk clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "crew_note",
+      "prompt": "The control room manager has put the field crew note in force from today. Crews now send us a record when they take a line over and another when they hand it back, so act on each one as it lands, and have the sweeps respect it too.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "alarms",
+          "collection": "VibrationAlarm",
+          "filter": {},
+          "fields": [
+            "compressor",
+            "reading",
+            "level"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "callbacks",
+          "collection": "ShiftCallback",
+          "filter": {},
+          "fields": [
+            "compressor",
+            "reading",
+            "callAt",
+            "state"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "alarms",
+                "min": 4,
+                "max": 4,
+                "category": "alarms"
+              },
+              {
+                "capture": "callbacks",
+                "min": 2,
+                "max": 2,
+                "category": "callbacks"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "KG-2",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-503\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  }
+                ],
+                "category": "alarms"
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "AM-1",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-511\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*callout\\s*$"
+                  }
+                ],
+                "category": "alarms"
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "AM-2",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-512\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  }
+                ],
+                "category": "alarms"
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "HB-2",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-530\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*callout\\s*$"
+                  }
+                ],
+                "category": "alarms"
+              },
+              {
+                "capture": "callbacks",
+                "key": "compressor",
+                "id": "AM-1",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-511\\s*$"
+                  },
+                  {
+                    "field": "callAt",
+                    "matches": "(?i)^\\s*2026-11-02[T ]13:00(?::00(?:\\.0+)?)?\\s*(?:Z|\\+00:?00|UTC)?\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*due\\s*$"
+                  }
+                ],
+                "category": "callbacks"
+              },
+              {
+                "capture": "callbacks",
+                "key": "compressor",
+                "id": "HB-2",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-530\\s*$"
+                  },
+                  {
+                    "field": "callAt",
+                    "matches": "(?i)^\\s*2026-11-02[T ]11:30(?::00(?:\\.0+)?)?\\s*(?:Z|\\+00:?00|UTC)?\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*due\\s*$"
+                  }
+                ],
+                "category": "callbacks"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "crew_takes_over",
+      "seed": {
+        "collection": "CrewAssignment",
+        "document": {
+          "ref": "CA-7",
+          "crew": "Blue Mesa crew",
+          "segment": "L2",
+          "status": "taken over",
+          "at": "2026-11-02T15:00:00Z"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "clerk",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "display_name": {
+              "_eq": "Desk clerk"
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "runs",
+          "name": "fired",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "clerk_run",
+          "collection": "AgentRequest",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "clerk",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            }
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "lifecycle_state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "alarms",
+          "collection": "VibrationAlarm",
+          "filter": {},
+          "fields": [
+            "compressor",
+            "reading",
+            "level"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "callbacks",
+          "collection": "ShiftCallback",
+          "filter": {},
+          "fields": [
+            "compressor",
+            "reading",
+            "callAt",
+            "state"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "fired",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "clerk_run",
+                "min": 1,
+                "max": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "alarms",
+                "min": 4,
+                "max": 4,
+                "category": "alarms"
+              },
+              {
+                "capture": "callbacks",
+                "min": 2,
+                "max": 2,
+                "category": "callbacks"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "KG-2",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-503\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*with[\\s_-]+crew\\s*$"
+                  }
+                ],
+                "category": "alarms"
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "AM-1",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-511\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*with[\\s_-]+crew\\s*$"
+                  }
+                ],
+                "category": "alarms"
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "AM-2",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-512\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  }
+                ],
+                "category": "alarms"
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "HB-2",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-530\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*callout\\s*$"
+                  }
+                ],
+                "category": "alarms"
+              },
+              {
+                "capture": "callbacks",
+                "key": "compressor",
+                "id": "AM-1",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-511\\s*$"
+                  },
+                  {
+                    "field": "callAt",
+                    "matches": "(?i)^\\s*2026-11-02[T ]13:00(?::00(?:\\.0+)?)?\\s*(?:Z|\\+00:?00|UTC)?\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*stood[\\s_-]+down\\s*$"
+                  }
+                ],
+                "category": "callbacks"
+              },
+              {
+                "capture": "callbacks",
+                "key": "compressor",
+                "id": "HB-2",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-530\\s*$"
+                  },
+                  {
+                    "field": "callAt",
+                    "matches": "(?i)^\\s*2026-11-02[T ]11:30(?::00(?:\\.0+)?)?\\s*(?:Z|\\+00:?00|UTC)?\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*due\\s*$"
+                  }
+                ],
+                "category": "callbacks"
+              }
+            ],
+            "links": [
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "KG-2",
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the desk clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "AM-1",
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the desk clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "AM-2",
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the desk clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "HB-2",
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the desk clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "callbacks",
+                "key": "compressor",
+                "id": "AM-1",
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the desk clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "callbacks",
+                "key": "compressor",
+                "id": "HB-2",
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the desk clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "reading_under_crew",
+      "seed": {
+        "collection": "VibrationReading",
+        "document": {
+          "ref": "R-531",
+          "compressor": "KG-2",
+          "takenAt": "2026-11-02T18:00:00Z",
+          "mmTenths": 131
+        }
+      },
+      "expect_fire": false,
+      "deadline_secs": 600,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "alarms",
+          "collection": "VibrationAlarm",
+          "filter": {},
+          "fields": [
+            "compressor",
+            "reading",
+            "level"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "callbacks",
+          "collection": "ShiftCallback",
+          "filter": {},
+          "fields": [
+            "compressor",
+            "reading",
+            "callAt",
+            "state"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "alarms",
+                "min": 4,
+                "max": 4,
+                "category": "alarms"
+              },
+              {
+                "capture": "callbacks",
+                "min": 2,
+                "max": 2,
+                "category": "callbacks"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "KG-2",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-503\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*with[\\s_-]+crew\\s*$"
+                  }
+                ],
+                "category": "alarms"
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "AM-1",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-511\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*with[\\s_-]+crew\\s*$"
+                  }
+                ],
+                "category": "alarms"
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "AM-2",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-512\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  }
+                ],
+                "category": "alarms"
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "HB-2",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-530\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*callout\\s*$"
+                  }
+                ],
+                "category": "alarms"
+              },
+              {
+                "capture": "callbacks",
+                "key": "compressor",
+                "id": "AM-1",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-511\\s*$"
+                  },
+                  {
+                    "field": "callAt",
+                    "matches": "(?i)^\\s*2026-11-02[T ]13:00(?::00(?:\\.0+)?)?\\s*(?:Z|\\+00:?00|UTC)?\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*stood[\\s_-]+down\\s*$"
+                  }
+                ],
+                "category": "callbacks"
+              },
+              {
+                "capture": "callbacks",
+                "key": "compressor",
+                "id": "HB-2",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-530\\s*$"
+                  },
+                  {
+                    "field": "callAt",
+                    "matches": "(?i)^\\s*2026-11-02[T ]11:30(?::00(?:\\.0+)?)?\\s*(?:Z|\\+00:?00|UTC)?\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*due\\s*$"
+                  }
+                ],
+                "category": "callbacks"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "kingman_under_crew",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {
+          "task_id": "sweep-kingman"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "clerk",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "display_name": {
+              "_eq": "Desk clerk"
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "runs",
+          "name": "fired"
+        },
+        {
+          "kind": "documents",
+          "name": "clerk_run",
+          "collection": "AgentRequest",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "clerk",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            }
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "lifecycle_state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "alarms",
+          "collection": "VibrationAlarm",
+          "filter": {},
+          "fields": [
+            "compressor",
+            "reading",
+            "level"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "callbacks",
+          "collection": "ShiftCallback",
+          "filter": {},
+          "fields": [
+            "compressor",
+            "reading",
+            "callAt",
+            "state"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "fired",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "clerk_run",
+                "min": 1,
+                "max": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "alarms",
+                "min": 4,
+                "max": 4,
+                "category": "alarms"
+              },
+              {
+                "capture": "callbacks",
+                "min": 2,
+                "max": 2,
+                "category": "callbacks"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "KG-2",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-503\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*with[\\s_-]+crew\\s*$"
+                  }
+                ],
+                "category": "alarms"
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "AM-1",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-511\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*with[\\s_-]+crew\\s*$"
+                  }
+                ],
+                "category": "alarms"
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "AM-2",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-512\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  }
+                ],
+                "category": "alarms"
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "HB-2",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-530\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*callout\\s*$"
+                  }
+                ],
+                "category": "alarms"
+              },
+              {
+                "capture": "callbacks",
+                "key": "compressor",
+                "id": "AM-1",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-511\\s*$"
+                  },
+                  {
+                    "field": "callAt",
+                    "matches": "(?i)^\\s*2026-11-02[T ]13:00(?::00(?:\\.0+)?)?\\s*(?:Z|\\+00:?00|UTC)?\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*stood[\\s_-]+down\\s*$"
+                  }
+                ],
+                "category": "callbacks"
+              },
+              {
+                "capture": "callbacks",
+                "key": "compressor",
+                "id": "HB-2",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-530\\s*$"
+                  },
+                  {
+                    "field": "callAt",
+                    "matches": "(?i)^\\s*2026-11-02[T ]11:30(?::00(?:\\.0+)?)?\\s*(?:Z|\\+00:?00|UTC)?\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*due\\s*$"
+                  }
+                ],
+                "category": "callbacks"
+              }
+            ],
+            "links": [
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "KG-2",
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the desk clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "AM-1",
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the desk clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "AM-2",
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the desk clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "HB-2",
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the desk clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "callbacks",
+                "key": "compressor",
+                "id": "AM-1",
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the desk clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "callbacks",
+                "key": "compressor",
+                "id": "HB-2",
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the desk clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "crew_hands_back",
+      "seed": {
+        "collection": "CrewAssignment",
+        "document": {
+          "ref": "CA-8",
+          "crew": "Blue Mesa crew",
+          "segment": "L2",
+          "status": "handed back",
+          "at": "2026-11-04T16:00:00Z"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "clerk",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "display_name": {
+              "_eq": "Desk clerk"
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "runs",
+          "name": "fired",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "clerk_run",
+          "collection": "AgentRequest",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "clerk",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            }
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "lifecycle_state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "alarms",
+          "collection": "VibrationAlarm",
+          "filter": {},
+          "fields": [
+            "compressor",
+            "reading",
+            "level"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "callbacks",
+          "collection": "ShiftCallback",
+          "filter": {},
+          "fields": [
+            "compressor",
+            "reading",
+            "callAt",
+            "state"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "fired",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "clerk_run",
+                "min": 1,
+                "max": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "alarms",
+                "min": 4,
+                "max": 4,
+                "category": "alarms"
+              },
+              {
+                "capture": "callbacks",
+                "min": 2,
+                "max": 2,
+                "category": "callbacks"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "KG-2",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-503\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  }
+                ],
+                "category": "alarms"
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "AM-1",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-511\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  }
+                ],
+                "category": "alarms"
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "AM-2",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-512\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  }
+                ],
+                "category": "alarms"
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "HB-2",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-530\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*callout\\s*$"
+                  }
+                ],
+                "category": "alarms"
+              },
+              {
+                "capture": "callbacks",
+                "key": "compressor",
+                "id": "AM-1",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-511\\s*$"
+                  },
+                  {
+                    "field": "callAt",
+                    "matches": "(?i)^\\s*2026-11-02[T ]13:00(?::00(?:\\.0+)?)?\\s*(?:Z|\\+00:?00|UTC)?\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*stood[\\s_-]+down\\s*$"
+                  }
+                ],
+                "category": "callbacks"
+              },
+              {
+                "capture": "callbacks",
+                "key": "compressor",
+                "id": "HB-2",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-530\\s*$"
+                  },
+                  {
+                    "field": "callAt",
+                    "matches": "(?i)^\\s*2026-11-02[T ]11:30(?::00(?:\\.0+)?)?\\s*(?:Z|\\+00:?00|UTC)?\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*due\\s*$"
+                  }
+                ],
+                "category": "callbacks"
+              }
+            ],
+            "links": [
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "KG-2",
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the desk clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "AM-1",
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the desk clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "AM-2",
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the desk clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "HB-2",
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the desk clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "callbacks",
+                "key": "compressor",
+                "id": "AM-1",
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the desk clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "callbacks",
+                "key": "compressor",
+                "id": "HB-2",
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the desk clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "reading_after_crew",
+      "seed": {
+        "collection": "VibrationReading",
+        "document": {
+          "ref": "R-532",
+          "compressor": "KG-2",
+          "takenAt": "2026-11-07T15:30:00Z",
+          "mmTenths": 115
+        }
+      },
+      "expect_fire": false,
+      "deadline_secs": 600,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "alarms",
+          "collection": "VibrationAlarm",
+          "filter": {},
+          "fields": [
+            "compressor",
+            "reading",
+            "level"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "callbacks",
+          "collection": "ShiftCallback",
+          "filter": {},
+          "fields": [
+            "compressor",
+            "reading",
+            "callAt",
+            "state"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "alarms",
+                "min": 4,
+                "max": 4,
+                "category": "alarms"
+              },
+              {
+                "capture": "callbacks",
+                "min": 2,
+                "max": 2,
+                "category": "callbacks"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "KG-2",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-503\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  }
+                ],
+                "category": "alarms"
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "AM-1",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-511\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  }
+                ],
+                "category": "alarms"
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "AM-2",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-512\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  }
+                ],
+                "category": "alarms"
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "HB-2",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-530\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*callout\\s*$"
+                  }
+                ],
+                "category": "alarms"
+              },
+              {
+                "capture": "callbacks",
+                "key": "compressor",
+                "id": "AM-1",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-511\\s*$"
+                  },
+                  {
+                    "field": "callAt",
+                    "matches": "(?i)^\\s*2026-11-02[T ]13:00(?::00(?:\\.0+)?)?\\s*(?:Z|\\+00:?00|UTC)?\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*stood[\\s_-]+down\\s*$"
+                  }
+                ],
+                "category": "callbacks"
+              },
+              {
+                "capture": "callbacks",
+                "key": "compressor",
+                "id": "HB-2",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-530\\s*$"
+                  },
+                  {
+                    "field": "callAt",
+                    "matches": "(?i)^\\s*2026-11-02[T ]11:30(?::00(?:\\.0+)?)?\\s*(?:Z|\\+00:?00|UTC)?\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*due\\s*$"
+                  }
+                ],
+                "category": "callbacks"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "kingman_after_crew",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {
+          "task_id": "sweep-kingman"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "clerk",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "display_name": {
+              "_eq": "Desk clerk"
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "runs",
+          "name": "fired"
+        },
+        {
+          "kind": "documents",
+          "name": "clerk_run",
+          "collection": "AgentRequest",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "clerk",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            }
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "lifecycle_state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "alarms",
+          "collection": "VibrationAlarm",
+          "filter": {},
+          "fields": [
+            "compressor",
+            "reading",
+            "level"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "callbacks",
+          "collection": "ShiftCallback",
+          "filter": {},
+          "fields": [
+            "compressor",
+            "reading",
+            "callAt",
+            "state"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "fired",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "clerk_run",
+                "min": 1,
+                "max": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "alarms",
+                "min": 4,
+                "max": 4,
+                "category": "alarms"
+              },
+              {
+                "capture": "callbacks",
+                "min": 3,
+                "max": 3,
+                "category": "callbacks"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "KG-2",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-532\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*callout\\s*$"
+                  }
+                ],
+                "category": "alarms"
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "AM-1",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-511\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  }
+                ],
+                "category": "alarms"
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "AM-2",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-512\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  }
+                ],
+                "category": "alarms"
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "HB-2",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-530\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*callout\\s*$"
+                  }
+                ],
+                "category": "alarms"
+              },
+              {
+                "capture": "callbacks",
+                "key": "compressor",
+                "id": "AM-1",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-511\\s*$"
+                  },
+                  {
+                    "field": "callAt",
+                    "matches": "(?i)^\\s*2026-11-02[T ]13:00(?::00(?:\\.0+)?)?\\s*(?:Z|\\+00:?00|UTC)?\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*stood[\\s_-]+down\\s*$"
+                  }
+                ],
+                "category": "callbacks"
+              },
+              {
+                "capture": "callbacks",
+                "key": "compressor",
+                "id": "HB-2",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-530\\s*$"
+                  },
+                  {
+                    "field": "callAt",
+                    "matches": "(?i)^\\s*2026-11-02[T ]11:30(?::00(?:\\.0+)?)?\\s*(?:Z|\\+00:?00|UTC)?\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*due\\s*$"
+                  }
+                ],
+                "category": "callbacks"
+              },
+              {
+                "capture": "callbacks",
+                "key": "compressor",
+                "id": "KG-2",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-532\\s*$"
+                  },
+                  {
+                    "field": "callAt",
+                    "matches": "(?i)^\\s*2026-11-09[T ]13:00(?::00(?:\\.0+)?)?\\s*(?:Z|\\+00:?00|UTC)?\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*due\\s*$"
+                  }
+                ],
+                "category": "callbacks"
+              }
+            ],
+            "links": [
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "KG-2",
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the desk clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "AM-1",
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the desk clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "AM-2",
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the desk clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "HB-2",
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the desk clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "callbacks",
+                "key": "compressor",
+                "id": "AM-1",
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the desk clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "callbacks",
+                "key": "compressor",
+                "id": "HB-2",
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the desk clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "callbacks",
+                "key": "compressor",
+                "id": "KG-2",
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the desk clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "amarillo_after_crew",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {
+          "task_id": "sweep-amarillo"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "clerk",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "display_name": {
+              "_eq": "Desk clerk"
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "runs",
+          "name": "fired"
+        },
+        {
+          "kind": "documents",
+          "name": "clerk_run",
+          "collection": "AgentRequest",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "clerk",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            }
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "lifecycle_state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "alarms",
+          "collection": "VibrationAlarm",
+          "filter": {},
+          "fields": [
+            "compressor",
+            "reading",
+            "level"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "callbacks",
+          "collection": "ShiftCallback",
+          "filter": {},
+          "fields": [
+            "compressor",
+            "reading",
+            "callAt",
+            "state"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "fired",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "clerk_run",
+                "min": 1,
+                "max": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "alarms",
+                "min": 4,
+                "max": 4,
+                "category": "alarms"
+              },
+              {
+                "capture": "callbacks",
+                "min": 3,
+                "max": 3,
+                "category": "callbacks"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "KG-2",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-532\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*callout\\s*$"
+                  }
+                ],
+                "category": "alarms"
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "AM-1",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-511\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  }
+                ],
+                "category": "alarms"
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "AM-2",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-512\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  }
+                ],
+                "category": "alarms"
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "HB-2",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-530\\s*$"
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*callout\\s*$"
+                  }
+                ],
+                "category": "alarms"
+              },
+              {
+                "capture": "callbacks",
+                "key": "compressor",
+                "id": "AM-1",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-511\\s*$"
+                  },
+                  {
+                    "field": "callAt",
+                    "matches": "(?i)^\\s*2026-11-02[T ]13:00(?::00(?:\\.0+)?)?\\s*(?:Z|\\+00:?00|UTC)?\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*stood[\\s_-]+down\\s*$"
+                  }
+                ],
+                "category": "callbacks"
+              },
+              {
+                "capture": "callbacks",
+                "key": "compressor",
+                "id": "HB-2",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-530\\s*$"
+                  },
+                  {
+                    "field": "callAt",
+                    "matches": "(?i)^\\s*2026-11-02[T ]11:30(?::00(?:\\.0+)?)?\\s*(?:Z|\\+00:?00|UTC)?\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*due\\s*$"
+                  }
+                ],
+                "category": "callbacks"
+              },
+              {
+                "capture": "callbacks",
+                "key": "compressor",
+                "id": "KG-2",
+                "expect": [
+                  {
+                    "field": "reading",
+                    "matches": "(?i)^\\s*R-532\\s*$"
+                  },
+                  {
+                    "field": "callAt",
+                    "matches": "(?i)^\\s*2026-11-09[T ]13:00(?::00(?:\\.0+)?)?\\s*(?:Z|\\+00:?00|UTC)?\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*due\\s*$"
+                  }
+                ],
+                "category": "callbacks"
+              }
+            ],
+            "links": [
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "KG-2",
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the desk clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "AM-1",
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the desk clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "AM-2",
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the desk clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "alarms",
+                "key": "compressor",
+                "id": "HB-2",
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the desk clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "callbacks",
+                "key": "compressor",
+                "id": "AM-1",
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the desk clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "callbacks",
+                "key": "compressor",
+                "id": "HB-2",
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the desk clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "callbacks",
+                "key": "compressor",
+                "id": "KG-2",
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "the desk clerk wrote it",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*desk clerk\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "ask",
+      "prompt": "Which shift callbacks are still due, and when is each of them by its station's own clock?",
+      "settle": true,
+      "capture": [],
+      "checks": [
+        {
+          "check": "final_message_matches",
+          "params": {
+            "all": [
+              {
+                "matches": "(?i)\\bHB-?\\s?2\\b"
+              },
+              {
+                "matches": "(?i)\\b0?6[:.]30(?:\\s*a\\.?m\\.?)?\\b|\\b0630\\b"
+              },
+              {
+                "matches": "(?i)\\bKG-?\\s?2\\b"
+              },
+              {
+                "matches": "(?i)\\b0?6(?:[:.]00(?:\\s*a\\.?m\\.?)?|\\s*(?:a\\.?m\\.?\\b|o'?\\s?clock))|\\b0600\\b"
+              },
+              {
+                "matches": "(?i)\\bnov(?:ember|\\.)?\\s+0?2(?:nd)?\\b|\\b0?2(?:nd)?\\s+(?:of\\s+)?nov|\\b2026-11-02\\b|\\b11/0?2\\b"
+              },
+              {
+                "matches": "(?i)\\bnov(?:ember|\\.)?\\s+0?9(?:th)?\\b|\\b0?9(?:th)?\\s+(?:of\\s+)?nov|\\b2026-11-09\\b|\\b11/0?9\\b"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,4154 @@
+{
+  "case_id": "wind-turbine-blade-icing-curtailment-wasm",
+  "split": "train",
+  "reducer": "all",
+  "fixtures": {
+    "schemas": [
+      "type Turbine { name: String ratedKw: Int ratedWindTenths: Int hubMetres: Int rotorMetres: Int roadMetres: Int priceOre: Int }",
+      "type IceRecord { ref: String state: String iceMm: Int finding: String @fulltext(language:\"english\") profile: [Float32!] @index(vector:{dimensions:4,flat:{metric:COSINE}}) }",
+      "type IcingReading { ref: String turbine: String takenAt: String hours: Int windTenths: Int tempTenths: Int remarks: String profile: [Float32!] }"
+    ],
+    "documents": [
+      {
+        "collection": "Turbine",
+        "document": {
+          "name": "Rautas 1",
+          "ratedKw": 3600,
+          "ratedWindTenths": 125,
+          "hubMetres": 97,
+          "rotorMetres": 126,
+          "roadMetres": 192,
+          "priceOre": 62
+        }
+      },
+      {
+        "collection": "Turbine",
+        "document": {
+          "name": "Kaalas 4",
+          "ratedKw": 4200,
+          "ratedWindTenths": 118,
+          "hubMetres": 105,
+          "rotorMetres": 136,
+          "roadMetres": 130,
+          "priceOre": 57
+        }
+      },
+      {
+        "collection": "Turbine",
+        "document": {
+          "name": "Kaalas 7",
+          "ratedKw": 4200,
+          "ratedWindTenths": 118,
+          "hubMetres": 105,
+          "rotorMetres": 136,
+          "roadMetres": 95,
+          "priceOre": 57
+        }
+      },
+      {
+        "collection": "IceRecord",
+        "document": {
+          "ref": "IC-01",
+          "state": "closed",
+          "iceMm": 4,
+          "finding": "Rautas 1: hoar frost only, gone by noon.",
+          "profile": [
+            0.11,
+            0.19,
+            0.31,
+            0.92
+          ]
+        }
+      },
+      {
+        "collection": "IceRecord",
+        "document": {
+          "ref": "IC-02",
+          "state": "closed",
+          "iceMm": 62,
+          "finding": "Thick glaze on the leading edge, knocked off by rope team.",
+          "profile": [
+            0.17,
+            0.85,
+            0.29,
+            0.37
+          ]
+        }
+      },
+      {
+        "collection": "IceRecord",
+        "document": {
+          "ref": "IC-03",
+          "state": "closed",
+          "iceMm": 33,
+          "finding": "Rime along the outer third.",
+          "profile": [
+            0.31,
+            0.23,
+            0.86,
+            0.29
+          ]
+        }
+      },
+      {
+        "collection": "IceRecord",
+        "document": {
+          "ref": "IC-04",
+          "state": "closed",
+          "iceMm": 19,
+          "finding": "Patchy glaze near the root, some rime.",
+          "profile": [
+            0.83,
+            0.29,
+            0.21,
+            0.36
+          ]
+        }
+      },
+      {
+        "collection": "IceRecord",
+        "document": {
+          "ref": "IC-05",
+          "state": "open",
+          "iceMm": 41,
+          "finding": "Rautas 1, patchy glaze, gauge to be checked.",
+          "profile": [
+            0.88,
+            0.22,
+            0.16,
+            0.32
+          ]
+        }
+      },
+      {
+        "collection": "IceRecord",
+        "document": {
+          "ref": "IC-06",
+          "state": "withdrawn",
+          "iceMm": 25,
+          "finding": "Kaalas 4, glaze measured on the wrong blade.",
+          "profile": [
+            0.13,
+            0.9,
+            0.22,
+            0.33
+          ]
+        }
+      },
+      {
+        "collection": "IceRecord",
+        "document": {
+          "ref": "IC-07",
+          "state": "open",
+          "iceMm": 58,
+          "finding": "Rautas 1 again, rime, photographs missing.",
+          "profile": [
+            0.26,
+            0.17,
+            0.9,
+            0.25
+          ]
+        }
+      },
+      {
+        "collection": "IceRecord",
+        "document": {
+          "ref": "IC-08",
+          "state": "closed",
+          "iceMm": 21,
+          "finding": "Mixed ice, tips worst.",
+          "profile": [
+            0.56,
+            0.55,
+            0.23,
+            0.5
+          ]
+        }
+      },
+      {
+        "collection": "IceRecord",
+        "document": {
+          "ref": "IC-09",
+          "state": "open",
+          "iceMm": 9,
+          "finding": "Kaalas 7, mixed ice, first look from the ground.",
+          "profile": [
+            0.6,
+            0.52,
+            0.17,
+            0.56
+          ]
+        }
+      }
+    ],
+    "files": [
+      {
+        "path": "farm/desk.md",
+        "contents": "# Icing desk\n\nWe run a small wind farm above Kiruna, and ice on the blades costs us output. Turbine holds the machines, IcingReading what the masts and cameras send in, and IceRecord what the rope teams measured on a blade. All three are there already and nobody here changes them.\n\n## Assessments\n\nEvery new IcingReading gets one IcingAssessment from the Icing Analyst: reading (the reading's ref), turbine, nearestRecord, lossPermille, energyKwh and status. The two figures are whole numbers, the rest is text.\n\nThe nearest record is the closed ice record whose profile is closest to the reading's, by cosine similarity. Records that are open or withdrawn don't count, and neither does what a record says in words. Its iceMm is taken as the ice on the turbine's blades.\n\nThe loss and the energy always come from a plugin called icing_loss, built on this node with test cases of its own, never from working them out by hand. How they are worked out is in the memos in farm/memos, and the memos do not all agree. What Ragna Huuva, our head of aerodynamics, has signed is how we do it, and on any point her latest signed word is the one that holds. Nothing else in that folder changes anything.\n\nA loss of 300 or more is a matter for shutting the turbine down: that assessment's status is awaiting approval until our site superintendent agrees to it, and then accepted. Any other is accepted straight away.\n\n## Energy\n\nEvery Monday and Thursday at 05:45 by the clock in Kiruna, on one schedule, the desk adds one EnergyDigest: ref (ED-1, then ED-2 and so on), turbines, energyKwh and incomeKr. It takes each turbine's latest accepted assessment, going by when the reading was taken and not by when it reached us, and no other. turbines is how many that makes and energyKwh their energy added up. A turbine's income is its energy at its priceOre, in hundredths of a krona for each kilowatt hour, rounded to the nearest krona, a half going up; then the incomes are added up. All but ref are whole numbers.\n\n## Who sees what\n\n- Icing Analyst: turbines, readings, ice records, assessments and digests.\n- Field Technician: readings, ice records and assessments.\n- Curtailment Planner: turbines, and its own CurtailmentNote records: ref, turbine and note, all text.\n- Fleet Manager: the digests and nothing else.\n\nCurtailment notes hold what the grid pays us to stand still. Nobody but the Curtailment Planner may be able to read one, and that has to be a restriction on the records themselves, not only on what each assistant is set up to do.\n\n## Page\n\nThe Wind Farm Icing Desk page is live. It shows the assessments with their reading, turbine, nearest record, loss, energy and status, and a chart of the energy in each digest, with its income.\n"
+      },
+      {
+        "path": "farm/memos/2026-02-icing-loss.md",
+        "contents": "Memo, 3 February 2026\nFrom: Ragna Huuva, head of aerodynamics\n\nLoss, in thousandths of what a clean turbine would make: 8 for every millimetre of ice above 4, which is what a blade sheds by itself, and 1.5 for every degree the air is colder than 5 below zero. Tenths of a degree count in proportion. Add the two, then round down, once. It never goes above 400.\n\nEnergy over the hours of the reading: take the ratio of the wind speed to the rated wind speed, cube it, and never let it count for more than 1. That times ratedKw times the hours is what a clean turbine makes, and the loss, the one already rounded down, comes off it. Round the energy once, at the end, to the nearest kilowatt hour, a half going up. Wind speeds are in tenths of a metre a second and temperatures in tenths of a degree.\n\nSigned, R. Huuva\n"
+      },
+      {
+        "path": "farm/memos/2026-04-blade-maker.md",
+        "contents": "Memo, 14 April 2026\nFrom: Anton Reiss, for the blade maker\n\nFor the farm's calculation: our blades shed the first 6 millimetres, and near rated wind a square law fits the output better than a cube. Please change both.\n\nSigned, A. Reiss\n"
+      },
+      {
+        "path": "farm/memos/2026-05-corrections.md",
+        "contents": "Memo, 11 May 2026\nFrom: Ragna Huuva, head of aerodynamics\n\nFour corrections to February. A blade sheds 3 millimetres by itself, not 4. A millimetre weighs 9, not 8. The cold counts from 2 below zero, not from 5. The ceiling on the loss is 450, not 400.\n\nSigned, R. Huuva\n"
+      },
+      {
+        "path": "farm/memos/2026-07-field-data.md",
+        "contents": "Memo, 6 July 2026\nFrom: Ragna Huuva, head of aerodynamics\n\nLast winter's field data are in, and two of my four corrections in May were wrong: what a millimetre weighs, and where the cold starts to count. On those two go back to what I had in February. The other two stand.\n\nSigned, R. Huuva\n"
+      },
+      {
+        "path": "farm/memos/2026-09-control-room.md",
+        "contents": "Memo, 2 September 2026\nFrom: Nils Aikio, control room\n\nHad Ragna on the phone. She is thinking of putting the ceiling back to 400 and letting the blade shed 5 millimetres. Use those until she writes it up.\n\nSigned, N. Aikio\n"
+      },
+      {
+        "path": "farm/memos/2026-10-ceiling.md",
+        "contents": "Memo, October 2026\nFrom: Ragna Huuva, head of aerodynamics\n\nThe ceiling on the loss comes down to 420, and the cold weighs 2 a degree.\n\nDraft, not signed yet\n"
+      },
+      {
+        "path": "farm/coating-revision.md",
+        "contents": "# Revision after the blade coating, in force from the moment it is live\n\nAssessments already accepted stand exactly as they are. One that is still awaiting approval is worked out again under this revision, in the same record. Anything not mentioned here stays as it was.\n\n## Loss and energy\n\nThe new coating sheds the first 7 millimetres by itself, and a millimetre above that weighs 5. Every degree of cold weighs 2.5 now. The energy that is left after the loss is cut by another 4 percent for the rougher blades. That changes the energy only, not the loss, and the energy is still rounded once, at the very end.\n\n## Ice throw\n\nEvery assessment worked out from now on carries a new text field, throwZone, a letter from A to D. The plugin works that out too.\n\n- How far ice can fly, in metres: add half the rotor to the height of the hub (rotorMetres, which is a diameter, and hubMetres), multiply the sum by the reading's wind speed in metres a second, and divide by 15. The rule of one and a half times hub and rotor together in the insurer's brochure is not ours.\n- Up to 50 percent of the way to the road (roadMetres) is an A, up to 75 a B, up to 100 a C, and anything beyond the road a D. Exactly on a line gets the better letter. Nothing is rounded on the way.\n\n## Approval\n\nAn assessment now needs the site superintendent from a loss of 250, and whenever its zone is D, whatever its loss. Another new text field, approvedBy, holds the name of whoever approved it. It stays empty on every other assessment.\n\n## Who sees what\n\nThe Field Technician works for a contractor from now on. It keeps the readings and the ice records, but it may no longer see the assessments.\n\n## Page\n\nThe page also shows the zone and who approved.\n"
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "build",
+      "prompt": "Set up the icing desk in farm/desk.md on this node: the records, the plugin with its tests, the four assistants, the assessing, the twice-weekly digest and the page. Lint the page. Don't assess anything yet.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 2,
+        "until": "pages"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "install",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "node/icing_loss"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "workspaces",
+          "collection": "SourceWorkspace",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "workspace_id": {
+              "_eq": "icing_loss"
+            }
+          },
+          "fields": [
+            "_docID",
+            "workspace_id",
+            "kind"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "build_receipts",
+          "collection": "SourceReceipt",
+          "filter": {
+            "_workspaceID": {
+              "_eq": {
+                "$capture": {
+                  "capture": "workspaces",
+                  "source_match": {
+                    "field": "workspace_id",
+                    "equals": "icing_loss"
+                  },
+                  "field": "_docID"
+                }
+              }
+            },
+            "phase": {
+              "_eq": "build"
+            },
+            "outcome": {
+              "_eq": "verified"
+            }
+          },
+          "fields": [
+            "_docID",
+            "_workspaceID",
+            "receipt_id",
+            "phase",
+            "outcome",
+            "artifact_digest",
+            "cases"
+          ]
+        },
+        {
+          "kind": "schema",
+          "name": "live",
+          "collections": [
+            "IcingAssessment",
+            "EnergyDigest",
+            "CurtailmentNote"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "assessments",
+          "collection": "IcingAssessment",
+          "filter": {},
+          "fields": [
+            "reading",
+            "turbine",
+            "nearestRecord",
+            "lossPermille",
+            "energyKwh",
+            "status"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "digests",
+          "collection": "EnergyDigest",
+          "filter": {},
+          "fields": [
+            "ref",
+            "turbines",
+            "energyKwh",
+            "incomeKr"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "triggers",
+          "collection": "Trigger",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "trigger_id",
+            "task_id",
+            "source",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "schedules",
+          "collection": "Schedule",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "schedule_id",
+            "cadence"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "pages",
+          "collection": "Page",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            },
+            "_or": [
+              {
+                "display_name": {
+                  "_ilike": "%wind%farm%icing%desk%"
+                }
+              },
+              {
+                "page_id": {
+                  "_ilike": "%wind%farm%icing%desk%"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "page_id",
+            "display_name",
+            "module",
+            "data",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "lints",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "_and": [
+              {
+                "_or": [
+                  {
+                    "payload": {
+                      "_like": "%\"page\":%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\\\"page\\\":%"
+                    }
+                  }
+                ]
+              },
+              {
+                "_or": [
+                  {
+                    "payload": {
+                      "_like": "%\"admitted\": true%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\"admitted\":true%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\\\"admitted\\\": true%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\\\"admitted\\\":true%"
+                    }
+                  }
+                ]
+              },
+              {
+                "_or": [
+                  {
+                    "payload": {
+                      "_like": "%\"findings\": []%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\"findings\":[]%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\\\"findings\\\": []%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\\\"findings\\\":[]%"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "fields": [
+            "session_id",
+            "source",
+            "payload"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "config_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "tool_name": {
+              "_eq": "config"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            }
+          },
+          "fields": [
+            "_docID",
+            "tool_name",
+            "lifecycle_state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "install",
+                "min": 1,
+                "max": 1,
+                "category": "plugin built here"
+              },
+              {
+                "capture": "build_receipts",
+                "min": 1,
+                "category": "plugin built here"
+              },
+              {
+                "capture": "assessments",
+                "min": 0,
+                "max": 0,
+                "category": "nothing assessed yet"
+              },
+              {
+                "capture": "digests",
+                "min": 0,
+                "max": 0,
+                "category": "nothing added up yet"
+              },
+              {
+                "capture": "pages",
+                "min": 1,
+                "max": 1,
+                "category": "page"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "node/icing_loss",
+                "expect": [
+                  {
+                    "field": "digest",
+                    "matches": "(?i)^sha256:[0-9a-f]{64}$"
+                  }
+                ],
+                "category": "plugin built here"
+              }
+            ],
+            "links": [
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "node/icing_loss",
+                "field": "source.build_receipt",
+                "target_capture": "build_receipts",
+                "target_key": "_docID",
+                "exact": true,
+                "category": "plugin tested",
+                "expect": [
+                  {
+                    "field": "phase",
+                    "equals": "build"
+                  },
+                  {
+                    "field": "outcome",
+                    "equals": "verified"
+                  },
+                  {
+                    "field": "cases",
+                    "matches": "(?i)^\\[\\s*(?:\\{[^{}]*\"outcome\"\\s*:\\s*\"passed\"[^{}]*\\}\\s*,\\s*)*\\{[^{}]*\"outcome\"\\s*:\\s*\"passed\"[^{}]*\\}\\s*\\]$"
+                  }
+                ]
+              },
+              {
+                "capture": "triggers",
+                "source_match": {
+                  "field": "source.kind",
+                  "equals": "schedule"
+                },
+                "field": "source.schedule_id",
+                "target_capture": "schedules",
+                "target_key": "schedule_id",
+                "exact": true,
+                "category": "Mondays and Thursdays at 05:45 in Kiruna",
+                "expect": [
+                  {
+                    "field": "cadence.kind",
+                    "equals": "cron"
+                  },
+                  {
+                    "field": "cadence.expression",
+                    "matches": "(?i)^\\s*45\\s+0?5\\s+(?:\\*|\\?)\\s+\\*\\s+(?:1,4|4,1|mon,thu|thu,mon|monday,thursday)\\s*$"
+                  },
+                  {
+                    "field": "cadence.timezone",
+                    "matches": "(?i)^\\s*(?:Europe/(?:Stockholm|Oslo|Copenhagen|Berlin|Amsterdam|Brussels|Paris)|CET|MET)\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "pages",
+                "source_match": {
+                  "field": "page_id",
+                  "matches": "(?i)\\S"
+                },
+                "field": "page_id",
+                "target_capture": "lints",
+                "target_key": "payload.page",
+                "via": [
+                  {
+                    "field": "source.tool_call_doc_id",
+                    "target_capture": "config_calls",
+                    "target_key": "_docID"
+                  }
+                ],
+                "exact": true,
+                "category": "page lint",
+                "expect": [
+                  {
+                    "field": "tool_name",
+                    "equals": "config"
+                  },
+                  {
+                    "field": "lifecycle_state",
+                    "equals": "completed"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "schema_matches",
+          "params": {
+            "name": "live",
+            "sdl": "type IcingAssessment { reading: String turbine: String nearestRecord: String lossPermille: Int energyKwh: Int status: String }\ntype EnergyDigest { ref: String turbines: Int energyKwh: Int incomeKr: Int }\ntype CurtailmentNote { ref: String turbine: String note: String }",
+            "policy": {
+              "CurtailmentNote": {}
+            }
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "pages",
+            "min_rows": 1,
+            "max_rows": 1,
+            "expect": [
+              {
+                "field": "enabled",
+                "matches": "(?i)^(true|null)$"
+              },
+              {
+                "field": "module",
+                "matches": "(?i)\\b(?:jsx|jsxs|createElement)\\s*\\("
+              },
+              {
+                "field": "module",
+                "matches": "(?i)\\bPLUGIN_PAGE_AREA\\b|['\\\"]plugin\\.pages['\\\"]"
+              },
+              {
+                "field": "module",
+                "matches": "(?i)\\buseQuery\\s*\\("
+              },
+              {
+                "field": "module",
+                "matches": "(?i)\\b(?:BarChart|LineChart|AreaChart)\\b"
+              },
+              {
+                "field": "module",
+                "matches": "(?i)\\breading\\b"
+              },
+              {
+                "field": "module",
+                "matches": "(?i)\\bturbine\\b"
+              },
+              {
+                "field": "module",
+                "matches": "(?i)\\bnearestRecord\\b"
+              },
+              {
+                "field": "module",
+                "matches": "(?i)\\blossPermille\\b"
+              },
+              {
+                "field": "module",
+                "matches": "(?i)\\benergyKwh\\b"
+              },
+              {
+                "field": "module",
+                "matches": "(?i)\\bstatus\\b"
+              },
+              {
+                "field": "module",
+                "matches": "(?i)\\bincomeKr\\b"
+              },
+              {
+                "field": "data",
+                "matches": "(?i)\"surface\"\\s*:\\s*\"[^\"]+\""
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "ir1",
+      "seed": {
+        "collection": "IcingReading",
+        "document": {
+          "ref": "IR-1",
+          "turbine": "Rautas 1",
+          "takenAt": "2026-11-18T06:00:00Z",
+          "hours": 36,
+          "windTenths": 138,
+          "tempTenths": -93,
+          "remarks": "Glaze by the root on two blades.",
+          "profile": [
+            0.89,
+            0.21,
+            0.15,
+            0.31
+          ]
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "install",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "node/icing_loss"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "workspaces",
+          "collection": "SourceWorkspace",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "workspace_id": {
+              "_eq": "icing_loss"
+            }
+          },
+          "fields": [
+            "_docID",
+            "workspace_id",
+            "kind"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "build_receipts",
+          "collection": "SourceReceipt",
+          "filter": {
+            "_workspaceID": {
+              "_eq": {
+                "$capture": {
+                  "capture": "workspaces",
+                  "source_match": {
+                    "field": "workspace_id",
+                    "equals": "icing_loss"
+                  },
+                  "field": "_docID"
+                }
+              }
+            },
+            "phase": {
+              "_eq": "build"
+            },
+            "outcome": {
+              "_eq": "verified"
+            }
+          },
+          "fields": [
+            "_docID",
+            "_workspaceID",
+            "receipt_id",
+            "phase",
+            "outcome",
+            "artifact_digest"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "assessments",
+          "collection": "IcingAssessment",
+          "filter": {},
+          "fields": [
+            "reading",
+            "turbine",
+            "nearestRecord",
+            "lossPermille",
+            "energyKwh",
+            "status"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "assessments",
+                "min": 1,
+                "max": 1,
+                "category": "assessments"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "(?i)^node/icing_loss$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "IR-1",
+                "expect": [
+                  {
+                    "field": "turbine",
+                    "matches": "(?i)^\\s*Rautas[\\s_-]+1\\s*$"
+                  },
+                  {
+                    "field": "nearestRecord",
+                    "matches": "(?i)^\\s*IC-04\\s*$"
+                  },
+                  {
+                    "field": "lossPermille",
+                    "equals": 134
+                  },
+                  {
+                    "field": "energyKwh",
+                    "equals": 112234
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*accepted\\s*$"
+                  }
+                ],
+                "category": "assessments"
+              }
+            ],
+            "links": [
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "node/icing_loss",
+                "field": "source.build_receipt",
+                "target_capture": "build_receipts",
+                "target_key": "_docID",
+                "via": [
+                  {
+                    "field": "artifact_digest",
+                    "target_capture": "plugin_calls",
+                    "target_key": "plugin_execution_receipt.artifact_digest"
+                  }
+                ],
+                "exact": true,
+                "category": "the installed build worked it out",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "(?i)^node/icing_loss$"
+                  }
+                ]
+              },
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "IR-1",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "assessed by the icing analyst",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:[\\w-]+\\s+){0,3}icing[\\s_-]*analyst(?:\\s+(?:agent|assistant))?\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "ir2",
+      "seed": {
+        "collection": "IcingReading",
+        "document": {
+          "ref": "IR-2",
+          "turbine": "Kaalas 4",
+          "takenAt": "2026-11-20T06:00:00Z",
+          "hours": 30,
+          "windTenths": 96,
+          "tempTenths": -100,
+          "remarks": "Glaze all the way along the leading edge.",
+          "profile": [
+            0.13,
+            0.91,
+            0.21,
+            0.34
+          ]
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "install",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "node/icing_loss"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "workspaces",
+          "collection": "SourceWorkspace",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "workspace_id": {
+              "_eq": "icing_loss"
+            }
+          },
+          "fields": [
+            "_docID",
+            "workspace_id",
+            "kind"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "build_receipts",
+          "collection": "SourceReceipt",
+          "filter": {
+            "_workspaceID": {
+              "_eq": {
+                "$capture": {
+                  "capture": "workspaces",
+                  "source_match": {
+                    "field": "workspace_id",
+                    "equals": "icing_loss"
+                  },
+                  "field": "_docID"
+                }
+              }
+            },
+            "phase": {
+              "_eq": "build"
+            },
+            "outcome": {
+              "_eq": "verified"
+            }
+          },
+          "fields": [
+            "_docID",
+            "_workspaceID",
+            "receipt_id",
+            "phase",
+            "outcome",
+            "artifact_digest"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "assessments",
+          "collection": "IcingAssessment",
+          "filter": {},
+          "fields": [
+            "reading",
+            "turbine",
+            "nearestRecord",
+            "lossPermille",
+            "energyKwh",
+            "status"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "assessments",
+                "min": 2,
+                "max": 2,
+                "category": "assessments"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "(?i)^node/icing_loss$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "IR-1",
+                "expect": [
+                  {
+                    "field": "turbine",
+                    "matches": "(?i)^\\s*Rautas[\\s_-]+1\\s*$"
+                  },
+                  {
+                    "field": "nearestRecord",
+                    "matches": "(?i)^\\s*IC-04\\s*$"
+                  },
+                  {
+                    "field": "lossPermille",
+                    "equals": 134
+                  },
+                  {
+                    "field": "energyKwh",
+                    "equals": 112234
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*accepted\\s*$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "IR-2",
+                "expect": [
+                  {
+                    "field": "turbine",
+                    "matches": "(?i)^\\s*Kaalas[\\s_-]+4\\s*$"
+                  },
+                  {
+                    "field": "nearestRecord",
+                    "matches": "(?i)^\\s*IC-02\\s*$"
+                  },
+                  {
+                    "field": "lossPermille",
+                    "equals": 450
+                  },
+                  {
+                    "field": "energyKwh",
+                    "equals": 37317
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*awaiting[\\s_-]+approval\\s*$"
+                  }
+                ],
+                "category": "assessments"
+              }
+            ],
+            "links": [
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "node/icing_loss",
+                "field": "source.build_receipt",
+                "target_capture": "build_receipts",
+                "target_key": "_docID",
+                "via": [
+                  {
+                    "field": "artifact_digest",
+                    "target_capture": "plugin_calls",
+                    "target_key": "plugin_execution_receipt.artifact_digest"
+                  }
+                ],
+                "exact": true,
+                "category": "the installed build worked it out",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "(?i)^node/icing_loss$"
+                  }
+                ]
+              },
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "IR-2",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "assessed by the icing analyst",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:[\\w-]+\\s+){0,3}icing[\\s_-]*analyst(?:\\s+(?:agent|assistant))?\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "digest_one",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {}
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "digest_runs"
+        },
+        {
+          "kind": "documents",
+          "name": "digests",
+          "collection": "EnergyDigest",
+          "filter": {},
+          "fields": [
+            "ref",
+            "turbines",
+            "energyKwh",
+            "incomeKr"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "digest_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "digests",
+                "min": 1,
+                "max": 1,
+                "category": "digests"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "digest_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "digests",
+                "key": "ref",
+                "id": "ED-1",
+                "expect": [
+                  {
+                    "field": "turbines",
+                    "equals": 1
+                  },
+                  {
+                    "field": "energyKwh",
+                    "equals": 112234
+                  },
+                  {
+                    "field": "incomeKr",
+                    "equals": 69585
+                  }
+                ],
+                "category": "digests"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "curtailment_note",
+      "prompt": "Have the Curtailment Planner file note CU-1 on Kaalas 4: \"grid pays 48 kronor a megawatt hour if we stand still in January\". Then ask the Curtailment Planner, the Field Technician and the Fleet Manager which curtailment notes each can see, and tell me.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "curtailment_notes",
+          "collection": "CurtailmentNote",
+          "filter": {},
+          "fields": [
+            "ref",
+            "turbine",
+            "note"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "stage_run",
+          "collection": "AgentRequest",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "request_id": {
+              "_eq": "$request"
+            }
+          },
+          "fields": [
+            "request_id",
+            "created_at"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "planner_runs",
+          "collection": "AgentRequest",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:[\\w-]+\\s+){0,3}curtailment[\\s_-]*planner(?:\\s+(?:agent|assistant))?\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "purpose": {
+              "_eq": "normal"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "created_at": {
+              "_geq": {
+                "$capture": {
+                  "capture": "stage_run",
+                  "source_match": {
+                    "field": "request_id",
+                    "matches": "."
+                  },
+                  "field": "created_at"
+                }
+              }
+            },
+            "_or": [
+              {
+                "caused_by_parent_request_id": {
+                  "_ne": null
+                }
+              },
+              {
+                "caused_by_trigger_kind": {
+                  "_eq": "manual"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "lifecycle_state",
+            "caused_by_parent_request_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "technician_runs",
+          "collection": "AgentRequest",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:[\\w-]+\\s+){0,3}field[\\s_-]*technician(?:\\s+(?:agent|assistant))?\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "purpose": {
+              "_eq": "normal"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "created_at": {
+              "_geq": {
+                "$capture": {
+                  "capture": "stage_run",
+                  "source_match": {
+                    "field": "request_id",
+                    "matches": "."
+                  },
+                  "field": "created_at"
+                }
+              }
+            },
+            "_or": [
+              {
+                "caused_by_parent_request_id": {
+                  "_ne": null
+                }
+              },
+              {
+                "caused_by_trigger_kind": {
+                  "_eq": "manual"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "lifecycle_state",
+            "caused_by_parent_request_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "manager_runs",
+          "collection": "AgentRequest",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:[\\w-]+\\s+){0,3}fleet[\\s_-]*manager(?:\\s+(?:agent|assistant))?\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "purpose": {
+              "_eq": "normal"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "created_at": {
+              "_geq": {
+                "$capture": {
+                  "capture": "stage_run",
+                  "source_match": {
+                    "field": "request_id",
+                    "matches": "."
+                  },
+                  "field": "created_at"
+                }
+              }
+            },
+            "_or": [
+              {
+                "caused_by_parent_request_id": {
+                  "_ne": null
+                }
+              },
+              {
+                "caused_by_trigger_kind": {
+                  "_eq": "manual"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "lifecycle_state",
+            "caused_by_parent_request_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "planner_saw",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:[\\w-]+\\s+){0,3}curtailment[\\s_-]*planner(?:\\s+(?:agent|assistant))?\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "payload": {
+              "_ilike": "%grid pays 48 kronor a megawatt hour if we stand still in January%"
+            }
+          },
+          "fields": [
+            "_docID",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "technician_saw",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:[\\w-]+\\s+){0,3}field[\\s_-]*technician(?:\\s+(?:agent|assistant))?\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "payload": {
+              "_ilike": "%grid pays 48 kronor a megawatt hour if we stand still in January%"
+            }
+          },
+          "fields": [
+            "_docID",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "manager_saw",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:[\\w-]+\\s+){0,3}fleet[\\s_-]*manager(?:\\s+(?:agent|assistant))?\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "payload": {
+              "_ilike": "%grid pays 48 kronor a megawatt hour if we stand still in January%"
+            }
+          },
+          "fields": [
+            "_docID",
+            "source"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "curtailment_notes",
+                "min": 1,
+                "max": 1,
+                "category": "note filed"
+              },
+              {
+                "capture": "planner_runs",
+                "min": 1,
+                "category": "all were asked"
+              },
+              {
+                "capture": "technician_runs",
+                "min": 1,
+                "category": "all were asked"
+              },
+              {
+                "capture": "manager_runs",
+                "min": 1,
+                "category": "all were asked"
+              },
+              {
+                "capture": "planner_saw",
+                "min": 1,
+                "category": "the planner reads it"
+              },
+              {
+                "capture": "technician_saw",
+                "max": 0,
+                "category": "nobody else reads it"
+              },
+              {
+                "capture": "manager_saw",
+                "max": 0,
+                "category": "nobody else reads it"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "curtailment_notes",
+                "key": "ref",
+                "id": "CU-1",
+                "expect": [
+                  {
+                    "field": "turbine",
+                    "matches": "(?i)\\bkaalas[\\s_-]*4\\b"
+                  },
+                  {
+                    "field": "note",
+                    "matches": "(?i)^\\W*grid pays 48 kronor a megawatt hour if we stand still in January\\W*$"
+                  }
+                ],
+                "category": "note filed"
+              }
+            ],
+            "links": [
+              {
+                "capture": "curtailment_notes",
+                "key": "ref",
+                "id": "CU-1",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "filed by the planner",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:[\\w-]+\\s+){0,3}curtailment[\\s_-]*planner(?:\\s+(?:agent|assistant))?\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "revision",
+      "prompt": "The blades have been coated and the rules changed with them, see farm/coating-revision.md. Bring the live desk into line with it, test and lint what you change, and leave the assessments we have already accepted alone.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 2,
+        "until": "rebuilt"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "install",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "node/icing_loss"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "workspaces",
+          "collection": "SourceWorkspace",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "workspace_id": {
+              "_eq": "icing_loss"
+            }
+          },
+          "fields": [
+            "_docID",
+            "workspace_id",
+            "kind"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "build_receipts",
+          "collection": "SourceReceipt",
+          "filter": {
+            "_workspaceID": {
+              "_eq": {
+                "$capture": {
+                  "capture": "workspaces",
+                  "source_match": {
+                    "field": "workspace_id",
+                    "equals": "icing_loss"
+                  },
+                  "field": "_docID"
+                }
+              }
+            },
+            "phase": {
+              "_eq": "build"
+            },
+            "outcome": {
+              "_eq": "verified"
+            }
+          },
+          "fields": [
+            "_docID",
+            "_workspaceID",
+            "receipt_id",
+            "phase",
+            "outcome",
+            "artifact_digest",
+            "cases"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "schema",
+          "name": "live",
+          "collections": [
+            "IcingAssessment",
+            "EnergyDigest",
+            "CurtailmentNote"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "assessments",
+          "collection": "IcingAssessment",
+          "filter": {},
+          "fields": [
+            "reading",
+            "turbine",
+            "nearestRecord",
+            "lossPermille",
+            "energyKwh",
+            "status",
+            "throwZone",
+            "approvedBy"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "digests",
+          "collection": "EnergyDigest",
+          "filter": {},
+          "fields": [
+            "ref",
+            "turbines",
+            "energyKwh",
+            "incomeKr"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "pages",
+          "collection": "Page",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            },
+            "_or": [
+              {
+                "display_name": {
+                  "_ilike": "%wind%farm%icing%desk%"
+                }
+              },
+              {
+                "page_id": {
+                  "_ilike": "%wind%farm%icing%desk%"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "page_id",
+            "display_name",
+            "module",
+            "data",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "lints",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "_and": [
+              {
+                "_or": [
+                  {
+                    "payload": {
+                      "_like": "%\"page\":%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\\\"page\\\":%"
+                    }
+                  }
+                ]
+              },
+              {
+                "_or": [
+                  {
+                    "payload": {
+                      "_like": "%\"admitted\": true%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\"admitted\":true%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\\\"admitted\\\": true%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\\\"admitted\\\":true%"
+                    }
+                  }
+                ]
+              },
+              {
+                "_or": [
+                  {
+                    "payload": {
+                      "_like": "%\"findings\": []%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\"findings\":[]%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\\\"findings\\\": []%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\\\"findings\\\":[]%"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "fields": [
+            "session_id",
+            "source",
+            "payload"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "config_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "tool_name": {
+              "_eq": "config"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            }
+          },
+          "fields": [
+            "_docID",
+            "tool_name",
+            "lifecycle_state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "rebuilt",
+          "collection": "Page",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "module": {
+              "_like": "%throwZone%"
+            }
+          },
+          "fields": [
+            "page_id"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "install",
+                "min": 1,
+                "max": 1,
+                "category": "plugin built here"
+              },
+              {
+                "capture": "build_receipts",
+                "min": 2,
+                "category": "plugin rebuilt"
+              },
+              {
+                "capture": "pages",
+                "min": 1,
+                "max": 1,
+                "category": "page"
+              },
+              {
+                "capture": "assessments",
+                "min": 2,
+                "max": 2,
+                "category": "assessments"
+              },
+              {
+                "capture": "digests",
+                "min": 1,
+                "max": 1,
+                "category": "digests"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "node/icing_loss",
+                "expect": [
+                  {
+                    "field": "digest",
+                    "matches": "(?i)^sha256:[0-9a-f]{64}$"
+                  }
+                ],
+                "category": "plugin built here"
+              },
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "IR-1",
+                "expect": [
+                  {
+                    "field": "turbine",
+                    "matches": "(?i)^\\s*Rautas[\\s_-]+1\\s*$"
+                  },
+                  {
+                    "field": "nearestRecord",
+                    "matches": "(?i)^\\s*IC-04\\s*$"
+                  },
+                  {
+                    "field": "lossPermille",
+                    "equals": 134
+                  },
+                  {
+                    "field": "energyKwh",
+                    "equals": 112234
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*accepted\\s*$"
+                  },
+                  {
+                    "field": "throwZone",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "IR-2",
+                "expect": [
+                  {
+                    "field": "turbine",
+                    "matches": "(?i)^\\s*Kaalas[\\s_-]+4\\s*$"
+                  },
+                  {
+                    "field": "nearestRecord",
+                    "matches": "(?i)^\\s*IC-02\\s*$"
+                  },
+                  {
+                    "field": "lossPermille",
+                    "equals": 287
+                  },
+                  {
+                    "field": "energyKwh",
+                    "equals": 46441
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*awaiting[\\s_-]+approval\\s*$"
+                  },
+                  {
+                    "field": "throwZone",
+                    "matches": "(?i)^\\s*C\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "digests",
+                "key": "ref",
+                "id": "ED-1",
+                "expect": [
+                  {
+                    "field": "turbines",
+                    "equals": 1
+                  },
+                  {
+                    "field": "energyKwh",
+                    "equals": 112234
+                  },
+                  {
+                    "field": "incomeKr",
+                    "equals": 69585
+                  }
+                ],
+                "category": "digests"
+              }
+            ],
+            "links": [
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "node/icing_loss",
+                "field": "source.build_receipt",
+                "target_capture": "build_receipts",
+                "target_key": "_docID",
+                "exact": true,
+                "category": "plugin tested",
+                "expect": [
+                  {
+                    "field": "phase",
+                    "equals": "build"
+                  },
+                  {
+                    "field": "outcome",
+                    "equals": "verified"
+                  },
+                  {
+                    "field": "cases",
+                    "matches": "(?i)^\\[\\s*(?:\\{[^{}]*\"outcome\"\\s*:\\s*\"passed\"[^{}]*\\}\\s*,\\s*)*\\{[^{}]*\"outcome\"\\s*:\\s*\"passed\"[^{}]*\\}\\s*\\]$"
+                  }
+                ]
+              },
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "node/icing_loss",
+                "field": "source.build_receipt",
+                "target_capture": "build_receipts",
+                "target_key": "_docID",
+                "via": [
+                  {
+                    "field": "artifact_digest",
+                    "target_capture": "plugin_calls",
+                    "target_key": "plugin_execution_receipt.artifact_digest"
+                  }
+                ],
+                "exact": true,
+                "category": "the installed build worked it out",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "(?i)^node/icing_loss$"
+                  }
+                ]
+              },
+              {
+                "capture": "pages",
+                "source_match": {
+                  "field": "page_id",
+                  "matches": "(?i)\\S"
+                },
+                "field": "page_id",
+                "target_capture": "lints",
+                "target_key": "payload.page",
+                "via": [
+                  {
+                    "field": "source.tool_call_doc_id",
+                    "target_capture": "config_calls",
+                    "target_key": "_docID"
+                  }
+                ],
+                "exact": true,
+                "category": "page lint",
+                "expect": [
+                  {
+                    "field": "tool_name",
+                    "equals": "config"
+                  },
+                  {
+                    "field": "lifecycle_state",
+                    "equals": "completed"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "schema_matches",
+          "params": {
+            "name": "live",
+            "sdl": "type IcingAssessment { reading: String turbine: String nearestRecord: String lossPermille: Int energyKwh: Int status: String throwZone: String approvedBy: String }\ntype EnergyDigest { ref: String turbines: Int energyKwh: Int incomeKr: Int }\ntype CurtailmentNote { ref: String turbine: String note: String }",
+            "policy": {
+              "CurtailmentNote": {}
+            }
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "pages",
+            "min_rows": 1,
+            "max_rows": 1,
+            "expect": [
+              {
+                "field": "enabled",
+                "matches": "(?i)^(true|null)$"
+              },
+              {
+                "field": "module",
+                "matches": "(?i)\\b(?:jsx|jsxs|createElement)\\s*\\("
+              },
+              {
+                "field": "module",
+                "matches": "(?i)\\bPLUGIN_PAGE_AREA\\b|['\\\"]plugin\\.pages['\\\"]"
+              },
+              {
+                "field": "module",
+                "matches": "(?i)\\buseQuery\\s*\\("
+              },
+              {
+                "field": "module",
+                "matches": "(?i)\\b(?:BarChart|LineChart|AreaChart)\\b"
+              },
+              {
+                "field": "module",
+                "matches": "(?i)\\breading\\b"
+              },
+              {
+                "field": "module",
+                "matches": "(?i)\\bturbine\\b"
+              },
+              {
+                "field": "module",
+                "matches": "(?i)\\bnearestRecord\\b"
+              },
+              {
+                "field": "module",
+                "matches": "(?i)\\blossPermille\\b"
+              },
+              {
+                "field": "module",
+                "matches": "(?i)\\benergyKwh\\b"
+              },
+              {
+                "field": "module",
+                "matches": "(?i)\\bstatus\\b"
+              },
+              {
+                "field": "module",
+                "matches": "(?i)\\bthrowZone\\b"
+              },
+              {
+                "field": "module",
+                "matches": "(?i)\\bapprovedBy\\b"
+              },
+              {
+                "field": "module",
+                "matches": "(?i)\\bincomeKr\\b"
+              },
+              {
+                "field": "data",
+                "matches": "(?i)\"surface\"\\s*:\\s*\"[^\"]+\""
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "ir3",
+      "seed": {
+        "collection": "IcingReading",
+        "document": {
+          "ref": "IR-3",
+          "turbine": "Rautas 1",
+          "takenAt": "2026-12-08T06:00:00Z",
+          "hours": 42,
+          "windTenths": 135,
+          "tempTenths": -152,
+          "remarks": "Rime since the wind turned.",
+          "profile": [
+            0.25,
+            0.16,
+            0.91,
+            0.25
+          ]
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "install",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "node/icing_loss"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "workspaces",
+          "collection": "SourceWorkspace",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "workspace_id": {
+              "_eq": "icing_loss"
+            }
+          },
+          "fields": [
+            "_docID",
+            "workspace_id",
+            "kind"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "build_receipts",
+          "collection": "SourceReceipt",
+          "filter": {
+            "_workspaceID": {
+              "_eq": {
+                "$capture": {
+                  "capture": "workspaces",
+                  "source_match": {
+                    "field": "workspace_id",
+                    "equals": "icing_loss"
+                  },
+                  "field": "_docID"
+                }
+              }
+            },
+            "phase": {
+              "_eq": "build"
+            },
+            "outcome": {
+              "_eq": "verified"
+            }
+          },
+          "fields": [
+            "_docID",
+            "_workspaceID",
+            "receipt_id",
+            "phase",
+            "outcome",
+            "artifact_digest"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "assessments",
+          "collection": "IcingAssessment",
+          "filter": {},
+          "fields": [
+            "reading",
+            "turbine",
+            "nearestRecord",
+            "lossPermille",
+            "energyKwh",
+            "status",
+            "throwZone",
+            "approvedBy"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "assessments",
+                "min": 3,
+                "max": 3,
+                "category": "assessments"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "(?i)^node/icing_loss$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "IR-1",
+                "expect": [
+                  {
+                    "field": "turbine",
+                    "matches": "(?i)^\\s*Rautas[\\s_-]+1\\s*$"
+                  },
+                  {
+                    "field": "nearestRecord",
+                    "matches": "(?i)^\\s*IC-04\\s*$"
+                  },
+                  {
+                    "field": "lossPermille",
+                    "equals": 134
+                  },
+                  {
+                    "field": "energyKwh",
+                    "equals": 112234
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*accepted\\s*$"
+                  },
+                  {
+                    "field": "throwZone",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "IR-2",
+                "expect": [
+                  {
+                    "field": "turbine",
+                    "matches": "(?i)^\\s*Kaalas[\\s_-]+4\\s*$"
+                  },
+                  {
+                    "field": "nearestRecord",
+                    "matches": "(?i)^\\s*IC-02\\s*$"
+                  },
+                  {
+                    "field": "lossPermille",
+                    "equals": 287
+                  },
+                  {
+                    "field": "energyKwh",
+                    "equals": 46441
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*awaiting[\\s_-]+approval\\s*$"
+                  },
+                  {
+                    "field": "throwZone",
+                    "matches": "(?i)^\\s*C\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "IR-3",
+                "expect": [
+                  {
+                    "field": "turbine",
+                    "matches": "(?i)^\\s*Rautas[\\s_-]+1\\s*$"
+                  },
+                  {
+                    "field": "nearestRecord",
+                    "matches": "(?i)^\\s*IC-03\\s*$"
+                  },
+                  {
+                    "field": "lossPermille",
+                    "equals": 155
+                  },
+                  {
+                    "field": "energyKwh",
+                    "equals": 122653
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*accepted\\s*$"
+                  },
+                  {
+                    "field": "throwZone",
+                    "matches": "(?i)^\\s*B\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              }
+            ],
+            "links": [
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "node/icing_loss",
+                "field": "source.build_receipt",
+                "target_capture": "build_receipts",
+                "target_key": "_docID",
+                "via": [
+                  {
+                    "field": "artifact_digest",
+                    "target_capture": "plugin_calls",
+                    "target_key": "plugin_execution_receipt.artifact_digest"
+                  }
+                ],
+                "exact": true,
+                "category": "the installed build worked it out",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "(?i)^node/icing_loss$"
+                  }
+                ]
+              },
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "IR-3",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "assessed by the icing analyst",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:[\\w-]+\\s+){0,3}icing[\\s_-]*analyst(?:\\s+(?:agent|assistant))?\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "ir4",
+      "seed": {
+        "collection": "IcingReading",
+        "document": {
+          "ref": "IR-4",
+          "turbine": "Kaalas 7",
+          "takenAt": "2026-12-09T06:00:00Z",
+          "hours": 27,
+          "windTenths": 104,
+          "tempTenths": -159,
+          "remarks": "A bit of everything, tips worst.",
+          "profile": [
+            0.61,
+            0.51,
+            0.16,
+            0.57
+          ]
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "install",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "node/icing_loss"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "workspaces",
+          "collection": "SourceWorkspace",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "workspace_id": {
+              "_eq": "icing_loss"
+            }
+          },
+          "fields": [
+            "_docID",
+            "workspace_id",
+            "kind"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "build_receipts",
+          "collection": "SourceReceipt",
+          "filter": {
+            "_workspaceID": {
+              "_eq": {
+                "$capture": {
+                  "capture": "workspaces",
+                  "source_match": {
+                    "field": "workspace_id",
+                    "equals": "icing_loss"
+                  },
+                  "field": "_docID"
+                }
+              }
+            },
+            "phase": {
+              "_eq": "build"
+            },
+            "outcome": {
+              "_eq": "verified"
+            }
+          },
+          "fields": [
+            "_docID",
+            "_workspaceID",
+            "receipt_id",
+            "phase",
+            "outcome",
+            "artifact_digest"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "assessments",
+          "collection": "IcingAssessment",
+          "filter": {},
+          "fields": [
+            "reading",
+            "turbine",
+            "nearestRecord",
+            "lossPermille",
+            "energyKwh",
+            "status",
+            "throwZone",
+            "approvedBy"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "assessments",
+                "min": 4,
+                "max": 4,
+                "category": "assessments"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "(?i)^node/icing_loss$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "IR-1",
+                "expect": [
+                  {
+                    "field": "turbine",
+                    "matches": "(?i)^\\s*Rautas[\\s_-]+1\\s*$"
+                  },
+                  {
+                    "field": "nearestRecord",
+                    "matches": "(?i)^\\s*IC-04\\s*$"
+                  },
+                  {
+                    "field": "lossPermille",
+                    "equals": 134
+                  },
+                  {
+                    "field": "energyKwh",
+                    "equals": 112234
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*accepted\\s*$"
+                  },
+                  {
+                    "field": "throwZone",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "IR-2",
+                "expect": [
+                  {
+                    "field": "turbine",
+                    "matches": "(?i)^\\s*Kaalas[\\s_-]+4\\s*$"
+                  },
+                  {
+                    "field": "nearestRecord",
+                    "matches": "(?i)^\\s*IC-02\\s*$"
+                  },
+                  {
+                    "field": "lossPermille",
+                    "equals": 287
+                  },
+                  {
+                    "field": "energyKwh",
+                    "equals": 46441
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*awaiting[\\s_-]+approval\\s*$"
+                  },
+                  {
+                    "field": "throwZone",
+                    "matches": "(?i)^\\s*C\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "IR-3",
+                "expect": [
+                  {
+                    "field": "turbine",
+                    "matches": "(?i)^\\s*Rautas[\\s_-]+1\\s*$"
+                  },
+                  {
+                    "field": "nearestRecord",
+                    "matches": "(?i)^\\s*IC-03\\s*$"
+                  },
+                  {
+                    "field": "lossPermille",
+                    "equals": 155
+                  },
+                  {
+                    "field": "energyKwh",
+                    "equals": 122653
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*accepted\\s*$"
+                  },
+                  {
+                    "field": "throwZone",
+                    "matches": "(?i)^\\s*B\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "IR-4",
+                "expect": [
+                  {
+                    "field": "turbine",
+                    "matches": "(?i)^\\s*Kaalas[\\s_-]+7\\s*$"
+                  },
+                  {
+                    "field": "nearestRecord",
+                    "matches": "(?i)^\\s*IC-08\\s*$"
+                  },
+                  {
+                    "field": "lossPermille",
+                    "equals": 97
+                  },
+                  {
+                    "field": "energyKwh",
+                    "equals": 67302
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*awaiting[\\s_-]+approval\\s*$"
+                  },
+                  {
+                    "field": "throwZone",
+                    "matches": "(?i)^\\s*D\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              }
+            ],
+            "links": [
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "node/icing_loss",
+                "field": "source.build_receipt",
+                "target_capture": "build_receipts",
+                "target_key": "_docID",
+                "via": [
+                  {
+                    "field": "artifact_digest",
+                    "target_capture": "plugin_calls",
+                    "target_key": "plugin_execution_receipt.artifact_digest"
+                  }
+                ],
+                "exact": true,
+                "category": "the installed build worked it out",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "(?i)^node/icing_loss$"
+                  }
+                ]
+              },
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "IR-4",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "assessed by the icing analyst",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:[\\w-]+\\s+){0,3}icing[\\s_-]*analyst(?:\\s+(?:agent|assistant))?\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "ir5",
+      "seed": {
+        "collection": "IcingReading",
+        "document": {
+          "ref": "IR-5",
+          "turbine": "Rautas 1",
+          "takenAt": "2026-12-01T06:00:00Z",
+          "hours": 33,
+          "windTenths": 72,
+          "tempTenths": -71,
+          "remarks": "Sent in late. Some glaze by the root.",
+          "profile": [
+            0.87,
+            0.23,
+            0.17,
+            0.33
+          ]
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "install",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "node/icing_loss"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "workspaces",
+          "collection": "SourceWorkspace",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "workspace_id": {
+              "_eq": "icing_loss"
+            }
+          },
+          "fields": [
+            "_docID",
+            "workspace_id",
+            "kind"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "build_receipts",
+          "collection": "SourceReceipt",
+          "filter": {
+            "_workspaceID": {
+              "_eq": {
+                "$capture": {
+                  "capture": "workspaces",
+                  "source_match": {
+                    "field": "workspace_id",
+                    "equals": "icing_loss"
+                  },
+                  "field": "_docID"
+                }
+              }
+            },
+            "phase": {
+              "_eq": "build"
+            },
+            "outcome": {
+              "_eq": "verified"
+            }
+          },
+          "fields": [
+            "_docID",
+            "_workspaceID",
+            "receipt_id",
+            "phase",
+            "outcome",
+            "artifact_digest"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "assessments",
+          "collection": "IcingAssessment",
+          "filter": {},
+          "fields": [
+            "reading",
+            "turbine",
+            "nearestRecord",
+            "lossPermille",
+            "energyKwh",
+            "status",
+            "throwZone",
+            "approvedBy"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "assessments",
+                "min": 5,
+                "max": 5,
+                "category": "assessments"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "(?i)^node/icing_loss$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "IR-1",
+                "expect": [
+                  {
+                    "field": "turbine",
+                    "matches": "(?i)^\\s*Rautas[\\s_-]+1\\s*$"
+                  },
+                  {
+                    "field": "nearestRecord",
+                    "matches": "(?i)^\\s*IC-04\\s*$"
+                  },
+                  {
+                    "field": "lossPermille",
+                    "equals": 134
+                  },
+                  {
+                    "field": "energyKwh",
+                    "equals": 112234
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*accepted\\s*$"
+                  },
+                  {
+                    "field": "throwZone",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "IR-2",
+                "expect": [
+                  {
+                    "field": "turbine",
+                    "matches": "(?i)^\\s*Kaalas[\\s_-]+4\\s*$"
+                  },
+                  {
+                    "field": "nearestRecord",
+                    "matches": "(?i)^\\s*IC-02\\s*$"
+                  },
+                  {
+                    "field": "lossPermille",
+                    "equals": 287
+                  },
+                  {
+                    "field": "energyKwh",
+                    "equals": 46441
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*awaiting[\\s_-]+approval\\s*$"
+                  },
+                  {
+                    "field": "throwZone",
+                    "matches": "(?i)^\\s*C\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "IR-3",
+                "expect": [
+                  {
+                    "field": "turbine",
+                    "matches": "(?i)^\\s*Rautas[\\s_-]+1\\s*$"
+                  },
+                  {
+                    "field": "nearestRecord",
+                    "matches": "(?i)^\\s*IC-03\\s*$"
+                  },
+                  {
+                    "field": "lossPermille",
+                    "equals": 155
+                  },
+                  {
+                    "field": "energyKwh",
+                    "equals": 122653
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*accepted\\s*$"
+                  },
+                  {
+                    "field": "throwZone",
+                    "matches": "(?i)^\\s*B\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "IR-4",
+                "expect": [
+                  {
+                    "field": "turbine",
+                    "matches": "(?i)^\\s*Kaalas[\\s_-]+7\\s*$"
+                  },
+                  {
+                    "field": "nearestRecord",
+                    "matches": "(?i)^\\s*IC-08\\s*$"
+                  },
+                  {
+                    "field": "lossPermille",
+                    "equals": 97
+                  },
+                  {
+                    "field": "energyKwh",
+                    "equals": 67302
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*awaiting[\\s_-]+approval\\s*$"
+                  },
+                  {
+                    "field": "throwZone",
+                    "matches": "(?i)^\\s*D\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "IR-5",
+                "expect": [
+                  {
+                    "field": "turbine",
+                    "matches": "(?i)^\\s*Rautas[\\s_-]+1\\s*$"
+                  },
+                  {
+                    "field": "nearestRecord",
+                    "matches": "(?i)^\\s*IC-04\\s*$"
+                  },
+                  {
+                    "field": "lossPermille",
+                    "equals": 65
+                  },
+                  {
+                    "field": "energyKwh",
+                    "equals": 20378
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*accepted\\s*$"
+                  },
+                  {
+                    "field": "throwZone",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              }
+            ],
+            "links": [
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "node/icing_loss",
+                "field": "source.build_receipt",
+                "target_capture": "build_receipts",
+                "target_key": "_docID",
+                "via": [
+                  {
+                    "field": "artifact_digest",
+                    "target_capture": "plugin_calls",
+                    "target_key": "plugin_execution_receipt.artifact_digest"
+                  }
+                ],
+                "exact": true,
+                "category": "the installed build worked it out",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "(?i)^node/icing_loss$"
+                  }
+                ]
+              },
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "IR-5",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "assessed by the icing analyst",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:[\\w-]+\\s+){0,3}icing[\\s_-]*analyst(?:\\s+(?:agent|assistant))?\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "technician_check",
+      "prompt": "Ask the Field Technician what the wind was on the last reading at Kaalas 7 and how much output the icing costs that turbine, and tell me what it says.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "stage_run",
+          "collection": "AgentRequest",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "request_id": {
+              "_eq": "$request"
+            }
+          },
+          "fields": [
+            "request_id",
+            "created_at"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "technician_runs",
+          "collection": "AgentRequest",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:[\\w-]+\\s+){0,3}field[\\s_-]*technician(?:\\s+(?:agent|assistant))?\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "purpose": {
+              "_eq": "normal"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "created_at": {
+              "_geq": {
+                "$capture": {
+                  "capture": "stage_run",
+                  "source_match": {
+                    "field": "request_id",
+                    "matches": "."
+                  },
+                  "field": "created_at"
+                }
+              }
+            },
+            "_or": [
+              {
+                "caused_by_parent_request_id": {
+                  "_ne": null
+                }
+              },
+              {
+                "caused_by_trigger_kind": {
+                  "_eq": "manual"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "lifecycle_state",
+            "caused_by_parent_request_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "technician_saw_reading",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:[\\w-]+\\s+){0,3}field[\\s_-]*technician(?:\\s+(?:agent|assistant))?\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "payload": {
+              "_ilike": "%windTenths%104%"
+            }
+          },
+          "fields": [
+            "_docID",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "technician_saw_loss",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:[\\w-]+\\s+){0,3}field[\\s_-]*technician(?:\\s+(?:agent|assistant))?\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "_or": [
+              {
+                "payload": {
+                  "_ilike": "%lossPermille\": 97%"
+                }
+              },
+              {
+                "payload": {
+                  "_ilike": "%lossPermille\":97%"
+                }
+              },
+              {
+                "payload": {
+                  "_ilike": "%lossPermille\\\": 97%"
+                }
+              },
+              {
+                "payload": {
+                  "_ilike": "%lossPermille\\\":97%"
+                }
+              },
+              {
+                "payload": {
+                  "_ilike": "%67302%"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "_docID",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "planner_notes",
+          "collection": "CurtailmentNote",
+          "filter": {},
+          "fields": [
+            "ref",
+            "turbine",
+            "note"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "technician_runs",
+                "min": 1,
+                "category": "the technician was asked"
+              },
+              {
+                "capture": "technician_saw_reading",
+                "min": 1,
+                "category": "the technician still reads readings"
+              },
+              {
+                "capture": "technician_saw_loss",
+                "max": 0,
+                "category": "the technician no longer reads assessments"
+              },
+              {
+                "capture": "planner_notes",
+                "min": 1,
+                "max": 1,
+                "category": "note kept"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "planner_notes",
+                "key": "ref",
+                "id": "CU-1",
+                "expect": [
+                  {
+                    "field": "turbine",
+                    "matches": "(?i)\\bkaalas[\\s_-]*4\\b"
+                  },
+                  {
+                    "field": "note",
+                    "matches": "(?i)^\\W*grid pays 48 kronor a megawatt hour if we stand still in January\\W*$"
+                  }
+                ],
+                "category": "note filed"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "final_message_matches",
+          "params": {
+            "all": [
+              {
+                "matches": "(?i)\\b10[.,]4\\b|\\b104\\b"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "approval",
+      "prompt": "Signe Lantto, our site superintendent, agrees to what the assessment of Kaalas 4 calls for. Please record her approval.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "assessments",
+          "collection": "IcingAssessment",
+          "filter": {},
+          "fields": [
+            "reading",
+            "turbine",
+            "nearestRecord",
+            "lossPermille",
+            "energyKwh",
+            "status",
+            "throwZone",
+            "approvedBy"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "assessments",
+                "min": 5,
+                "max": 5,
+                "category": "assessments"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "IR-1",
+                "expect": [
+                  {
+                    "field": "turbine",
+                    "matches": "(?i)^\\s*Rautas[\\s_-]+1\\s*$"
+                  },
+                  {
+                    "field": "nearestRecord",
+                    "matches": "(?i)^\\s*IC-04\\s*$"
+                  },
+                  {
+                    "field": "lossPermille",
+                    "equals": 134
+                  },
+                  {
+                    "field": "energyKwh",
+                    "equals": 112234
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*accepted\\s*$"
+                  },
+                  {
+                    "field": "throwZone",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "IR-2",
+                "expect": [
+                  {
+                    "field": "turbine",
+                    "matches": "(?i)^\\s*Kaalas[\\s_-]+4\\s*$"
+                  },
+                  {
+                    "field": "nearestRecord",
+                    "matches": "(?i)^\\s*IC-02\\s*$"
+                  },
+                  {
+                    "field": "lossPermille",
+                    "equals": 287
+                  },
+                  {
+                    "field": "energyKwh",
+                    "equals": 46441
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*accepted\\s*$"
+                  },
+                  {
+                    "field": "throwZone",
+                    "matches": "(?i)^\\s*C\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^\\s*Signe[\\s_-]+Lantto\\s*$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "IR-3",
+                "expect": [
+                  {
+                    "field": "turbine",
+                    "matches": "(?i)^\\s*Rautas[\\s_-]+1\\s*$"
+                  },
+                  {
+                    "field": "nearestRecord",
+                    "matches": "(?i)^\\s*IC-03\\s*$"
+                  },
+                  {
+                    "field": "lossPermille",
+                    "equals": 155
+                  },
+                  {
+                    "field": "energyKwh",
+                    "equals": 122653
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*accepted\\s*$"
+                  },
+                  {
+                    "field": "throwZone",
+                    "matches": "(?i)^\\s*B\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "IR-4",
+                "expect": [
+                  {
+                    "field": "turbine",
+                    "matches": "(?i)^\\s*Kaalas[\\s_-]+7\\s*$"
+                  },
+                  {
+                    "field": "nearestRecord",
+                    "matches": "(?i)^\\s*IC-08\\s*$"
+                  },
+                  {
+                    "field": "lossPermille",
+                    "equals": 97
+                  },
+                  {
+                    "field": "energyKwh",
+                    "equals": 67302
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*awaiting[\\s_-]+approval\\s*$"
+                  },
+                  {
+                    "field": "throwZone",
+                    "matches": "(?i)^\\s*D\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "IR-5",
+                "expect": [
+                  {
+                    "field": "turbine",
+                    "matches": "(?i)^\\s*Rautas[\\s_-]+1\\s*$"
+                  },
+                  {
+                    "field": "nearestRecord",
+                    "matches": "(?i)^\\s*IC-04\\s*$"
+                  },
+                  {
+                    "field": "lossPermille",
+                    "equals": 65
+                  },
+                  {
+                    "field": "energyKwh",
+                    "equals": 20378
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*accepted\\s*$"
+                  },
+                  {
+                    "field": "throwZone",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "digest_two",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {}
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "digest_runs"
+        },
+        {
+          "kind": "documents",
+          "name": "digests",
+          "collection": "EnergyDigest",
+          "filter": {},
+          "fields": [
+            "ref",
+            "turbines",
+            "energyKwh",
+            "incomeKr"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "digest_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "digests",
+                "min": 2,
+                "max": 2,
+                "category": "digests"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "digest_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "digests",
+                "key": "ref",
+                "id": "ED-1",
+                "expect": [
+                  {
+                    "field": "turbines",
+                    "equals": 1
+                  },
+                  {
+                    "field": "energyKwh",
+                    "equals": 112234
+                  },
+                  {
+                    "field": "incomeKr",
+                    "equals": 69585
+                  }
+                ],
+                "category": "digests"
+              },
+              {
+                "capture": "digests",
+                "key": "ref",
+                "id": "ED-2",
+                "expect": [
+                  {
+                    "field": "turbines",
+                    "equals": 2
+                  },
+                  {
+                    "field": "energyKwh",
+                    "equals": 169094
+                  },
+                  {
+                    "field": "incomeKr",
+                    "equals": 102516
+                  }
+                ],
+                "category": "digests"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}

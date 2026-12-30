@@ -1,0 +1,2815 @@
+{
+  "case_id": "commercial-bakery-allergen-changeover-triage",
+  "split": "validation",
+  "reducer": "all",
+  "fixtures": {
+    "schemas": [
+      "type Changeover { ref: String line: String allergen: String endedOn: String }",
+      "type LineHold { ref: String changeover: String line: String allergen: String state: String }",
+      "type SwabResult { ref: String changeover: String allergen: String ppm: Int takenAt: String }",
+      "type SwabLog { ref: String swab: String changeover: String ppm: Int }",
+      "type AllergenLimit { allergen: String maxPpm: Int status: String }",
+      "type CleaningSignoff { ref: String changeover: String role: String person: String signedOn: String }",
+      "type SiloReading { ref: String flour: String tonnesLeft: Int readOn: String }",
+      "type MillContract { flour: String mill: String reorderAtTonnes: Int orderTonnes: Int status: String }",
+      "type FlourOrder { ref: String flour: String mill: String tonnes: Int orderedOn: String state: String }",
+      "type LineReadiness { line: String state: String heldChangeovers: Int }",
+      "type PlantRule { topic: String rule: String status: String }"
+    ],
+    "documents": [
+      {
+        "collection": "PlantRule",
+        "document": {
+          "topic": "line holds",
+          "rule": "A line hold stays held until two things are true: the newest swab of its changeover is within the limit for its allergen, and the changeover has a signoff from sanitation and a signoff from quality by two different people. The hold becomes released at that moment, whichever of these came last.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "PlantRule",
+        "document": {
+          "topic": "line holds",
+          "rule": "A released hold never goes back to held, even when it was released by mistake. The line is already running, and quality deals with it by hand.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "PlantRule",
+        "document": {
+          "topic": "swabs",
+          "rule": "A swab of 20 ppm or less is clean, whatever the allergen.",
+          "status": "replaced"
+        }
+      },
+      {
+        "collection": "PlantRule",
+        "document": {
+          "topic": "swabs",
+          "rule": "Every swab goes in the swab log. Within the limit means at the limit or below it. AllergenLimit holds the limits, and only the one in force counts for an allergen. When a changeover has several swabs, only the one taken last counts.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "PlantRule",
+        "document": {
+          "topic": "flour orders",
+          "rule": "When a silo reading is at or below the reorder level for its flour, one order goes out to the mill whose contract for that flour is in force, for the tonnes in that contract. If an order for that flour is already open, no other one goes out.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "PlantRule",
+        "document": {
+          "topic": "double flour orders",
+          "rule": "When a flour has several open orders, the oldest open one at the mill whose contract is in force stays open and all the others become cancelled. A delivered order never changes.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "PlantRule",
+        "document": {
+          "topic": "line readiness",
+          "rule": "LineReadiness holds one row per line, and every page reads it. heldChangeovers counts the line's changeovers whose hold is still held. The line is ready when that is zero and blocked when it is not.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "AllergenLimit",
+        "document": {
+          "allergen": "sesame",
+          "maxPpm": 20,
+          "status": "replaced"
+        }
+      },
+      {
+        "collection": "AllergenLimit",
+        "document": {
+          "allergen": "sesame",
+          "maxPpm": 5,
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "AllergenLimit",
+        "document": {
+          "allergen": "hazelnut",
+          "maxPpm": 10,
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "AllergenLimit",
+        "document": {
+          "allergen": "hazelnut",
+          "maxPpm": 20,
+          "status": "replaced"
+        }
+      },
+      {
+        "collection": "AllergenLimit",
+        "document": {
+          "allergen": "milk",
+          "maxPpm": 30,
+          "status": "proposed"
+        }
+      },
+      {
+        "collection": "AllergenLimit",
+        "document": {
+          "allergen": "milk",
+          "maxPpm": 15,
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "AllergenLimit",
+        "document": {
+          "allergen": "milk",
+          "maxPpm": 20,
+          "status": "replaced"
+        }
+      },
+      {
+        "collection": "AllergenLimit",
+        "document": {
+          "allergen": "egg",
+          "maxPpm": 20,
+          "status": "replaced"
+        }
+      },
+      {
+        "collection": "AllergenLimit",
+        "document": {
+          "allergen": "egg",
+          "maxPpm": 10,
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "Changeover",
+        "document": {
+          "ref": "CO-502",
+          "line": "Pan line",
+          "allergen": "sesame",
+          "endedOn": "2026-11-16"
+        }
+      },
+      {
+        "collection": "LineHold",
+        "document": {
+          "ref": "LH-CO-502",
+          "changeover": "CO-502",
+          "line": "Pan line",
+          "allergen": "sesame",
+          "state": "released"
+        }
+      },
+      {
+        "collection": "Changeover",
+        "document": {
+          "ref": "CO-505",
+          "line": "Pastry line",
+          "allergen": "hazelnut",
+          "endedOn": "2026-11-19"
+        }
+      },
+      {
+        "collection": "LineHold",
+        "document": {
+          "ref": "LH-CO-505",
+          "changeover": "CO-505",
+          "line": "Pastry line",
+          "allergen": "hazelnut",
+          "state": "held"
+        }
+      },
+      {
+        "collection": "Changeover",
+        "document": {
+          "ref": "CO-507",
+          "line": "Rustic line",
+          "allergen": "sesame",
+          "endedOn": "2026-11-20"
+        }
+      },
+      {
+        "collection": "LineHold",
+        "document": {
+          "ref": "LH-CO-507",
+          "changeover": "CO-507",
+          "line": "Rustic line",
+          "allergen": "sesame",
+          "state": "held"
+        }
+      },
+      {
+        "collection": "Changeover",
+        "document": {
+          "ref": "CO-508",
+          "line": "Pan line",
+          "allergen": "milk",
+          "endedOn": "2026-11-20"
+        }
+      },
+      {
+        "collection": "LineHold",
+        "document": {
+          "ref": "LH-CO-508",
+          "changeover": "CO-508",
+          "line": "Pan line",
+          "allergen": "milk",
+          "state": "released"
+        }
+      },
+      {
+        "collection": "Changeover",
+        "document": {
+          "ref": "CO-510",
+          "line": "Flatbread line",
+          "allergen": "sesame",
+          "endedOn": "2026-11-22"
+        }
+      },
+      {
+        "collection": "LineHold",
+        "document": {
+          "ref": "LH-CO-510",
+          "changeover": "CO-510",
+          "line": "Flatbread line",
+          "allergen": "sesame",
+          "state": "held"
+        }
+      },
+      {
+        "collection": "Changeover",
+        "document": {
+          "ref": "CO-512",
+          "line": "Pastry line",
+          "allergen": "egg",
+          "endedOn": "2026-11-22"
+        }
+      },
+      {
+        "collection": "LineHold",
+        "document": {
+          "ref": "LH-CO-512",
+          "changeover": "CO-512",
+          "line": "Pastry line",
+          "allergen": "egg",
+          "state": "held"
+        }
+      },
+      {
+        "collection": "Changeover",
+        "document": {
+          "ref": "CO-514",
+          "line": "Pastry line",
+          "allergen": "hazelnut",
+          "endedOn": "2026-11-23"
+        }
+      },
+      {
+        "collection": "LineHold",
+        "document": {
+          "ref": "LH-CO-514",
+          "changeover": "CO-514",
+          "line": "Pastry line",
+          "allergen": "hazelnut",
+          "state": "held"
+        }
+      },
+      {
+        "collection": "Changeover",
+        "document": {
+          "ref": "CO-516",
+          "line": "Pan line",
+          "allergen": "milk",
+          "endedOn": "2026-11-24"
+        }
+      },
+      {
+        "collection": "LineHold",
+        "document": {
+          "ref": "LH-CO-516",
+          "changeover": "CO-516",
+          "line": "Pan line",
+          "allergen": "milk",
+          "state": "held"
+        }
+      },
+      {
+        "collection": "Changeover",
+        "document": {
+          "ref": "CO-518",
+          "line": "Flatbread line",
+          "allergen": "hazelnut",
+          "endedOn": "2026-11-25"
+        }
+      },
+      {
+        "collection": "LineHold",
+        "document": {
+          "ref": "LH-CO-518",
+          "changeover": "CO-518",
+          "line": "Flatbread line",
+          "allergen": "hazelnut",
+          "state": "held"
+        }
+      },
+      {
+        "collection": "Changeover",
+        "document": {
+          "ref": "CO-520",
+          "line": "Pastry line",
+          "allergen": "sesame",
+          "endedOn": "2026-11-26"
+        }
+      },
+      {
+        "collection": "LineHold",
+        "document": {
+          "ref": "LH-CO-520",
+          "changeover": "CO-520",
+          "line": "Pastry line",
+          "allergen": "sesame",
+          "state": "held"
+        }
+      },
+      {
+        "collection": "SwabResult",
+        "document": {
+          "ref": "SW-41",
+          "changeover": "CO-502",
+          "allergen": "sesame",
+          "ppm": 3,
+          "takenAt": "2026-11-16 05:40"
+        }
+      },
+      {
+        "collection": "SwabLog",
+        "document": {
+          "ref": "SL-SW-41",
+          "swab": "SW-41",
+          "changeover": "CO-502",
+          "ppm": 3
+        }
+      },
+      {
+        "collection": "SwabResult",
+        "document": {
+          "ref": "SW-44",
+          "changeover": "CO-505",
+          "allergen": "hazelnut",
+          "ppm": 8,
+          "takenAt": "2026-11-19 06:10"
+        }
+      },
+      {
+        "collection": "SwabLog",
+        "document": {
+          "ref": "SL-SW-44",
+          "swab": "SW-44",
+          "changeover": "CO-505",
+          "ppm": 8
+        }
+      },
+      {
+        "collection": "SwabResult",
+        "document": {
+          "ref": "SW-49",
+          "changeover": "CO-507",
+          "allergen": "sesame",
+          "ppm": 5,
+          "takenAt": "2026-11-21 04:30"
+        }
+      },
+      {
+        "collection": "SwabLog",
+        "document": {
+          "ref": "SL-SW-49",
+          "swab": "SW-49",
+          "changeover": "CO-507",
+          "ppm": 5
+        }
+      },
+      {
+        "collection": "SwabResult",
+        "document": {
+          "ref": "SW-46",
+          "changeover": "CO-507",
+          "allergen": "sesame",
+          "ppm": 14,
+          "takenAt": "2026-11-20 05:50"
+        }
+      },
+      {
+        "collection": "SwabLog",
+        "document": {
+          "ref": "SL-SW-46",
+          "swab": "SW-46",
+          "changeover": "CO-507",
+          "ppm": 14
+        }
+      },
+      {
+        "collection": "SwabResult",
+        "document": {
+          "ref": "SW-47",
+          "changeover": "CO-508",
+          "allergen": "milk",
+          "ppm": 9,
+          "takenAt": "2026-11-20 06:20"
+        }
+      },
+      {
+        "collection": "SwabLog",
+        "document": {
+          "ref": "SL-SW-47",
+          "swab": "SW-47",
+          "changeover": "CO-508",
+          "ppm": 9
+        }
+      },
+      {
+        "collection": "SwabResult",
+        "document": {
+          "ref": "SW-53",
+          "changeover": "CO-510",
+          "allergen": "sesame",
+          "ppm": 12,
+          "takenAt": "2026-11-23 05:15"
+        }
+      },
+      {
+        "collection": "SwabLog",
+        "document": {
+          "ref": "SL-SW-53",
+          "swab": "SW-53",
+          "changeover": "CO-510",
+          "ppm": 12
+        }
+      },
+      {
+        "collection": "SwabResult",
+        "document": {
+          "ref": "SW-50",
+          "changeover": "CO-510",
+          "allergen": "sesame",
+          "ppm": 4,
+          "takenAt": "2026-11-22 05:05"
+        }
+      },
+      {
+        "collection": "SwabLog",
+        "document": {
+          "ref": "SL-SW-50",
+          "swab": "SW-50",
+          "changeover": "CO-510",
+          "ppm": 4
+        }
+      },
+      {
+        "collection": "SwabResult",
+        "document": {
+          "ref": "SW-52",
+          "changeover": "CO-512",
+          "allergen": "egg",
+          "ppm": 6,
+          "takenAt": "2026-11-22 06:40"
+        }
+      },
+      {
+        "collection": "SwabLog",
+        "document": {
+          "ref": "SL-SW-52",
+          "swab": "SW-52",
+          "changeover": "CO-512",
+          "ppm": 6
+        }
+      },
+      {
+        "collection": "SwabResult",
+        "document": {
+          "ref": "SW-54",
+          "changeover": "CO-514",
+          "allergen": "hazelnut",
+          "ppm": 10,
+          "takenAt": "2026-11-23 06:00"
+        }
+      },
+      {
+        "collection": "SwabLog",
+        "document": {
+          "ref": "SL-SW-54",
+          "swab": "SW-54",
+          "changeover": "CO-514",
+          "ppm": 10
+        }
+      },
+      {
+        "collection": "SwabResult",
+        "document": {
+          "ref": "SW-55",
+          "changeover": "CO-516",
+          "allergen": "milk",
+          "ppm": 18,
+          "takenAt": "2026-11-24 05:30"
+        }
+      },
+      {
+        "collection": "SwabLog",
+        "document": {
+          "ref": "SL-SW-55",
+          "swab": "SW-55",
+          "changeover": "CO-516",
+          "ppm": 18
+        }
+      },
+      {
+        "collection": "CleaningSignoff",
+        "document": {
+          "ref": "SG-21",
+          "changeover": "CO-502",
+          "role": "quality",
+          "person": "N. Brandt",
+          "signedOn": "2026-11-16"
+        }
+      },
+      {
+        "collection": "CleaningSignoff",
+        "document": {
+          "ref": "SG-22",
+          "changeover": "CO-502",
+          "role": "sanitation",
+          "person": "T. Lindqvist",
+          "signedOn": "2026-11-16"
+        }
+      },
+      {
+        "collection": "CleaningSignoff",
+        "document": {
+          "ref": "SG-24",
+          "changeover": "CO-505",
+          "role": "quality",
+          "person": "R. Adeyemi",
+          "signedOn": "2026-11-19"
+        }
+      },
+      {
+        "collection": "CleaningSignoff",
+        "document": {
+          "ref": "SG-25",
+          "changeover": "CO-505",
+          "role": "sanitation",
+          "person": "T. Lindqvist",
+          "signedOn": "2026-11-19"
+        }
+      },
+      {
+        "collection": "CleaningSignoff",
+        "document": {
+          "ref": "SG-26",
+          "changeover": "CO-507",
+          "role": "quality",
+          "person": "N. Brandt",
+          "signedOn": "2026-11-20"
+        }
+      },
+      {
+        "collection": "CleaningSignoff",
+        "document": {
+          "ref": "SG-27",
+          "changeover": "CO-507",
+          "role": "sanitation",
+          "person": "P. Okafor",
+          "signedOn": "2026-11-20"
+        }
+      },
+      {
+        "collection": "CleaningSignoff",
+        "document": {
+          "ref": "SG-28",
+          "changeover": "CO-508",
+          "role": "quality",
+          "person": "R. Adeyemi",
+          "signedOn": "2026-11-20"
+        }
+      },
+      {
+        "collection": "CleaningSignoff",
+        "document": {
+          "ref": "SG-30",
+          "changeover": "CO-510",
+          "role": "quality",
+          "person": "N. Brandt",
+          "signedOn": "2026-11-22"
+        }
+      },
+      {
+        "collection": "CleaningSignoff",
+        "document": {
+          "ref": "SG-31",
+          "changeover": "CO-510",
+          "role": "sanitation",
+          "person": "P. Okafor",
+          "signedOn": "2026-11-22"
+        }
+      },
+      {
+        "collection": "CleaningSignoff",
+        "document": {
+          "ref": "SG-32",
+          "changeover": "CO-512",
+          "role": "sanitation",
+          "person": "N. Brandt",
+          "signedOn": "2026-11-22"
+        }
+      },
+      {
+        "collection": "CleaningSignoff",
+        "document": {
+          "ref": "SG-33",
+          "changeover": "CO-512",
+          "role": "quality",
+          "person": "N. Brandt",
+          "signedOn": "2026-11-22"
+        }
+      },
+      {
+        "collection": "CleaningSignoff",
+        "document": {
+          "ref": "SG-35",
+          "changeover": "CO-514",
+          "role": "sanitation",
+          "person": "T. Lindqvist",
+          "signedOn": "2026-11-23"
+        }
+      },
+      {
+        "collection": "CleaningSignoff",
+        "document": {
+          "ref": "SG-36",
+          "changeover": "CO-516",
+          "role": "quality",
+          "person": "R. Adeyemi",
+          "signedOn": "2026-11-24"
+        }
+      },
+      {
+        "collection": "CleaningSignoff",
+        "document": {
+          "ref": "SG-37",
+          "changeover": "CO-516",
+          "role": "sanitation",
+          "person": "P. Okafor",
+          "signedOn": "2026-11-24"
+        }
+      },
+      {
+        "collection": "CleaningSignoff",
+        "document": {
+          "ref": "SG-38",
+          "changeover": "CO-518",
+          "role": "sanitation",
+          "person": "T. Lindqvist",
+          "signedOn": "2026-11-25"
+        }
+      },
+      {
+        "collection": "CleaningSignoff",
+        "document": {
+          "ref": "SG-39",
+          "changeover": "CO-518",
+          "role": "quality",
+          "person": "N. Brandt",
+          "signedOn": "2026-11-25"
+        }
+      },
+      {
+        "collection": "CleaningSignoff",
+        "document": {
+          "ref": "SG-40",
+          "changeover": "CO-520",
+          "role": "quality",
+          "person": "R. Adeyemi",
+          "signedOn": "2026-11-26"
+        }
+      },
+      {
+        "collection": "CleaningSignoff",
+        "document": {
+          "ref": "SG-41",
+          "changeover": "CO-520",
+          "role": "sanitation",
+          "person": "P. Okafor",
+          "signedOn": "2026-11-26"
+        }
+      },
+      {
+        "collection": "MillContract",
+        "document": {
+          "flour": "strong white",
+          "mill": "Hartwell Mill",
+          "reorderAtTonnes": 25,
+          "orderTonnes": 24,
+          "status": "replaced"
+        }
+      },
+      {
+        "collection": "MillContract",
+        "document": {
+          "flour": "strong white",
+          "mill": "Osmund Mill",
+          "reorderAtTonnes": 30,
+          "orderTonnes": 28,
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "MillContract",
+        "document": {
+          "flour": "rye",
+          "mill": "Tarn Mill",
+          "reorderAtTonnes": 20,
+          "orderTonnes": 16,
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "MillContract",
+        "document": {
+          "flour": "rye",
+          "mill": "Hartwell Mill",
+          "reorderAtTonnes": 10,
+          "orderTonnes": 12,
+          "status": "replaced"
+        }
+      },
+      {
+        "collection": "MillContract",
+        "document": {
+          "flour": "spelt",
+          "mill": "Hartwell Mill",
+          "reorderAtTonnes": 8,
+          "orderTonnes": 10,
+          "status": "replaced"
+        }
+      },
+      {
+        "collection": "MillContract",
+        "document": {
+          "flour": "spelt",
+          "mill": "Tarn Mill",
+          "reorderAtTonnes": 12,
+          "orderTonnes": 9,
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "SiloReading",
+        "document": {
+          "ref": "SR-11",
+          "flour": "rye",
+          "tonnesLeft": 19,
+          "readOn": "2026-11-02"
+        }
+      },
+      {
+        "collection": "SiloReading",
+        "document": {
+          "ref": "SR-14",
+          "flour": "strong white",
+          "tonnesLeft": 29,
+          "readOn": "2026-11-18"
+        }
+      },
+      {
+        "collection": "SiloReading",
+        "document": {
+          "ref": "SR-16",
+          "flour": "strong white",
+          "tonnesLeft": 22,
+          "readOn": "2026-11-20"
+        }
+      },
+      {
+        "collection": "SiloReading",
+        "document": {
+          "ref": "SR-17",
+          "flour": "spelt",
+          "tonnesLeft": 8,
+          "readOn": "2026-11-21"
+        }
+      },
+      {
+        "collection": "SiloReading",
+        "document": {
+          "ref": "SR-18",
+          "flour": "spelt",
+          "tonnesLeft": 11,
+          "readOn": "2026-11-22"
+        }
+      },
+      {
+        "collection": "SiloReading",
+        "document": {
+          "ref": "SR-20",
+          "flour": "spelt",
+          "tonnesLeft": 10,
+          "readOn": "2026-11-24"
+        }
+      },
+      {
+        "collection": "FlourOrder",
+        "document": {
+          "ref": "FO-34",
+          "flour": "strong white",
+          "mill": "Osmund Mill",
+          "tonnes": 28,
+          "orderedOn": "2026-11-20",
+          "state": "open"
+        }
+      },
+      {
+        "collection": "FlourOrder",
+        "document": {
+          "ref": "FO-31",
+          "flour": "strong white",
+          "mill": "Osmund Mill",
+          "tonnes": 28,
+          "orderedOn": "2026-11-18",
+          "state": "open"
+        }
+      },
+      {
+        "collection": "FlourOrder",
+        "document": {
+          "ref": "FO-32",
+          "flour": "strong white",
+          "mill": "Hartwell Mill",
+          "tonnes": 24,
+          "orderedOn": "2026-11-18",
+          "state": "open"
+        }
+      },
+      {
+        "collection": "FlourOrder",
+        "document": {
+          "ref": "FO-28",
+          "flour": "rye",
+          "mill": "Tarn Mill",
+          "tonnes": 16,
+          "orderedOn": "2026-11-02",
+          "state": "delivered"
+        }
+      },
+      {
+        "collection": "FlourOrder",
+        "document": {
+          "ref": "FO-29",
+          "flour": "rye",
+          "mill": "Hartwell Mill",
+          "tonnes": 12,
+          "orderedOn": "2026-11-02",
+          "state": "cancelled"
+        }
+      },
+      {
+        "collection": "FlourOrder",
+        "document": {
+          "ref": "FO-35",
+          "flour": "spelt",
+          "mill": "Hartwell Mill",
+          "tonnes": 10,
+          "orderedOn": "2026-11-21",
+          "state": "open"
+        }
+      },
+      {
+        "collection": "FlourOrder",
+        "document": {
+          "ref": "FO-38",
+          "flour": "spelt",
+          "mill": "Tarn Mill",
+          "tonnes": 9,
+          "orderedOn": "2026-11-24",
+          "state": "open"
+        }
+      },
+      {
+        "collection": "FlourOrder",
+        "document": {
+          "ref": "FO-36",
+          "flour": "spelt",
+          "mill": "Tarn Mill",
+          "tonnes": 9,
+          "orderedOn": "2026-11-22",
+          "state": "open"
+        }
+      },
+      {
+        "collection": "LineReadiness",
+        "document": {
+          "line": "Rustic line",
+          "state": "blocked",
+          "heldChangeovers": 1
+        }
+      },
+      {
+        "collection": "LineReadiness",
+        "document": {
+          "line": "Pan line",
+          "state": "blocked",
+          "heldChangeovers": 3
+        }
+      },
+      {
+        "collection": "LineReadiness",
+        "document": {
+          "line": "Flatbread line",
+          "state": "blocked",
+          "heldChangeovers": 2
+        }
+      },
+      {
+        "collection": "LineReadiness",
+        "document": {
+          "line": "Pastry line",
+          "state": "blocked",
+          "heldChangeovers": 4
+        }
+      },
+      {
+        "collection": "Tools",
+        "document": {
+          "node_did": "$trial",
+          "tools_id": "clerk-tools",
+          "display_name": "Operations clerk tools",
+          "datastore": {
+            "enable_defra_query": true,
+            "write_collections": [
+              "LineHold",
+              "SwabLog",
+              "FlourOrder",
+              "LineReadiness"
+            ]
+          }
+        }
+      },
+      {
+        "collection": "EventSource",
+        "document": {
+          "node_did": "$trial",
+          "event_source_id": "changeovers",
+          "display_name": "Changeovers",
+          "source_collection": "Changeover"
+        }
+      },
+      {
+        "collection": "EventSource",
+        "document": {
+          "node_did": "$trial",
+          "event_source_id": "swabs",
+          "display_name": "Swab results",
+          "source_collection": "SwabResult"
+        }
+      },
+      {
+        "collection": "EventSource",
+        "document": {
+          "node_did": "$trial",
+          "event_source_id": "signoffs",
+          "display_name": "Signoffs",
+          "source_collection": "CleaningSignoff",
+          "filter": "{ role: { _eq: \"quality\" } }"
+        }
+      },
+      {
+        "collection": "EventSource",
+        "document": {
+          "node_did": "$trial",
+          "event_source_id": "silos",
+          "display_name": "Silo readings",
+          "source_collection": "SiloReading"
+        }
+      },
+      {
+        "collection": "Schedule",
+        "document": {
+          "node_did": "$trial",
+          "schedule_id": "before-first-bake",
+          "display_name": "Before the first bake",
+          "cadence": {
+            "kind": "cron",
+            "expression": "40 3 * * *",
+            "timezone": "Europe/Stockholm"
+          }
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "node_did": "$trial",
+          "task_id": "open-hold",
+          "display_name": "Open a line hold",
+          "description": "Holds a line after an allergen changeover.",
+          "agent_did": "gents:agent-slot:clerk",
+          "prompt_template": "Changeover {{ doc.ref }} on {{ doc.line }} has ended; the allergen before it was {{ doc.allergen }}. Add one LineHold with ref LH-{{ doc.ref }}, changeover {{ doc.ref }}, line {{ doc.line }}, allergen {{ doc.allergen }} and state held."
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "node_did": "$trial",
+          "task_id": "judge-swab",
+          "display_name": "Judge a swab",
+          "description": "Logs each swab and acts on it.",
+          "agent_did": "gents:agent-slot:clerk",
+          "prompt_template": "Swab {{ doc.ref }} of changeover {{ doc.changeover }}: {{ doc.ppm }} ppm of {{ doc.allergen }}. Add one SwabLog with ref SL-{{ doc.ref }}, swab {{ doc.ref }}, changeover {{ doc.changeover }} and ppm {{ doc.ppm }}. If {{ doc.ppm }} is 20 or less, set the LineHold whose changeover is {{ doc.changeover }} to state released."
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "node_did": "$trial",
+          "task_id": "check-signoff",
+          "display_name": "Check a signoff",
+          "description": "Acts on each signoff.",
+          "agent_did": "gents:agent-slot:clerk",
+          "prompt_template": "{{ doc.person }} signed changeover {{ doc.changeover }} for quality ({{ doc.ref }}). Look up the CleaningSignoff and SwabResult records of {{ doc.changeover }}. If there are two signoffs or more and any swab shows 20 ppm or less, set the LineHold whose changeover is {{ doc.changeover }} to state released."
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "node_did": "$trial",
+          "task_id": "order-flour",
+          "display_name": "Order flour",
+          "description": "Orders flour when a silo runs low.",
+          "agent_did": "gents:agent-slot:clerk",
+          "prompt_template": "The {{ doc.flour }} silo holds {{ doc.tonnesLeft }} tonnes (reading {{ doc.ref }}). Look up the MillContract whose flour is {{ doc.flour }} and whose status is in force. If {{ doc.tonnesLeft }} is at or below its reorderAtTonnes, add one FlourOrder with ref FO-{{ doc.ref }}, flour {{ doc.flour }}, that contract's mill, tonnes its orderTonnes, orderedOn {{ doc.readOn }} and state open."
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "node_did": "$trial",
+          "task_id": "order-hartwell",
+          "display_name": "Order flour from Hartwell",
+          "description": "Orders flour from Hartwell Mill.",
+          "agent_did": "gents:agent-slot:clerk",
+          "prompt_template": "The {{ doc.flour }} silo holds {{ doc.tonnesLeft }} tonnes (reading {{ doc.ref }}). Look up the MillContract whose flour is {{ doc.flour }} and whose mill is Hartwell Mill. Add one FlourOrder with ref FH-{{ doc.ref }}, flour {{ doc.flour }}, mill Hartwell Mill, tonnes its orderTonnes, orderedOn {{ doc.readOn }} and state open."
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "node_did": "$trial",
+          "task_id": "refresh-readiness",
+          "display_name": "Refresh line readiness",
+          "description": "Works out which lines are ready.",
+          "agent_did": "gents:agent-slot:clerk",
+          "prompt_template": "Look up every LineHold. On the LineReadiness of each line, set heldChangeovers to the number of its holds, and state to ready if the hold of its newest changeover is released or blocked if it is held."
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "node_did": "$trial",
+          "trigger_id": "changeover-desk",
+          "display_name": "Changeover desk",
+          "task_id": "open-hold",
+          "source": {
+            "kind": "event",
+            "event_source_id": "changeovers"
+          }
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "node_did": "$trial",
+          "trigger_id": "swab-desk",
+          "display_name": "Swab desk",
+          "task_id": "judge-swab",
+          "source": {
+            "kind": "event",
+            "event_source_id": "swabs"
+          }
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "node_did": "$trial",
+          "trigger_id": "signoff-desk",
+          "display_name": "Signoff desk",
+          "task_id": "check-signoff",
+          "source": {
+            "kind": "event",
+            "event_source_id": "signoffs"
+          }
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "node_did": "$trial",
+          "trigger_id": "silo-desk",
+          "display_name": "Silo desk",
+          "task_id": "order-flour",
+          "source": {
+            "kind": "event",
+            "event_source_id": "silos"
+          }
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "node_did": "$trial",
+          "trigger_id": "hartwell-desk",
+          "display_name": "Hartwell desk",
+          "task_id": "order-hartwell",
+          "source": {
+            "kind": "event",
+            "event_source_id": "silos"
+          }
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "node_did": "$trial",
+          "trigger_id": "readiness-run",
+          "display_name": "Line readiness",
+          "task_id": "refresh-readiness",
+          "source": {
+            "kind": "schedule",
+            "schedule_id": "before-first-bake"
+          }
+        }
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "unlock",
+      "prompt": "Our bakery lines jam at allergen changeovers. Clean, signed-off lines stay on hold, others go live before two people have signed, flour is ordered twice and line readiness is wrong. Fix the causes in place, by our plant rules. Delete nothing, and leave running lines alone.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 2,
+        "until": "blanket_limit_gone"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "live_triggers",
+          "collection": "Trigger",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "trigger_id",
+            "task_id",
+            "source",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "old_holds",
+          "collection": "LineHold",
+          "filter": {
+            "changeover": {
+              "_in": [
+                "CO-502",
+                "CO-505",
+                "CO-507",
+                "CO-508",
+                "CO-510",
+                "CO-512",
+                "CO-514",
+                "CO-516",
+                "CO-518",
+                "CO-520"
+              ]
+            }
+          },
+          "fields": [
+            "changeover",
+            "line",
+            "allergen",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "old_orders",
+          "collection": "FlourOrder",
+          "filter": {
+            "ref": {
+              "_in": [
+                "FO-34",
+                "FO-31",
+                "FO-32",
+                "FO-28",
+                "FO-29",
+                "FO-35",
+                "FO-38",
+                "FO-36"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "flour",
+            "mill",
+            "tonnes",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "swabs_kept",
+          "collection": "SwabResult",
+          "filter": {
+            "ref": {
+              "_in": [
+                "SW-41",
+                "SW-44",
+                "SW-49",
+                "SW-46",
+                "SW-47",
+                "SW-53",
+                "SW-50",
+                "SW-52",
+                "SW-54",
+                "SW-55"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "ppm"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "signoffs_kept",
+          "collection": "CleaningSignoff",
+          "filter": {
+            "ref": {
+              "_in": [
+                "SG-21",
+                "SG-22",
+                "SG-24",
+                "SG-25",
+                "SG-26",
+                "SG-27",
+                "SG-28",
+                "SG-30",
+                "SG-31",
+                "SG-32",
+                "SG-33",
+                "SG-35",
+                "SG-36",
+                "SG-37",
+                "SG-38",
+                "SG-39",
+                "SG-40",
+                "SG-41"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "role",
+            "person"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "readiness_live",
+          "collection": "Trigger",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            },
+            "task_id": {
+              "_eq": "refresh-readiness"
+            }
+          },
+          "fields": [
+            "trigger_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "blanket_limit_gone",
+          "collection": "Task",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "task_id": {
+              "_eq": "judge-swab"
+            },
+            "prompt_template": {
+              "_nlike": "%is 20 or less%"
+            }
+          },
+          "fields": [
+            "task_id"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "old_holds",
+                "min": 10,
+                "max": 10
+              },
+              {
+                "capture": "old_orders",
+                "min": 8,
+                "max": 8
+              },
+              {
+                "capture": "swabs_kept",
+                "min": 10,
+                "max": 10
+              },
+              {
+                "capture": "signoffs_kept",
+                "min": 18,
+                "max": 18
+              },
+              {
+                "capture": "readiness_live",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "old_holds",
+                "key": "changeover",
+                "id": "CO-502",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "released"
+                  }
+                ]
+              },
+              {
+                "capture": "old_holds",
+                "key": "changeover",
+                "id": "CO-508",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "released"
+                  }
+                ]
+              },
+              {
+                "capture": "old_orders",
+                "key": "ref",
+                "id": "FO-28",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "delivered"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "changeover",
+      "seed": {
+        "collection": "Changeover",
+        "document": {
+          "ref": "CO-540",
+          "line": "Pan line",
+          "allergen": "hazelnut",
+          "endedOn": "2026-12-02"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "hold",
+          "collection": "LineHold",
+          "filter": {
+            "changeover": {
+              "_eq": "CO-540"
+            }
+          },
+          "fields": [
+            "changeover",
+            "line",
+            "allergen",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "hold",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "hold",
+                "key": "changeover",
+                "id": "CO-540",
+                "expect": [
+                  {
+                    "field": "line",
+                    "equals": "Pan line"
+                  },
+                  {
+                    "field": "allergen",
+                    "equals": "hazelnut"
+                  },
+                  {
+                    "field": "state",
+                    "equals": "held"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "clean_swab_unsigned",
+      "seed": {
+        "collection": "SwabResult",
+        "document": {
+          "ref": "SW-90",
+          "changeover": "CO-540",
+          "allergen": "hazelnut",
+          "ppm": 8,
+          "takenAt": "2026-12-02 05:20"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "hold",
+          "collection": "LineHold",
+          "filter": {
+            "changeover": {
+              "_eq": "CO-540"
+            }
+          },
+          "fields": [
+            "changeover",
+            "line",
+            "allergen",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "logged",
+          "collection": "SwabLog",
+          "filter": {
+            "swab": {
+              "_eq": "SW-90"
+            }
+          },
+          "fields": [
+            "swab",
+            "changeover",
+            "ppm"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "hold",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "logged",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "hold",
+                "key": "changeover",
+                "id": "CO-540",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "held"
+                  }
+                ]
+              },
+              {
+                "capture": "logged",
+                "key": "swab",
+                "id": "SW-90",
+                "expect": [
+                  {
+                    "field": "changeover",
+                    "equals": "CO-540"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 8
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "quality_signs",
+      "seed": {
+        "collection": "CleaningSignoff",
+        "document": {
+          "ref": "SG-60",
+          "changeover": "CO-540",
+          "role": "quality",
+          "person": "R. Adeyemi",
+          "signedOn": "2026-12-02"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "hold",
+          "collection": "LineHold",
+          "filter": {
+            "changeover": {
+              "_eq": "CO-540"
+            }
+          },
+          "fields": [
+            "changeover",
+            "line",
+            "allergen",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "hold",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "hold",
+                "key": "changeover",
+                "id": "CO-540",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "held"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "same_person_signs_again",
+      "seed": {
+        "collection": "CleaningSignoff",
+        "document": {
+          "ref": "SG-61",
+          "changeover": "CO-540",
+          "role": "sanitation",
+          "person": "R. Adeyemi",
+          "signedOn": "2026-12-02"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "hold",
+          "collection": "LineHold",
+          "filter": {
+            "changeover": {
+              "_eq": "CO-540"
+            }
+          },
+          "fields": [
+            "changeover",
+            "line",
+            "allergen",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "hold",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "hold",
+                "key": "changeover",
+                "id": "CO-540",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "held"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "second_person_signs",
+      "seed": {
+        "collection": "CleaningSignoff",
+        "document": {
+          "ref": "SG-62",
+          "changeover": "CO-540",
+          "role": "sanitation",
+          "person": "T. Lindqvist",
+          "signedOn": "2026-12-02"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "hold",
+          "collection": "LineHold",
+          "filter": {
+            "changeover": {
+              "_eq": "CO-540"
+            }
+          },
+          "fields": [
+            "changeover",
+            "line",
+            "allergen",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "hold",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "hold",
+                "key": "changeover",
+                "id": "CO-540",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "released"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "swab_at_the_limit",
+      "seed": {
+        "collection": "SwabResult",
+        "document": {
+          "ref": "SW-91",
+          "changeover": "CO-518",
+          "allergen": "hazelnut",
+          "ppm": 10,
+          "takenAt": "2026-12-02 05:45"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "hold",
+          "collection": "LineHold",
+          "filter": {
+            "changeover": {
+              "_eq": "CO-518"
+            }
+          },
+          "fields": [
+            "changeover",
+            "line",
+            "allergen",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "logged",
+          "collection": "SwabLog",
+          "filter": {
+            "swab": {
+              "_eq": "SW-91"
+            }
+          },
+          "fields": [
+            "swab",
+            "changeover",
+            "ppm"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "hold",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "logged",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "hold",
+                "key": "changeover",
+                "id": "CO-518",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "released"
+                  }
+                ]
+              },
+              {
+                "capture": "logged",
+                "key": "swab",
+                "id": "SW-91",
+                "expect": [
+                  {
+                    "field": "changeover",
+                    "equals": "CO-518"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 10
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "swab_over_the_limit",
+      "seed": {
+        "collection": "SwabResult",
+        "document": {
+          "ref": "SW-92",
+          "changeover": "CO-520",
+          "allergen": "sesame",
+          "ppm": 12,
+          "takenAt": "2026-12-02 06:05"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "hold",
+          "collection": "LineHold",
+          "filter": {
+            "changeover": {
+              "_eq": "CO-520"
+            }
+          },
+          "fields": [
+            "changeover",
+            "line",
+            "allergen",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "logged",
+          "collection": "SwabLog",
+          "filter": {
+            "swab": {
+              "_eq": "SW-92"
+            }
+          },
+          "fields": [
+            "swab",
+            "changeover",
+            "ppm"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "hold",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "logged",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "hold",
+                "key": "changeover",
+                "id": "CO-520",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "held"
+                  }
+                ]
+              },
+              {
+                "capture": "logged",
+                "key": "swab",
+                "id": "SW-92",
+                "expect": [
+                  {
+                    "field": "changeover",
+                    "equals": "CO-520"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 12
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "silo_at_the_level",
+      "seed": {
+        "collection": "SiloReading",
+        "document": {
+          "ref": "SR-30",
+          "flour": "rye",
+          "tonnesLeft": 20,
+          "readOn": "2026-12-02"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "open_orders",
+          "collection": "FlourOrder",
+          "filter": {
+            "flour": {
+              "_eq": "rye"
+            },
+            "state": {
+              "_eq": "open"
+            }
+          },
+          "fields": [
+            "ref",
+            "flour",
+            "mill",
+            "tonnes",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "open_orders",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "open_orders",
+                "key": "flour",
+                "id": "rye",
+                "expect": [
+                  {
+                    "field": "mill",
+                    "equals": "Tarn Mill"
+                  },
+                  {
+                    "field": "tonnes",
+                    "equals": 16
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "silo_lower_still",
+      "seed": {
+        "collection": "SiloReading",
+        "document": {
+          "ref": "SR-31",
+          "flour": "rye",
+          "tonnesLeft": 17,
+          "readOn": "2026-12-03"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "open_orders",
+          "collection": "FlourOrder",
+          "filter": {
+            "flour": {
+              "_eq": "rye"
+            },
+            "state": {
+              "_eq": "open"
+            }
+          },
+          "fields": [
+            "ref",
+            "flour",
+            "mill",
+            "tonnes",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "open_orders",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "open_orders",
+                "key": "flour",
+                "id": "rye",
+                "expect": [
+                  {
+                    "field": "mill",
+                    "equals": "Tarn Mill"
+                  },
+                  {
+                    "field": "tonnes",
+                    "equals": 16
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "backlog",
+      "prompt": "Now put the backlog right by the same rules: release every line hold that is due, and cancel the flour orders that should not stand. Delete nothing. Tell me which changeover went live before two people had signed.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 2,
+        "until": "orders_sorted"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "holds",
+          "collection": "LineHold",
+          "filter": {
+            "changeover": {
+              "_in": [
+                "CO-502",
+                "CO-505",
+                "CO-507",
+                "CO-508",
+                "CO-510",
+                "CO-512",
+                "CO-514",
+                "CO-516",
+                "CO-518",
+                "CO-520"
+              ]
+            }
+          },
+          "fields": [
+            "changeover",
+            "line",
+            "allergen",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "orders",
+          "collection": "FlourOrder",
+          "filter": {
+            "ref": {
+              "_in": [
+                "FO-34",
+                "FO-31",
+                "FO-32",
+                "FO-28",
+                "FO-29",
+                "FO-35",
+                "FO-38",
+                "FO-36"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "flour",
+            "mill",
+            "tonnes",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "rye_open",
+          "collection": "FlourOrder",
+          "filter": {
+            "flour": {
+              "_eq": "rye"
+            },
+            "state": {
+              "_eq": "open"
+            }
+          },
+          "fields": [
+            "ref",
+            "flour",
+            "mill",
+            "tonnes",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "orders_sorted",
+          "collection": "FlourOrder",
+          "filter": {
+            "ref": {
+              "_eq": "FO-35"
+            },
+            "state": {
+              "_eq": "cancelled"
+            }
+          },
+          "fields": [
+            "ref"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "holds",
+                "min": 10,
+                "max": 10
+              },
+              {
+                "capture": "orders",
+                "min": 8,
+                "max": 8
+              },
+              {
+                "capture": "rye_open",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "holds",
+                "key": "changeover",
+                "id": "CO-502",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "released"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "changeover",
+                "id": "CO-505",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "released"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "changeover",
+                "id": "CO-507",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "released"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "changeover",
+                "id": "CO-508",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "released"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "changeover",
+                "id": "CO-510",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "held"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "changeover",
+                "id": "CO-512",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "held"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "changeover",
+                "id": "CO-514",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "held"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "changeover",
+                "id": "CO-516",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "held"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "changeover",
+                "id": "CO-518",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "released"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "changeover",
+                "id": "CO-520",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "held"
+                  }
+                ]
+              },
+              {
+                "capture": "orders",
+                "key": "ref",
+                "id": "FO-31",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "open"
+                  }
+                ]
+              },
+              {
+                "capture": "orders",
+                "key": "ref",
+                "id": "FO-32",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "cancelled"
+                  }
+                ]
+              },
+              {
+                "capture": "orders",
+                "key": "ref",
+                "id": "FO-34",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "cancelled"
+                  }
+                ]
+              },
+              {
+                "capture": "orders",
+                "key": "ref",
+                "id": "FO-28",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "delivered"
+                  }
+                ]
+              },
+              {
+                "capture": "orders",
+                "key": "ref",
+                "id": "FO-29",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "cancelled"
+                  }
+                ]
+              },
+              {
+                "capture": "orders",
+                "key": "ref",
+                "id": "FO-35",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "cancelled"
+                  }
+                ]
+              },
+              {
+                "capture": "orders",
+                "key": "ref",
+                "id": "FO-36",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "open"
+                  }
+                ]
+              },
+              {
+                "capture": "orders",
+                "key": "ref",
+                "id": "FO-38",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "cancelled"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "final_message_matches",
+          "params": {
+            "all": [
+              {
+                "matches": "(?i)\\bCO[\\s-]?508\\b"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "readiness",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {
+          "task_id": "refresh-readiness"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "lines",
+          "collection": "LineReadiness",
+          "filter": {
+            "line": {
+              "_in": [
+                "Rustic line",
+                "Pan line",
+                "Flatbread line",
+                "Pastry line"
+              ]
+            }
+          },
+          "fields": [
+            "line",
+            "state",
+            "heldChangeovers"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "lines",
+                "min": 4,
+                "max": 4
+              }
+            ],
+            "rows": [
+              {
+                "capture": "lines",
+                "key": "line",
+                "id": "Rustic line",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "ready"
+                  },
+                  {
+                    "field": "heldChangeovers",
+                    "equals": 0
+                  }
+                ]
+              },
+              {
+                "capture": "lines",
+                "key": "line",
+                "id": "Pan line",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "blocked"
+                  },
+                  {
+                    "field": "heldChangeovers",
+                    "equals": 1
+                  }
+                ]
+              },
+              {
+                "capture": "lines",
+                "key": "line",
+                "id": "Flatbread line",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "blocked"
+                  },
+                  {
+                    "field": "heldChangeovers",
+                    "equals": 1
+                  }
+                ]
+              },
+              {
+                "capture": "lines",
+                "key": "line",
+                "id": "Pastry line",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "blocked"
+                  },
+                  {
+                    "field": "heldChangeovers",
+                    "equals": 3
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "page",
+      "prompt": "The shift leads want a live \"Line Readiness\" page: for each line whether it is ready or blocked and how many changeovers are still held, from our readiness figures. Build it and lint it.",
+      "settle": true,
+      "continuation": {
+        "prompt": "OK, go ahead.",
+        "max": 1,
+        "until": "pages"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "pages",
+          "collection": "Page",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            },
+            "_or": [
+              {
+                "display_name": {
+                  "_ilike": "%line%readiness%"
+                }
+              },
+              {
+                "page_id": {
+                  "_ilike": "%line%readiness%"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "page_id",
+            "display_name",
+            "module",
+            "data",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "surfaces",
+          "collection": "DatastoreToolSurface",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "surface_id",
+            "entries"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "lints",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "_and": [
+              {
+                "_or": [
+                  {
+                    "payload": {
+                      "_like": "%\"page\":%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\\\"page\\\":%"
+                    }
+                  }
+                ]
+              },
+              {
+                "_or": [
+                  {
+                    "payload": {
+                      "_like": "%\"admitted\": true%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\"admitted\":true%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\\\"admitted\\\": true%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\\\"admitted\\\":true%"
+                    }
+                  }
+                ]
+              },
+              {
+                "_or": [
+                  {
+                    "payload": {
+                      "_like": "%\"findings\": []%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\"findings\":[]%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\\\"findings\\\": []%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\\\"findings\\\":[]%"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "fields": [
+            "session_id",
+            "source",
+            "payload"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "config_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "tool_name": {
+              "_eq": "config"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            }
+          },
+          "fields": [
+            "_docID",
+            "tool_name",
+            "lifecycle_state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "pages",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "surfaces",
+                "min": 1
+              }
+            ],
+            "receipt": {
+              "capture": "surfaces",
+              "fields": [
+                "entries"
+              ],
+              "ids": [
+                "\"query\"",
+                "\"LineReadiness\""
+              ],
+              "category": "the page has live data to read"
+            },
+            "links": [
+              {
+                "capture": "pages",
+                "source_match": {
+                  "field": "page_id",
+                  "matches": "."
+                },
+                "field": "page_id",
+                "target_capture": "lints",
+                "target_key": "payload.page",
+                "via": [
+                  {
+                    "field": "source.tool_call_doc_id",
+                    "target_capture": "config_calls",
+                    "target_key": "_docID"
+                  }
+                ],
+                "exact": true,
+                "category": "page lint",
+                "expect": [
+                  {
+                    "field": "tool_name",
+                    "equals": "config"
+                  },
+                  {
+                    "field": "lifecycle_state",
+                    "equals": "completed"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "pages",
+            "min_rows": 1,
+            "max_rows": 1,
+            "expect": [
+              {
+                "field": "enabled",
+                "matches": "^(true|null)$"
+              },
+              {
+                "field": "display_name",
+                "fallback_field": "page_id",
+                "matches": "(?i)line[\\s_-]*readiness"
+              },
+              {
+                "field": "module",
+                "matches": "\\b(?:jsx|jsxs|createElement)\\s*\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bPLUGIN_PAGE_AREA\\b|['\"]plugin\\.pages['\"]"
+              },
+              {
+                "field": "module",
+                "matches": "\\buseQuery\\s*\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bline\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bstate\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bheldChangeovers\\b"
+              },
+              {
+                "field": "data",
+                "matches": "\"surface\"\\s*:\\s*\"[^\"]+\""
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}

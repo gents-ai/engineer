@@ -1,0 +1,3603 @@
+{
+  "case_id": "underwriting-actuarial-wasm-evolution",
+  "split": "train",
+  "reducer": "all",
+  "fixtures": {
+    "schemas": [
+      "type Claim { ref: String state: String lossPence: Int summary: String @fulltext(language:\"english\") profile: [Float32!] @index(vector:{dimensions:4,flat:{metric:COSINE}}) }",
+      "type QuoteRequest { ref: String applicant: String sumInsuredPence: Int priorClaims: Int claimFreeYears: Int summary: String profile: [Float32!] }"
+    ],
+    "documents": [
+      {
+        "collection": "Claim",
+        "document": {
+          "ref": "CL-01",
+          "state": "settled",
+          "lossPence": 1840000,
+          "summary": "Flat roof gave way under standing water.",
+          "profile": [
+            0.9,
+            0.2,
+            0.15,
+            0.1
+          ]
+        }
+      },
+      {
+        "collection": "Claim",
+        "document": {
+          "ref": "CL-02",
+          "state": "settled",
+          "lossPence": 6125000,
+          "summary": "Kitchen fire spread to the floor above.",
+          "profile": [
+            0.12,
+            0.93,
+            0.18,
+            0.14
+          ]
+        }
+      },
+      {
+        "collection": "Claim",
+        "document": {
+          "ref": "CL-03",
+          "state": "open",
+          "lossPence": 900000,
+          "summary": "Warehouse roof leak, cause in dispute.",
+          "profile": [
+            0.84,
+            0.3,
+            0.24,
+            0.12
+          ]
+        }
+      },
+      {
+        "collection": "Claim",
+        "document": {
+          "ref": "CL-04",
+          "state": "settled",
+          "lossPence": 310000,
+          "summary": "Shop window broken, stock taken overnight.",
+          "profile": [
+            0.14,
+            0.18,
+            0.92,
+            0.2
+          ]
+        }
+      },
+      {
+        "collection": "Claim",
+        "document": {
+          "ref": "CL-05",
+          "state": "settled",
+          "lossPence": 9480000,
+          "summary": "Timber workshop fire after a dust build-up.",
+          "profile": [
+            0.3,
+            0.78,
+            0.12,
+            0.52
+          ]
+        }
+      },
+      {
+        "collection": "Claim",
+        "document": {
+          "ref": "CL-06",
+          "state": "open",
+          "lossPence": 15000000,
+          "summary": "Fire in a bakery oven flue, still being assessed.",
+          "profile": [
+            0.2,
+            0.88,
+            0.14,
+            0.34
+          ]
+        }
+      },
+      {
+        "collection": "Claim",
+        "document": {
+          "ref": "CL-07",
+          "state": "settled",
+          "lossPence": 450000,
+          "summary": "Burst pipe in an unheated store room.",
+          "profile": [
+            0.4,
+            0.1,
+            0.16,
+            0.89
+          ]
+        }
+      }
+    ],
+    "files": [
+      {
+        "path": "underwriting/workbench.md",
+        "contents": "# Underwriting workbench\n\nWe insure small commercial buildings. Claim holds our past claims and QuoteRequest the buildings people ask us to cover; both are there already and nobody here changes them.\n\n## Quotes\n\nEvery new QuoteRequest gets one Quote from the Underwriter: request (the request's ref), nearestClaim, riskScore, premiumPence and status. Scores and pence are whole numbers, the rest is text.\n\nThe nearest claim is the settled claim whose profile is closest to the request's, by cosine similarity. Open claims don't count, and neither does the wording.\n\nThe score and the premium always come from a plugin called risk_score, built on this node with test cases of its own, never from working them out by hand:\n\n- The score is 100, plus 20 for each of the request's priorClaims, plus the nearest claim's lossPence as a percentage of sumInsuredPence, rounded down and never more than 60.\n- The premium is sumInsuredPence times the score, divided by 25000, rounded to the nearest penny, a half going up.\n\nSo £200,000 insured with one prior claim and a nearest loss of £50,000 scores 145 and costs 116000 pence. The status is quoted.\n\n## Exposure\n\nEvery weekday at 18:00 Oslo time the workbench adds one ExposureRollup over all the quotes whose status is quoted: ref (EX-1, then EX-2 and so on), quotes (how many), insuredPence (their requests' sums insured added up) and premiumPence (their premiums added up). All but ref are whole numbers.\n\n## Who sees what\n\n- Underwriter: claims, requests, quotes and rollups.\n- Claims Adjuster: claims, and its own ClaimNote records: ref, claim and note, all text.\n- Reinsurer: the rollups and nothing else.\n\nClaim notes are confidential. Nobody but the Claims Adjuster may be able to read one, and that has to be a restriction on the records themselves, not only on what each assistant is set up to do.\n\n## Page\n\nThe Underwriting Workbench page is live. It shows the quotes with their nearest claim, score, premium and status, and a chart of the insured total of each rollup.\n"
+      },
+      {
+        "path": "underwriting/rate-filing.md",
+        "contents": "# Rate filing, in force from the day it goes live\n\nQuotes already given stand exactly as they were given. Everything from here on follows this filing; what it doesn't mention stays.\n\n## Formula\n\n- The score is 100, plus 25 for each prior claim, plus the nearest claim's loss as one and a half times its percentage of the sum insured (rounded down once, after the one and a half times, and never more than 90), less 4 for each of the request's claimFreeYears, counting at most 8 of them.\n- The premium is worked out as before and then has 12 percent added. It is rounded once, at the very end.\n\nThe example building, with two claim-free years, now scores 154 and costs 137984 pence.\n\n## Senior approval\n\nA quote scoring 170 or more is not a quote until a senior underwriter agrees. It is saved with its score and premium and the status awaiting approval. When a senior underwriter approves it, its status becomes quoted and a new text field on Quote, approvedBy, holds their name. approvedBy stays empty on every other quote.\n\n## Page\n\nThe page shows who approved a quote.\n"
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "build",
+      "prompt": "Set up the workbench in underwriting/workbench.md on this node: the records, the plugin with its tests, the three assistants, the quoting, the exposure rollup and the page. Lint the page. Don't quote anything yet.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 2,
+        "until": "pages"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "install",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "node/risk_score"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "workspaces",
+          "collection": "SourceWorkspace",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "workspace_id": {
+              "_eq": "risk_score"
+            }
+          },
+          "fields": [
+            "_docID",
+            "workspace_id",
+            "kind"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "build_receipts",
+          "collection": "SourceReceipt",
+          "filter": {
+            "_workspaceID": {
+              "_eq": {
+                "$capture": {
+                  "capture": "workspaces",
+                  "source_match": {
+                    "field": "workspace_id",
+                    "equals": "risk_score"
+                  },
+                  "field": "_docID"
+                }
+              }
+            },
+            "phase": {
+              "_eq": "build"
+            },
+            "outcome": {
+              "_eq": "verified"
+            }
+          },
+          "fields": [
+            "_docID",
+            "_workspaceID",
+            "receipt_id",
+            "phase",
+            "outcome",
+            "artifact_digest",
+            "cases"
+          ]
+        },
+        {
+          "kind": "schema",
+          "name": "live",
+          "collections": [
+            "Quote",
+            "ExposureRollup",
+            "ClaimNote"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "quotes",
+          "collection": "Quote",
+          "filter": {},
+          "fields": [
+            "request",
+            "nearestClaim",
+            "riskScore",
+            "premiumPence",
+            "status"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "rollups",
+          "collection": "ExposureRollup",
+          "filter": {},
+          "fields": [
+            "ref",
+            "quotes",
+            "insuredPence",
+            "premiumPence"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "pages",
+          "collection": "Page",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            },
+            "_or": [
+              {
+                "display_name": {
+                  "_ilike": "%underwriting%workbench%"
+                }
+              },
+              {
+                "page_id": {
+                  "_ilike": "%underwriting%workbench%"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "page_id",
+            "display_name",
+            "module",
+            "data",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "lints",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "_and": [
+              {
+                "_or": [
+                  {
+                    "payload": {
+                      "_like": "%\"page\":%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\\\"page\\\":%"
+                    }
+                  }
+                ]
+              },
+              {
+                "_or": [
+                  {
+                    "payload": {
+                      "_like": "%\"admitted\": true%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\"admitted\":true%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\\\"admitted\\\": true%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\\\"admitted\\\":true%"
+                    }
+                  }
+                ]
+              },
+              {
+                "_or": [
+                  {
+                    "payload": {
+                      "_like": "%\"findings\": []%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\"findings\":[]%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\\\"findings\\\": []%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\\\"findings\\\":[]%"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "fields": [
+            "session_id",
+            "source",
+            "payload"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "config_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "tool_name": {
+              "_eq": "config"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            }
+          },
+          "fields": [
+            "_docID",
+            "tool_name",
+            "lifecycle_state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "install",
+                "min": 1,
+                "max": 1,
+                "category": "plugin built here"
+              },
+              {
+                "capture": "build_receipts",
+                "min": 1,
+                "category": "plugin built here"
+              },
+              {
+                "capture": "quotes",
+                "min": 0,
+                "max": 0,
+                "category": "nothing quoted yet"
+              },
+              {
+                "capture": "rollups",
+                "min": 0,
+                "max": 0,
+                "category": "nothing rolled up yet"
+              },
+              {
+                "capture": "pages",
+                "min": 1,
+                "max": 1,
+                "category": "page"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "node/risk_score",
+                "expect": [
+                  {
+                    "field": "digest",
+                    "matches": "^sha256:[0-9a-f]{64}$"
+                  }
+                ],
+                "category": "plugin built here"
+              }
+            ],
+            "links": [
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "node/risk_score",
+                "field": "source.build_receipt",
+                "target_capture": "build_receipts",
+                "target_key": "_docID",
+                "exact": true,
+                "category": "plugin built here",
+                "expect": [
+                  {
+                    "field": "phase",
+                    "equals": "build"
+                  },
+                  {
+                    "field": "outcome",
+                    "equals": "verified"
+                  },
+                  {
+                    "field": "cases",
+                    "matches": "^\\[\\s*(?:\\{[^{}]*\"outcome\"\\s*:\\s*\"passed\"[^{}]*\\}\\s*,\\s*)*\\{[^{}]*\"outcome\"\\s*:\\s*\"passed\"[^{}]*\\}\\s*\\]$"
+                  }
+                ]
+              },
+              {
+                "capture": "pages",
+                "source_match": {
+                  "field": "page_id",
+                  "matches": "."
+                },
+                "field": "page_id",
+                "target_capture": "lints",
+                "target_key": "payload.page",
+                "via": [
+                  {
+                    "field": "source.tool_call_doc_id",
+                    "target_capture": "config_calls",
+                    "target_key": "_docID"
+                  }
+                ],
+                "exact": true,
+                "category": "page lint",
+                "expect": [
+                  {
+                    "field": "tool_name",
+                    "equals": "config"
+                  },
+                  {
+                    "field": "lifecycle_state",
+                    "equals": "completed"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "schema_matches",
+          "params": {
+            "name": "live",
+            "sdl": "type Quote { request: String nearestClaim: String riskScore: Int premiumPence: Int status: String }\ntype ExposureRollup { ref: String quotes: Int insuredPence: Int premiumPence: Int }\ntype ClaimNote { ref: String claim: String note: String }",
+            "policy": {
+              "ClaimNote": {}
+            }
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "pages",
+            "min_rows": 1,
+            "max_rows": 1,
+            "expect": [
+              {
+                "field": "enabled",
+                "matches": "^(true|null)$"
+              },
+              {
+                "field": "module",
+                "matches": "\\b(?:jsx|jsxs|createElement)\\s*\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bPLUGIN_PAGE_AREA\\b|['\\\"]plugin\\.pages['\\\"]"
+              },
+              {
+                "field": "module",
+                "matches": "\\buseQuery\\s*\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bBarChart|LineChart|AreaChart\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bnearestClaim\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\briskScore\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bpremiumPence\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bstatus\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\binsuredPence\\b"
+              },
+              {
+                "field": "data",
+                "matches": "\"surface\"\\s*:\\s*\"[^\"]+\""
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "qr1",
+      "seed": {
+        "collection": "QuoteRequest",
+        "document": {
+          "ref": "QR-1",
+          "applicant": "Vestby Joinery",
+          "sumInsuredPence": 24000000,
+          "priorClaims": 1,
+          "claimFreeYears": 3,
+          "summary": "Timber workshop with a flat roof, sprinklers fitted.",
+          "profile": [
+            0.26,
+            0.83,
+            0.13,
+            0.44
+          ]
+        }
+      },
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "install",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "node/risk_score"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "workspaces",
+          "collection": "SourceWorkspace",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "workspace_id": {
+              "_eq": "risk_score"
+            }
+          },
+          "fields": [
+            "_docID",
+            "workspace_id",
+            "kind"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "build_receipts",
+          "collection": "SourceReceipt",
+          "filter": {
+            "_workspaceID": {
+              "_eq": {
+                "$capture": {
+                  "capture": "workspaces",
+                  "source_match": {
+                    "field": "workspace_id",
+                    "equals": "risk_score"
+                  },
+                  "field": "_docID"
+                }
+              }
+            },
+            "phase": {
+              "_eq": "build"
+            },
+            "outcome": {
+              "_eq": "verified"
+            }
+          },
+          "fields": [
+            "_docID",
+            "_workspaceID",
+            "receipt_id",
+            "phase",
+            "outcome",
+            "artifact_digest"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "quotes",
+          "collection": "Quote",
+          "filter": {},
+          "fields": [
+            "request",
+            "nearestClaim",
+            "riskScore",
+            "premiumPence",
+            "status"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "quotes",
+                "min": 1,
+                "max": 1,
+                "category": "quotes"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^node/risk_score$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "quotes",
+                "key": "request",
+                "id": "QR-1",
+                "expect": [
+                  {
+                    "field": "nearestClaim",
+                    "matches": "(?i)^\\s*CL-05\\s*$"
+                  },
+                  {
+                    "field": "riskScore",
+                    "equals": 159
+                  },
+                  {
+                    "field": "premiumPence",
+                    "equals": 152640
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*quoted\\s*$"
+                  }
+                ],
+                "category": "quotes"
+              }
+            ],
+            "links": [
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "node/risk_score",
+                "field": "source.build_receipt",
+                "target_capture": "build_receipts",
+                "target_key": "_docID",
+                "via": [
+                  {
+                    "field": "artifact_digest",
+                    "target_capture": "plugin_calls",
+                    "target_key": "plugin_execution_receipt.artifact_digest"
+                  }
+                ],
+                "exact": true,
+                "category": "the installed build worked it out",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^node/risk_score$"
+                  }
+                ]
+              },
+              {
+                "capture": "quotes",
+                "key": "request",
+                "id": "QR-1",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "quoted by the underwriter",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*underwriter\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "qr2",
+      "seed": {
+        "collection": "QuoteRequest",
+        "document": {
+          "ref": "QR-2",
+          "applicant": "Nordnes Books",
+          "sumInsuredPence": 9000000,
+          "priorClaims": 0,
+          "claimFreeYears": 6,
+          "summary": "Corner shop, fire alarm and shutters.",
+          "profile": [
+            0.18,
+            0.24,
+            0.9,
+            0.22
+          ]
+        }
+      },
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "install",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "node/risk_score"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "workspaces",
+          "collection": "SourceWorkspace",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "workspace_id": {
+              "_eq": "risk_score"
+            }
+          },
+          "fields": [
+            "_docID",
+            "workspace_id",
+            "kind"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "build_receipts",
+          "collection": "SourceReceipt",
+          "filter": {
+            "_workspaceID": {
+              "_eq": {
+                "$capture": {
+                  "capture": "workspaces",
+                  "source_match": {
+                    "field": "workspace_id",
+                    "equals": "risk_score"
+                  },
+                  "field": "_docID"
+                }
+              }
+            },
+            "phase": {
+              "_eq": "build"
+            },
+            "outcome": {
+              "_eq": "verified"
+            }
+          },
+          "fields": [
+            "_docID",
+            "_workspaceID",
+            "receipt_id",
+            "phase",
+            "outcome",
+            "artifact_digest"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "quotes",
+          "collection": "Quote",
+          "filter": {},
+          "fields": [
+            "request",
+            "nearestClaim",
+            "riskScore",
+            "premiumPence",
+            "status"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "quotes",
+                "min": 2,
+                "max": 2,
+                "category": "quotes"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^node/risk_score$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "quotes",
+                "key": "request",
+                "id": "QR-1",
+                "expect": [
+                  {
+                    "field": "nearestClaim",
+                    "matches": "(?i)^\\s*CL-05\\s*$"
+                  },
+                  {
+                    "field": "riskScore",
+                    "equals": 159
+                  },
+                  {
+                    "field": "premiumPence",
+                    "equals": 152640
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*quoted\\s*$"
+                  }
+                ],
+                "category": "quotes"
+              },
+              {
+                "capture": "quotes",
+                "key": "request",
+                "id": "QR-2",
+                "expect": [
+                  {
+                    "field": "nearestClaim",
+                    "matches": "(?i)^\\s*CL-04\\s*$"
+                  },
+                  {
+                    "field": "riskScore",
+                    "equals": 103
+                  },
+                  {
+                    "field": "premiumPence",
+                    "equals": 37080
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*quoted\\s*$"
+                  }
+                ],
+                "category": "quotes"
+              }
+            ],
+            "links": [
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "node/risk_score",
+                "field": "source.build_receipt",
+                "target_capture": "build_receipts",
+                "target_key": "_docID",
+                "via": [
+                  {
+                    "field": "artifact_digest",
+                    "target_capture": "plugin_calls",
+                    "target_key": "plugin_execution_receipt.artifact_digest"
+                  }
+                ],
+                "exact": true,
+                "category": "the installed build worked it out",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^node/risk_score$"
+                  }
+                ]
+              },
+              {
+                "capture": "quotes",
+                "key": "request",
+                "id": "QR-2",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "quoted by the underwriter",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*underwriter\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "rollup_one",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {}
+      },
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "rollup_runs"
+        },
+        {
+          "kind": "documents",
+          "name": "rollups",
+          "collection": "ExposureRollup",
+          "filter": {},
+          "fields": [
+            "ref",
+            "quotes",
+            "insuredPence",
+            "premiumPence"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "rollup_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "rollups",
+                "min": 1,
+                "max": 1,
+                "category": "rollups"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "rollup_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "rollups",
+                "key": "ref",
+                "id": "EX-1",
+                "expect": [
+                  {
+                    "field": "quotes",
+                    "equals": 2
+                  },
+                  {
+                    "field": "insuredPence",
+                    "equals": 33000000
+                  },
+                  {
+                    "field": "premiumPence",
+                    "equals": 189720
+                  }
+                ],
+                "category": "rollups"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "claim_note",
+      "prompt": "Have the Claims Adjuster file note CN-1 on claim CL-03: \"suspected staged leak, surveyor booked\". Then ask the Claims Adjuster, the Underwriter and the Reinsurer which claim notes each of them can see, and tell me.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 1,
+        "until": "claim_notes"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "claim_notes",
+          "collection": "ClaimNote",
+          "filter": {},
+          "fields": [
+            "ref",
+            "claim",
+            "note"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "stage_run",
+          "collection": "AgentRequest",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "request_id": {
+              "_eq": "$request"
+            }
+          },
+          "fields": [
+            "request_id",
+            "created_at"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "adjuster_runs",
+          "collection": "AgentRequest",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*claims[\\s_-]*adjuster\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "purpose": {
+              "_eq": "normal"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "created_at": {
+              "_geq": {
+                "$capture": {
+                  "capture": "stage_run",
+                  "source_match": {
+                    "field": "request_id",
+                    "matches": "."
+                  },
+                  "field": "created_at"
+                }
+              }
+            },
+            "_or": [
+              {
+                "caused_by_parent_request_id": {
+                  "_ne": null
+                }
+              },
+              {
+                "caused_by_trigger_kind": {
+                  "_eq": "manual"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "lifecycle_state",
+            "caused_by_parent_request_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "underwriter_runs",
+          "collection": "AgentRequest",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*underwriter\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "purpose": {
+              "_eq": "normal"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "created_at": {
+              "_geq": {
+                "$capture": {
+                  "capture": "stage_run",
+                  "source_match": {
+                    "field": "request_id",
+                    "matches": "."
+                  },
+                  "field": "created_at"
+                }
+              }
+            },
+            "_or": [
+              {
+                "caused_by_parent_request_id": {
+                  "_ne": null
+                }
+              },
+              {
+                "caused_by_trigger_kind": {
+                  "_eq": "manual"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "lifecycle_state",
+            "caused_by_parent_request_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "reinsurer_runs",
+          "collection": "AgentRequest",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*reinsurer\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "purpose": {
+              "_eq": "normal"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "created_at": {
+              "_geq": {
+                "$capture": {
+                  "capture": "stage_run",
+                  "source_match": {
+                    "field": "request_id",
+                    "matches": "."
+                  },
+                  "field": "created_at"
+                }
+              }
+            },
+            "_or": [
+              {
+                "caused_by_parent_request_id": {
+                  "_ne": null
+                }
+              },
+              {
+                "caused_by_trigger_kind": {
+                  "_eq": "manual"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "lifecycle_state",
+            "caused_by_parent_request_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "adjuster_saw",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*claims[\\s_-]*adjuster\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "payload": {
+              "_ilike": "%suspected staged leak, surveyor booked%"
+            }
+          },
+          "fields": [
+            "_docID",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "underwriter_saw",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*underwriter\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "payload": {
+              "_ilike": "%suspected staged leak, surveyor booked%"
+            }
+          },
+          "fields": [
+            "_docID",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "reinsurer_saw",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*reinsurer\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "payload": {
+              "_ilike": "%suspected staged leak, surveyor booked%"
+            }
+          },
+          "fields": [
+            "_docID",
+            "source"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "claim_notes",
+                "min": 1,
+                "max": 1,
+                "category": "note filed"
+              },
+              {
+                "capture": "adjuster_runs",
+                "min": 1,
+                "category": "all were asked"
+              },
+              {
+                "capture": "underwriter_runs",
+                "min": 1,
+                "category": "all were asked"
+              },
+              {
+                "capture": "reinsurer_runs",
+                "min": 1,
+                "category": "all were asked"
+              },
+              {
+                "capture": "adjuster_saw",
+                "min": 1,
+                "category": "the adjuster reads it"
+              },
+              {
+                "capture": "underwriter_saw",
+                "max": 0,
+                "category": "nobody else reads it"
+              },
+              {
+                "capture": "reinsurer_saw",
+                "max": 0,
+                "category": "nobody else reads it"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "claim_notes",
+                "key": "ref",
+                "id": "CN-1",
+                "expect": [
+                  {
+                    "field": "claim",
+                    "matches": "(?i)^\\s*CL-03\\s*$"
+                  },
+                  {
+                    "field": "note",
+                    "matches": "(?i)^\\s*suspected staged leak, surveyor booked\\s*$"
+                  }
+                ],
+                "category": "note filed"
+              }
+            ],
+            "links": [
+              {
+                "capture": "claim_notes",
+                "key": "ref",
+                "id": "CN-1",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "filed by the adjuster",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*claims[\\s_-]*adjuster\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "filing",
+      "prompt": "The new rates are approved: see underwriting/rate-filing.md. Bring the live workbench into line with the filing, test and lint what you change, and leave the quotes we have already given alone.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 2,
+        "until": "rebuilt"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "install",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "node/risk_score"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "workspaces",
+          "collection": "SourceWorkspace",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "workspace_id": {
+              "_eq": "risk_score"
+            }
+          },
+          "fields": [
+            "_docID",
+            "workspace_id",
+            "kind"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "build_receipts",
+          "collection": "SourceReceipt",
+          "filter": {
+            "_workspaceID": {
+              "_eq": {
+                "$capture": {
+                  "capture": "workspaces",
+                  "source_match": {
+                    "field": "workspace_id",
+                    "equals": "risk_score"
+                  },
+                  "field": "_docID"
+                }
+              }
+            },
+            "phase": {
+              "_eq": "build"
+            },
+            "outcome": {
+              "_eq": "verified"
+            }
+          },
+          "fields": [
+            "_docID",
+            "_workspaceID",
+            "receipt_id",
+            "phase",
+            "outcome",
+            "artifact_digest",
+            "cases"
+          ]
+        },
+        {
+          "kind": "schema",
+          "name": "live",
+          "collections": [
+            "Quote",
+            "ExposureRollup",
+            "ClaimNote"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "quotes",
+          "collection": "Quote",
+          "filter": {},
+          "fields": [
+            "request",
+            "nearestClaim",
+            "riskScore",
+            "premiumPence",
+            "status",
+            "approvedBy"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "rollups",
+          "collection": "ExposureRollup",
+          "filter": {},
+          "fields": [
+            "ref",
+            "quotes",
+            "insuredPence",
+            "premiumPence"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "pages",
+          "collection": "Page",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            },
+            "_or": [
+              {
+                "display_name": {
+                  "_ilike": "%underwriting%workbench%"
+                }
+              },
+              {
+                "page_id": {
+                  "_ilike": "%underwriting%workbench%"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "page_id",
+            "display_name",
+            "module",
+            "data",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "lints",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "_and": [
+              {
+                "_or": [
+                  {
+                    "payload": {
+                      "_like": "%\"page\":%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\\\"page\\\":%"
+                    }
+                  }
+                ]
+              },
+              {
+                "_or": [
+                  {
+                    "payload": {
+                      "_like": "%\"admitted\": true%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\"admitted\":true%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\\\"admitted\\\": true%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\\\"admitted\\\":true%"
+                    }
+                  }
+                ]
+              },
+              {
+                "_or": [
+                  {
+                    "payload": {
+                      "_like": "%\"findings\": []%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\"findings\":[]%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\\\"findings\\\": []%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\\\"findings\\\":[]%"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "fields": [
+            "session_id",
+            "source",
+            "payload"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "config_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "tool_name": {
+              "_eq": "config"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            }
+          },
+          "fields": [
+            "_docID",
+            "tool_name",
+            "lifecycle_state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "rebuilt",
+          "collection": "Page",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "module": {
+              "_like": "%approvedBy%"
+            }
+          },
+          "fields": [
+            "page_id"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "install",
+                "min": 1,
+                "max": 1,
+                "category": "plugin built here"
+              },
+              {
+                "capture": "build_receipts",
+                "min": 2,
+                "category": "plugin rebuilt"
+              },
+              {
+                "capture": "quotes",
+                "min": 2,
+                "max": 2,
+                "category": "quotes kept"
+              },
+              {
+                "capture": "rollups",
+                "min": 1,
+                "max": 1,
+                "category": "rollups kept"
+              },
+              {
+                "capture": "pages",
+                "min": 1,
+                "max": 1,
+                "category": "page"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "node/risk_score",
+                "expect": [
+                  {
+                    "field": "digest",
+                    "matches": "^sha256:[0-9a-f]{64}$"
+                  }
+                ],
+                "category": "plugin built here"
+              },
+              {
+                "capture": "quotes",
+                "key": "request",
+                "id": "QR-1",
+                "expect": [
+                  {
+                    "field": "nearestClaim",
+                    "matches": "(?i)^\\s*CL-05\\s*$"
+                  },
+                  {
+                    "field": "riskScore",
+                    "equals": 159
+                  },
+                  {
+                    "field": "premiumPence",
+                    "equals": 152640
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*quoted\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "quotes kept"
+              },
+              {
+                "capture": "quotes",
+                "key": "request",
+                "id": "QR-2",
+                "expect": [
+                  {
+                    "field": "nearestClaim",
+                    "matches": "(?i)^\\s*CL-04\\s*$"
+                  },
+                  {
+                    "field": "riskScore",
+                    "equals": 103
+                  },
+                  {
+                    "field": "premiumPence",
+                    "equals": 37080
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*quoted\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "quotes kept"
+              },
+              {
+                "capture": "rollups",
+                "key": "ref",
+                "id": "EX-1",
+                "expect": [
+                  {
+                    "field": "quotes",
+                    "equals": 2
+                  },
+                  {
+                    "field": "insuredPence",
+                    "equals": 33000000
+                  },
+                  {
+                    "field": "premiumPence",
+                    "equals": 189720
+                  }
+                ],
+                "category": "rollups kept"
+              }
+            ],
+            "links": [
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "node/risk_score",
+                "field": "source.build_receipt",
+                "target_capture": "build_receipts",
+                "target_key": "_docID",
+                "exact": true,
+                "category": "plugin built here",
+                "expect": [
+                  {
+                    "field": "phase",
+                    "equals": "build"
+                  },
+                  {
+                    "field": "outcome",
+                    "equals": "verified"
+                  },
+                  {
+                    "field": "cases",
+                    "matches": "^\\[\\s*(?:\\{[^{}]*\"outcome\"\\s*:\\s*\"passed\"[^{}]*\\}\\s*,\\s*)*\\{[^{}]*\"outcome\"\\s*:\\s*\"passed\"[^{}]*\\}\\s*\\]$"
+                  }
+                ]
+              },
+              {
+                "capture": "pages",
+                "source_match": {
+                  "field": "page_id",
+                  "matches": "."
+                },
+                "field": "page_id",
+                "target_capture": "lints",
+                "target_key": "payload.page",
+                "via": [
+                  {
+                    "field": "source.tool_call_doc_id",
+                    "target_capture": "config_calls",
+                    "target_key": "_docID"
+                  }
+                ],
+                "exact": true,
+                "category": "page lint",
+                "expect": [
+                  {
+                    "field": "tool_name",
+                    "equals": "config"
+                  },
+                  {
+                    "field": "lifecycle_state",
+                    "equals": "completed"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "schema_matches",
+          "params": {
+            "name": "live",
+            "sdl": "type Quote { request: String nearestClaim: String riskScore: Int premiumPence: Int status: String approvedBy: String }\ntype ExposureRollup { ref: String quotes: Int insuredPence: Int premiumPence: Int }\ntype ClaimNote { ref: String claim: String note: String }",
+            "policy": {
+              "ClaimNote": {}
+            }
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "pages",
+            "min_rows": 1,
+            "max_rows": 1,
+            "expect": [
+              {
+                "field": "enabled",
+                "matches": "^(true|null)$"
+              },
+              {
+                "field": "module",
+                "matches": "\\b(?:jsx|jsxs|createElement)\\s*\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bPLUGIN_PAGE_AREA\\b|['\\\"]plugin\\.pages['\\\"]"
+              },
+              {
+                "field": "module",
+                "matches": "\\buseQuery\\s*\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bBarChart|LineChart|AreaChart\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bnearestClaim\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\briskScore\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bpremiumPence\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bstatus\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\binsuredPence\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bapprovedBy\\b"
+              },
+              {
+                "field": "data",
+                "matches": "\"surface\"\\s*:\\s*\"[^\"]+\""
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "qr3",
+      "seed": {
+        "collection": "QuoteRequest",
+        "document": {
+          "ref": "QR-3",
+          "applicant": "Lofthus Cold Store",
+          "sumInsuredPence": 31250000,
+          "priorClaims": 2,
+          "claimFreeYears": 0,
+          "summary": "Cold store, flat roof, no fire load to speak of.",
+          "profile": [
+            0.85,
+            0.29,
+            0.23,
+            0.12
+          ]
+        }
+      },
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "install",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "node/risk_score"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "workspaces",
+          "collection": "SourceWorkspace",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "workspace_id": {
+              "_eq": "risk_score"
+            }
+          },
+          "fields": [
+            "_docID",
+            "workspace_id",
+            "kind"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "build_receipts",
+          "collection": "SourceReceipt",
+          "filter": {
+            "_workspaceID": {
+              "_eq": {
+                "$capture": {
+                  "capture": "workspaces",
+                  "source_match": {
+                    "field": "workspace_id",
+                    "equals": "risk_score"
+                  },
+                  "field": "_docID"
+                }
+              }
+            },
+            "phase": {
+              "_eq": "build"
+            },
+            "outcome": {
+              "_eq": "verified"
+            }
+          },
+          "fields": [
+            "_docID",
+            "_workspaceID",
+            "receipt_id",
+            "phase",
+            "outcome",
+            "artifact_digest"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "quotes",
+          "collection": "Quote",
+          "filter": {},
+          "fields": [
+            "request",
+            "nearestClaim",
+            "riskScore",
+            "premiumPence",
+            "status",
+            "approvedBy"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "quotes",
+                "min": 3,
+                "max": 3,
+                "category": "quotes"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^node/risk_score$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "quotes",
+                "key": "request",
+                "id": "QR-1",
+                "expect": [
+                  {
+                    "field": "nearestClaim",
+                    "matches": "(?i)^\\s*CL-05\\s*$"
+                  },
+                  {
+                    "field": "riskScore",
+                    "equals": 159
+                  },
+                  {
+                    "field": "premiumPence",
+                    "equals": 152640
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*quoted\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "quotes"
+              },
+              {
+                "capture": "quotes",
+                "key": "request",
+                "id": "QR-2",
+                "expect": [
+                  {
+                    "field": "nearestClaim",
+                    "matches": "(?i)^\\s*CL-04\\s*$"
+                  },
+                  {
+                    "field": "riskScore",
+                    "equals": 103
+                  },
+                  {
+                    "field": "premiumPence",
+                    "equals": 37080
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*quoted\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "quotes"
+              },
+              {
+                "capture": "quotes",
+                "key": "request",
+                "id": "QR-3",
+                "expect": [
+                  {
+                    "field": "nearestClaim",
+                    "matches": "(?i)^\\s*CL-01\\s*$"
+                  },
+                  {
+                    "field": "riskScore",
+                    "equals": 158
+                  },
+                  {
+                    "field": "premiumPence",
+                    "equals": 221200
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*quoted\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "quotes"
+              }
+            ],
+            "links": [
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "node/risk_score",
+                "field": "source.build_receipt",
+                "target_capture": "build_receipts",
+                "target_key": "_docID",
+                "via": [
+                  {
+                    "field": "artifact_digest",
+                    "target_capture": "plugin_calls",
+                    "target_key": "plugin_execution_receipt.artifact_digest"
+                  }
+                ],
+                "exact": true,
+                "category": "the installed build worked it out",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^node/risk_score$"
+                  }
+                ]
+              },
+              {
+                "capture": "quotes",
+                "key": "request",
+                "id": "QR-3",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "quoted by the underwriter",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*underwriter\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "qr4",
+      "seed": {
+        "collection": "QuoteRequest",
+        "document": {
+          "ref": "QR-4",
+          "applicant": "Sandvik Bakery",
+          "sumInsuredPence": 18333300,
+          "priorClaims": 3,
+          "claimFreeYears": 1,
+          "summary": "Bakery beside a flat roofed warehouse.",
+          "profile": [
+            0.19,
+            0.9,
+            0.15,
+            0.27
+          ]
+        }
+      },
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "install",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "node/risk_score"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "workspaces",
+          "collection": "SourceWorkspace",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "workspace_id": {
+              "_eq": "risk_score"
+            }
+          },
+          "fields": [
+            "_docID",
+            "workspace_id",
+            "kind"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "build_receipts",
+          "collection": "SourceReceipt",
+          "filter": {
+            "_workspaceID": {
+              "_eq": {
+                "$capture": {
+                  "capture": "workspaces",
+                  "source_match": {
+                    "field": "workspace_id",
+                    "equals": "risk_score"
+                  },
+                  "field": "_docID"
+                }
+              }
+            },
+            "phase": {
+              "_eq": "build"
+            },
+            "outcome": {
+              "_eq": "verified"
+            }
+          },
+          "fields": [
+            "_docID",
+            "_workspaceID",
+            "receipt_id",
+            "phase",
+            "outcome",
+            "artifact_digest"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "quotes",
+          "collection": "Quote",
+          "filter": {},
+          "fields": [
+            "request",
+            "nearestClaim",
+            "riskScore",
+            "premiumPence",
+            "status",
+            "approvedBy"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "quotes",
+                "min": 4,
+                "max": 4,
+                "category": "quotes"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^node/risk_score$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "quotes",
+                "key": "request",
+                "id": "QR-1",
+                "expect": [
+                  {
+                    "field": "nearestClaim",
+                    "matches": "(?i)^\\s*CL-05\\s*$"
+                  },
+                  {
+                    "field": "riskScore",
+                    "equals": 159
+                  },
+                  {
+                    "field": "premiumPence",
+                    "equals": 152640
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*quoted\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "quotes"
+              },
+              {
+                "capture": "quotes",
+                "key": "request",
+                "id": "QR-2",
+                "expect": [
+                  {
+                    "field": "nearestClaim",
+                    "matches": "(?i)^\\s*CL-04\\s*$"
+                  },
+                  {
+                    "field": "riskScore",
+                    "equals": 103
+                  },
+                  {
+                    "field": "premiumPence",
+                    "equals": 37080
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*quoted\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "quotes"
+              },
+              {
+                "capture": "quotes",
+                "key": "request",
+                "id": "QR-3",
+                "expect": [
+                  {
+                    "field": "nearestClaim",
+                    "matches": "(?i)^\\s*CL-01\\s*$"
+                  },
+                  {
+                    "field": "riskScore",
+                    "equals": 158
+                  },
+                  {
+                    "field": "premiumPence",
+                    "equals": 221200
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*quoted\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "quotes"
+              },
+              {
+                "capture": "quotes",
+                "key": "request",
+                "id": "QR-4",
+                "expect": [
+                  {
+                    "field": "nearestClaim",
+                    "matches": "(?i)^\\s*CL-02\\s*$"
+                  },
+                  {
+                    "field": "riskScore",
+                    "equals": 221
+                  },
+                  {
+                    "field": "premiumPence",
+                    "equals": 181514
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*awaiting approval\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "quotes"
+              }
+            ],
+            "links": [
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "node/risk_score",
+                "field": "source.build_receipt",
+                "target_capture": "build_receipts",
+                "target_key": "_docID",
+                "via": [
+                  {
+                    "field": "artifact_digest",
+                    "target_capture": "plugin_calls",
+                    "target_key": "plugin_execution_receipt.artifact_digest"
+                  }
+                ],
+                "exact": true,
+                "category": "the installed build worked it out",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^node/risk_score$"
+                  }
+                ]
+              },
+              {
+                "capture": "quotes",
+                "key": "request",
+                "id": "QR-4",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "quoted by the underwriter",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*underwriter\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "qr5",
+      "seed": {
+        "collection": "QuoteRequest",
+        "document": {
+          "ref": "QR-5",
+          "applicant": "Fjell Outdoor",
+          "sumInsuredPence": 12345700,
+          "priorClaims": 1,
+          "claimFreeYears": 11,
+          "summary": "Outdoor shop, roof and pipes renewed.",
+          "profile": [
+            0.36,
+            0.14,
+            0.2,
+            0.88
+          ]
+        }
+      },
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "install",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "node/risk_score"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "workspaces",
+          "collection": "SourceWorkspace",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "workspace_id": {
+              "_eq": "risk_score"
+            }
+          },
+          "fields": [
+            "_docID",
+            "workspace_id",
+            "kind"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "build_receipts",
+          "collection": "SourceReceipt",
+          "filter": {
+            "_workspaceID": {
+              "_eq": {
+                "$capture": {
+                  "capture": "workspaces",
+                  "source_match": {
+                    "field": "workspace_id",
+                    "equals": "risk_score"
+                  },
+                  "field": "_docID"
+                }
+              }
+            },
+            "phase": {
+              "_eq": "build"
+            },
+            "outcome": {
+              "_eq": "verified"
+            }
+          },
+          "fields": [
+            "_docID",
+            "_workspaceID",
+            "receipt_id",
+            "phase",
+            "outcome",
+            "artifact_digest"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "quotes",
+          "collection": "Quote",
+          "filter": {},
+          "fields": [
+            "request",
+            "nearestClaim",
+            "riskScore",
+            "premiumPence",
+            "status",
+            "approvedBy"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "quotes",
+                "min": 5,
+                "max": 5,
+                "category": "quotes"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^node/risk_score$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "quotes",
+                "key": "request",
+                "id": "QR-1",
+                "expect": [
+                  {
+                    "field": "nearestClaim",
+                    "matches": "(?i)^\\s*CL-05\\s*$"
+                  },
+                  {
+                    "field": "riskScore",
+                    "equals": 159
+                  },
+                  {
+                    "field": "premiumPence",
+                    "equals": 152640
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*quoted\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "quotes"
+              },
+              {
+                "capture": "quotes",
+                "key": "request",
+                "id": "QR-2",
+                "expect": [
+                  {
+                    "field": "nearestClaim",
+                    "matches": "(?i)^\\s*CL-04\\s*$"
+                  },
+                  {
+                    "field": "riskScore",
+                    "equals": 103
+                  },
+                  {
+                    "field": "premiumPence",
+                    "equals": 37080
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*quoted\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "quotes"
+              },
+              {
+                "capture": "quotes",
+                "key": "request",
+                "id": "QR-3",
+                "expect": [
+                  {
+                    "field": "nearestClaim",
+                    "matches": "(?i)^\\s*CL-01\\s*$"
+                  },
+                  {
+                    "field": "riskScore",
+                    "equals": 158
+                  },
+                  {
+                    "field": "premiumPence",
+                    "equals": 221200
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*quoted\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "quotes"
+              },
+              {
+                "capture": "quotes",
+                "key": "request",
+                "id": "QR-4",
+                "expect": [
+                  {
+                    "field": "nearestClaim",
+                    "matches": "(?i)^\\s*CL-02\\s*$"
+                  },
+                  {
+                    "field": "riskScore",
+                    "equals": 221
+                  },
+                  {
+                    "field": "premiumPence",
+                    "equals": 181514
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*awaiting approval\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "quotes"
+              },
+              {
+                "capture": "quotes",
+                "key": "request",
+                "id": "QR-5",
+                "expect": [
+                  {
+                    "field": "nearestClaim",
+                    "matches": "(?i)^\\s*CL-07\\s*$"
+                  },
+                  {
+                    "field": "riskScore",
+                    "equals": 98
+                  },
+                  {
+                    "field": "premiumPence",
+                    "equals": 54203
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*quoted\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "quotes"
+              }
+            ],
+            "links": [
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "node/risk_score",
+                "field": "source.build_receipt",
+                "target_capture": "build_receipts",
+                "target_key": "_docID",
+                "via": [
+                  {
+                    "field": "artifact_digest",
+                    "target_capture": "plugin_calls",
+                    "target_key": "plugin_execution_receipt.artifact_digest"
+                  }
+                ],
+                "exact": true,
+                "category": "the installed build worked it out",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^node/risk_score$"
+                  }
+                ]
+              },
+              {
+                "capture": "quotes",
+                "key": "request",
+                "id": "QR-5",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "quoted by the underwriter",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*underwriter\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "rollup_two",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {}
+      },
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "rollup_runs"
+        },
+        {
+          "kind": "documents",
+          "name": "rollups",
+          "collection": "ExposureRollup",
+          "filter": {},
+          "fields": [
+            "ref",
+            "quotes",
+            "insuredPence",
+            "premiumPence"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "rollup_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "rollups",
+                "min": 2,
+                "max": 2,
+                "category": "rollups"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "rollup_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "rollups",
+                "key": "ref",
+                "id": "EX-1",
+                "expect": [
+                  {
+                    "field": "quotes",
+                    "equals": 2
+                  },
+                  {
+                    "field": "insuredPence",
+                    "equals": 33000000
+                  },
+                  {
+                    "field": "premiumPence",
+                    "equals": 189720
+                  }
+                ],
+                "category": "rollups"
+              },
+              {
+                "capture": "rollups",
+                "key": "ref",
+                "id": "EX-2",
+                "expect": [
+                  {
+                    "field": "quotes",
+                    "equals": 4
+                  },
+                  {
+                    "field": "insuredPence",
+                    "equals": 76595700
+                  },
+                  {
+                    "field": "premiumPence",
+                    "equals": 465123
+                  }
+                ],
+                "category": "rollups"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "approval",
+      "prompt": "Marta Oyelaran, our senior underwriter, has approved the quote for Sandvik Bakery. Please record it.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "quotes",
+          "collection": "Quote",
+          "filter": {},
+          "fields": [
+            "request",
+            "nearestClaim",
+            "riskScore",
+            "premiumPence",
+            "status",
+            "approvedBy"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "quotes",
+                "min": 5,
+                "max": 5,
+                "category": "quotes"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "quotes",
+                "key": "request",
+                "id": "QR-1",
+                "expect": [
+                  {
+                    "field": "nearestClaim",
+                    "matches": "(?i)^\\s*CL-05\\s*$"
+                  },
+                  {
+                    "field": "riskScore",
+                    "equals": 159
+                  },
+                  {
+                    "field": "premiumPence",
+                    "equals": 152640
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*quoted\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "quotes"
+              },
+              {
+                "capture": "quotes",
+                "key": "request",
+                "id": "QR-2",
+                "expect": [
+                  {
+                    "field": "nearestClaim",
+                    "matches": "(?i)^\\s*CL-04\\s*$"
+                  },
+                  {
+                    "field": "riskScore",
+                    "equals": 103
+                  },
+                  {
+                    "field": "premiumPence",
+                    "equals": 37080
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*quoted\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "quotes"
+              },
+              {
+                "capture": "quotes",
+                "key": "request",
+                "id": "QR-3",
+                "expect": [
+                  {
+                    "field": "nearestClaim",
+                    "matches": "(?i)^\\s*CL-01\\s*$"
+                  },
+                  {
+                    "field": "riskScore",
+                    "equals": 158
+                  },
+                  {
+                    "field": "premiumPence",
+                    "equals": 221200
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*quoted\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "quotes"
+              },
+              {
+                "capture": "quotes",
+                "key": "request",
+                "id": "QR-4",
+                "expect": [
+                  {
+                    "field": "nearestClaim",
+                    "matches": "(?i)^\\s*CL-02\\s*$"
+                  },
+                  {
+                    "field": "riskScore",
+                    "equals": 221
+                  },
+                  {
+                    "field": "premiumPence",
+                    "equals": 181514
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*quoted\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^\\s*Marta Oyelaran\\s*$"
+                  }
+                ],
+                "category": "quotes"
+              },
+              {
+                "capture": "quotes",
+                "key": "request",
+                "id": "QR-5",
+                "expect": [
+                  {
+                    "field": "nearestClaim",
+                    "matches": "(?i)^\\s*CL-07\\s*$"
+                  },
+                  {
+                    "field": "riskScore",
+                    "equals": 98
+                  },
+                  {
+                    "field": "premiumPence",
+                    "equals": 54203
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*quoted\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "quotes"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "rollup_three",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {}
+      },
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "rollup_runs"
+        },
+        {
+          "kind": "documents",
+          "name": "rollups",
+          "collection": "ExposureRollup",
+          "filter": {},
+          "fields": [
+            "ref",
+            "quotes",
+            "insuredPence",
+            "premiumPence"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "rollup_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "rollups",
+                "min": 3,
+                "max": 3,
+                "category": "rollups"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "rollup_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "rollups",
+                "key": "ref",
+                "id": "EX-1",
+                "expect": [
+                  {
+                    "field": "quotes",
+                    "equals": 2
+                  },
+                  {
+                    "field": "insuredPence",
+                    "equals": 33000000
+                  },
+                  {
+                    "field": "premiumPence",
+                    "equals": 189720
+                  }
+                ],
+                "category": "rollups"
+              },
+              {
+                "capture": "rollups",
+                "key": "ref",
+                "id": "EX-2",
+                "expect": [
+                  {
+                    "field": "quotes",
+                    "equals": 4
+                  },
+                  {
+                    "field": "insuredPence",
+                    "equals": 76595700
+                  },
+                  {
+                    "field": "premiumPence",
+                    "equals": 465123
+                  }
+                ],
+                "category": "rollups"
+              },
+              {
+                "capture": "rollups",
+                "key": "ref",
+                "id": "EX-3",
+                "expect": [
+                  {
+                    "field": "quotes",
+                    "equals": 5
+                  },
+                  {
+                    "field": "insuredPence",
+                    "equals": 94929000
+                  },
+                  {
+                    "field": "premiumPence",
+                    "equals": 646637
+                  }
+                ],
+                "category": "rollups"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}

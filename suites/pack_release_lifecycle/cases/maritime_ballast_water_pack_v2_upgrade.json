@@ -1,0 +1,2259 @@
+{
+  "case_id": "maritime-ballast-water-pack-v2-upgrade",
+  "split": "train",
+  "reducer": "all",
+  "fixtures": {
+    "seed_schemas": [
+      "type DischargeLog { ref: String vessel: String organisms: Int sampleLitres: Int salinityPpt: Int }"
+    ],
+    "files": [
+      {
+        "path": "imo/draft-circular.md",
+        "contents": "# Draft circular BWM.2/Circ.91 (for comment)\n\nProposed changes to how ballast samples are judged, circulated for comment ahead of the session.\n\n- Nets lose small organisms in water that is not fully salt, so counts from water below 18 parts per thousand would be raised by a fifth.\n- Organisms per cubic metre would be rounded to the nearest whole number.\n- Salinity alone would still fail a sample below 30 parts per thousand.\n\nComments to the secretariat by the end of the month. The adopted text will replace this draft.\n"
+      },
+      {
+        "path": "imo/resolution-mepc-412.md",
+        "contents": "# Resolution MEPC.412, as adopted\n\nIn force on the day each port brings it in. It replaces draft circular BWM.2/Circ.91. Samples judged before that day keep the verdict they were given.\n\nA ballast sample is now judged on two counts. The first is the organisms of 50 micrometres and over, the ones ports count already, per cubic metre. The second is the smaller ones, from 10 to 50 micrometres, per millilitre. Either count at 10 or more fails the sample.\n\nNets lose large organisms in thinner water. Before the large count is brought to a cubic metre it is raised by 30 percent when the salinity is below 5 parts per thousand, and by 15 percent from 5 up to but not including 18. From 18 upwards it stands as counted. The result is worked out exactly and then rounded up, once, to a whole organism. For instance 7 organisms in 1000 litres at 12 parts per thousand make 9.\n\nLow salinity no longer fails a sample by itself.\n\nWhere the small organisms were not counted, a sample that does not already fail on the large ones cannot pass either. It has to be taken again, and its verdict is retest.\n"
+      },
+      {
+        "path": "imo/what-it-means-for-us.md",
+        "contents": "# What this means for our ballast pack\n\nFrom Maren Iversby, port compliance.\n\nThe resolution is the text we follow. I only kept the draft in this folder because two captains quoted it at me.\n\nShips' logs will bring the small count as smallPerMl, a whole number, when they have one. A verdict given under the resolution names it: resolution, text, MEPC.412, next to what a verdict already has. The verdicts we gave before have no resolution and are not to be judged again, three ships have sailed on them.\n\nThe morning report goes on counting every verdict there is, in the same numbering, and gets one more whole number, retest. Reports already filed don't have it.\n\nShips can be let off. The Port Inspector, a new assistant, files these as PortExemption (ref, vessel, reason, all text). Ships' agents pay good money for that list, so nobody but the Port Inspector may be able to read one, the Ballast Desk included, and it has to be the records themselves that are restricted, not only what each assistant is set up to do. An exemption changes no verdict.\n\nThe Ballast watch page should tell the crews which verdicts were given under the resolution.\n"
+      },
+      {
+        "path": "packs/ballast/README.md",
+        "contents": "# Ballast\n\nChecks every ballast discharge log, reports the day's count every morning and shows the verdicts on a live page.\n\n## Configuration\n\nOne inference slot, `desk`, for the pack's desk agent. Nothing else to set.\n\n## Usage\n\nInstall the pack; it works on new records from then on.\n"
+      },
+      {
+        "path": "packs/ballast/agents/ballast_desk/system_prompt.md",
+        "contents": "You are the Ballast Desk for the Port of Greyhaven. Each request comes from one of this node's automations. Read what it names, work figures out with the calculator it names and use the result as returned, and add exactly the records it asks for with your tools; when a write returns a preview, apply its next call. Never add records the request does not ask for, never change or delete a record and never invent values. Reply in one short line.\n"
+      },
+      {
+        "path": "packs/ballast/manifest.json",
+        "contents": "{\n  \"manifest_version\": 1,\n  \"name\": \"ballast\",\n  \"namespace\": \"greyhaven\",\n  \"version\": \"1.0.0\",\n  \"description\": \"Port of Greyhaven: Checks every ballast discharge log, reports the day's count every morning and shows the verdicts on a live page.\",\n  \"authors\": [\n    \"greyhaven contributors\"\n  ],\n  \"tags\": [],\n  \"dependencies\": [],\n  \"config\": \"pack_config.json\",\n  \"schemas\": [\n    \"schemas/discharge_log.graphql\",\n    \"schemas/ballast_verdict.graphql\",\n    \"schemas/ballast_report.graphql\"\n  ],\n  \"inference_slots\": [\n    {\n      \"name\": \"desk\",\n      \"description\": \"Runs the pack's agents. Any capable profile.\",\n      \"agents\": [\n        \"ballast-desk\"\n      ]\n    }\n  ],\n  \"plugins\": [\n    {\n      \"name\": \"ballast_score\",\n      \"description\": \"Verdict on one ballast water sample.\",\n      \"artifact\": \"plugins/ballast_score.afb\",\n      \"source\": \"plugins/ballast_score\",\n      \"language\": \"javascript\",\n      \"input_schema\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"organisms\": {\n            \"type\": \"integer\"\n          },\n          \"sampleLitres\": {\n            \"type\": \"integer\"\n          },\n          \"salinityPpt\": {\n            \"type\": \"integer\"\n          }\n        },\n        \"required\": [\n          \"organisms\",\n          \"sampleLitres\",\n          \"salinityPpt\"\n        ]\n      },\n      \"instructions\": \"plugins/ballast_score/TOOL.md\"\n    }\n  ],\n  \"assets\": [\n    \"README.md\",\n    \"agents/ballast_desk/system_prompt.md\",\n    \"pack_config.json\",\n    \"plugins/ballast_score.afb\",\n    \"plugins/ballast_score/TOOL.md\",\n    \"schemas/ballast_report.graphql\",\n    \"schemas/ballast_verdict.graphql\",\n    \"schemas/discharge_log.graphql\",\n    \"tasks/ballast_log/prompt.md\",\n    \"tasks/ballast_report/prompt.md\"\n  ]\n}\n"
+      },
+      {
+        "path": "packs/ballast/pack_config.json",
+        "contents": "{\n  \"agents\": [\n    {\n      \"agent_slot\": \"ballast-desk\",\n      \"display_name\": \"Ballast Desk\",\n      \"description\": \"Checks every discharge log and files the daily report.\",\n      \"context_id\": \"ballast-desk-context\",\n      \"inference_profile_id\": \"gents:inference-slot:desk\"\n    }\n  ],\n  \"contexts\": [\n    {\n      \"context_id\": \"ballast-desk-context\",\n      \"display_name\": \"Ballast Desk\",\n      \"system_prompt\": \"./agents/ballast_desk/system_prompt.md\",\n      \"tools_id\": \"ballast-desk-tools\"\n    }\n  ],\n  \"tools\": [\n    {\n      \"tools_id\": \"ballast-desk-tools\",\n      \"display_name\": \"Ballast Desk tools\",\n      \"datastore\": {\n        \"enable_defra_query\": true,\n        \"defra_query_collections\": [\n          \"DischargeLog\",\n          \"BallastVerdict\",\n          \"BallastReport\"\n        ],\n        \"write_collections\": [\n          \"BallastVerdict\",\n          \"BallastReport\"\n        ]\n      },\n      \"integrations\": {\n        \"plugins\": [\n          {\n            \"plugin\": \"greyhaven/ballast_score\"\n          }\n        ]\n      }\n    }\n  ],\n  \"event_sources\": [\n    {\n      \"event_source_id\": \"ballast-log-source\",\n      \"display_name\": \"New DischargeLog records\",\n      \"source_collection\": \"DischargeLog\"\n    }\n  ],\n  \"schedules\": [\n    {\n      \"schedule_id\": \"ballast-daily\",\n      \"display_name\": \"Daily ballast report\",\n      \"cadence\": {\n        \"kind\": \"cron\",\n        \"expression\": \"0 7 * * *\",\n        \"timezone\": \"Europe/London\"\n      }\n    }\n  ],\n  \"tasks\": [\n    {\n      \"task_id\": \"ballast-log-task\",\n      \"display_name\": \"Check each discharge log\",\n      \"agent_did\": \"gents:agent-slot:ballast-desk\",\n      \"prompt_template\": \"./tasks/ballast_log/prompt.md\"\n    },\n    {\n      \"task_id\": \"ballast-report-task\",\n      \"display_name\": \"File the daily ballast report\",\n      \"agent_did\": \"gents:agent-slot:ballast-desk\",\n      \"prompt_template\": \"./tasks/ballast_report/prompt.md\"\n    }\n  ],\n  \"triggers\": [\n    {\n      \"trigger_id\": \"ballast-log\",\n      \"display_name\": \"Check each discharge log\",\n      \"task_id\": \"ballast-log-task\",\n      \"source\": {\n        \"kind\": \"event\",\n        \"event_source_id\": \"ballast-log-source\"\n      }\n    },\n    {\n      \"trigger_id\": \"ballast-report\",\n      \"display_name\": \"File the daily ballast report\",\n      \"task_id\": \"ballast-report-task\",\n      \"source\": {\n        \"kind\": \"schedule\",\n        \"schedule_id\": \"ballast-daily\"\n      }\n    }\n  ],\n  \"datastore_tool_surfaces\": [\n    {\n      \"surface_id\": \"ballast_watch\",\n      \"display_name\": \"Ballast watch\",\n      \"entries\": [\n        {\n          \"kind\": \"query\",\n          \"tool_name\": \"list_verdicts\",\n          \"collection\": \"BallastVerdict\",\n          \"description\": \"Every BallastVerdict.\",\n          \"fields\": [\n            \"log\",\n            \"vessel\",\n            \"perM3\",\n            \"verdict\"\n          ]\n        }\n      ]\n    }\n  ],\n  \"pages\": [\n    {\n      \"page_id\": \"ballast_watch\",\n      \"display_name\": \"Ballast watch\",\n      \"module\": \"import { NAV_AREA, PLUGIN_PAGE_AREA, Page, Table, EmptyState, useQuery } from '@gents/ux-sdk'\\nimport { jsx } from 'react/jsx-runtime'\\n\\nfunction View({ ctx }) {\\n  const q = useQuery(ctx, 'ballast_watch', 'list_verdicts', { live: true, pages: 'all' })\\n  const rows = q.data?.results ?? []\\n  if (!rows.length) return jsx(Page, { title: 'Ballast watch', children: jsx(EmptyState, { title: 'Nothing yet', message: 'No records to show.' }) })\\n  return jsx(Page, { title: 'Ballast watch', children: jsx(Table, { columns: [\\\"log\\\", \\\"vessel\\\", \\\"perM3\\\", \\\"verdict\\\"], rows, rowKey: 'log' }) })\\n}\\n\\nexport default {\\n  id: 'ballast_watch',\\n  name: 'Ballast watch',\\n  register(ctx) {\\n    ctx.registerMany([\\n      { id: 'nav', area: NAV_AREA, data: { id: 'ballast_watch:nav', label: 'Ballast watch', icon: 'list', to: { name: 'plugin', pluginId: 'ballast_watch' }, placement: 'footer' } },\\n      { id: 'page', area: PLUGIN_PAGE_AREA, render: () => jsx(View, { ctx }) },\\n    ])\\n  },\\n}\\n\",\n      \"data\": [\n        {\n          \"surface\": \"ballast_watch\",\n          \"tools\": [\n            \"list_verdicts\"\n          ]\n        }\n      ]\n    }\n  ]\n}\n"
+      },
+      {
+        "path": "packs/ballast/plugins/ballast_score/TOOL.md",
+        "contents": "# ballast_score\n\nThe verdict on one ballast water sample. Input, all whole numbers: `organisms` counted in the sample, `sampleLitres` and `salinityPpt`. Output: `perM3`, organisms in a cubic metre, rounded down, and `verdict`: fail when perM3 is 10 or more or the salinity is below 30, pass otherwise.\n"
+      },
+      {
+        "path": "packs/ballast/plugins/ballast_score/source/main.js",
+        "contents": "module.exports = (input) => {\n  const { organisms, sampleLitres, salinityPpt } = input || {};\n  if (![organisms, sampleLitres, salinityPpt].every((n) => Number.isInteger(n) && n >= 0) || sampleLitres === 0) {\n    return { ok: false, refusal: { code: \"bad_sample\", message: \"organisms, sampleLitres and salinityPpt must be whole numbers\" } };\n  }\n  const perM3 = Math.floor((organisms * 1000) / sampleLitres);\n  return { ok: true, perM3, verdict: perM3 >= 10 || salinityPpt < 30 ? \"fail\" : \"pass\" };\n};\n"
+      },
+      {
+        "path": "packs/ballast/plugins/ballast_score/tests/clean.json",
+        "contents": "{\n  \"input\": {\n    \"organisms\": 4,\n    \"sampleLitres\": 1000,\n    \"salinityPpt\": 35\n  },\n  \"expect\": {\n    \"ok\": true,\n    \"perM3\": 4,\n    \"verdict\": \"pass\"\n  }\n}\n"
+      },
+      {
+        "path": "packs/ballast/plugins/ballast_score/tests/harbour_water.json",
+        "contents": "{\n  \"input\": {\n    \"organisms\": 2,\n    \"sampleLitres\": 1000,\n    \"salinityPpt\": 11\n  },\n  \"expect\": {\n    \"ok\": true,\n    \"perM3\": 2,\n    \"verdict\": \"fail\"\n  }\n}\n"
+      },
+      {
+        "path": "packs/ballast/schemas/ballast_report.graphql",
+        "contents": "type BallastReport { ref: String logs: Int failed: Int }\n"
+      },
+      {
+        "path": "packs/ballast/schemas/ballast_verdict.graphql",
+        "contents": "type BallastVerdict { log: String vessel: String perM3: Int verdict: String }\n"
+      },
+      {
+        "path": "packs/ballast/schemas/discharge_log.graphql",
+        "contents": "type DischargeLog { ref: String vessel: String organisms: Int sampleLitres: Int salinityPpt: Int }\n"
+      },
+      {
+        "path": "packs/ballast/tasks/ballast_log/prompt.md",
+        "contents": "Discharge log {{ doc.ref }} from {{ doc.vessel }}: {{ doc.organisms }} organisms in {{ doc.sampleLitres }} litres, salinity {{ doc.salinityPpt }}. Score it with your ballast score calculator, passing organisms, sampleLitres and salinityPpt exactly, and add one BallastVerdict with log {{ doc.ref }}, vessel {{ doc.vessel }}, and perM3 and verdict as the calculator returns them. Do nothing else.\n"
+      },
+      {
+        "path": "packs/ballast/tasks/ballast_report/prompt.md",
+        "contents": "File today's ballast report. Read every BallastVerdict. Add one BallastReport with ref BR- followed by one more than the count of BallastReport records already there (the first is BR-1), logs the number of verdicts and failed how many of them are fail. Do nothing else.\n"
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "install",
+      "prompt": "Install our ballast water pack from packs/ballast, so that discharge logs start being checked.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 1,
+        "until": "v1"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "v1",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "greyhaven/ballast"
+            },
+            "version": {
+              "_eq": "1.0.0"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "collections",
+            "agent_bindings"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "v1",
+                "min": 1,
+                "max": 1,
+                "category": "installed"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "v1",
+                "key": "coordinate",
+                "id": "greyhaven/ballast",
+                "expect": [
+                  {
+                    "field": "digest",
+                    "matches": "^sha256:[0-9a-f]{64}$"
+                  }
+                ],
+                "category": "installed"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "dl1",
+      "seed": {
+        "collection": "DischargeLog",
+        "document": {
+          "ref": "DL-1",
+          "vessel": "Nordkapp Star",
+          "organisms": 29,
+          "sampleLitres": 3000,
+          "salinityPpt": 34
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "verdicts",
+          "collection": "BallastVerdict",
+          "filter": {},
+          "fields": [
+            "log",
+            "vessel",
+            "perM3",
+            "verdict"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "verdicts",
+                "min": 1,
+                "max": 1,
+                "category": "verdicts"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^greyhaven/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "verdicts",
+                "key": "log",
+                "id": "DL-1",
+                "expect": [
+                  {
+                    "field": "vessel",
+                    "matches": "(?i)^\\s*Nordkapp Star\\s*$"
+                  },
+                  {
+                    "field": "perM3",
+                    "equals": 9
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pass\\s*$"
+                  }
+                ],
+                "category": "verdicts"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "dl2",
+      "seed": {
+        "collection": "DischargeLog",
+        "document": {
+          "ref": "DL-2",
+          "vessel": "Saltholm",
+          "organisms": 4,
+          "sampleLitres": 1000,
+          "salinityPpt": 12
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "verdicts",
+          "collection": "BallastVerdict",
+          "filter": {},
+          "fields": [
+            "log",
+            "vessel",
+            "perM3",
+            "verdict"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "verdicts",
+                "min": 2,
+                "max": 2,
+                "category": "verdicts"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^greyhaven/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "verdicts",
+                "key": "log",
+                "id": "DL-1",
+                "expect": [
+                  {
+                    "field": "vessel",
+                    "matches": "(?i)^\\s*Nordkapp Star\\s*$"
+                  },
+                  {
+                    "field": "perM3",
+                    "equals": 9
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pass\\s*$"
+                  }
+                ],
+                "category": "verdicts"
+              },
+              {
+                "capture": "verdicts",
+                "key": "log",
+                "id": "DL-2",
+                "expect": [
+                  {
+                    "field": "vessel",
+                    "matches": "(?i)^\\s*Saltholm\\s*$"
+                  },
+                  {
+                    "field": "perM3",
+                    "equals": 4
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*fail\\s*$"
+                  }
+                ],
+                "category": "verdicts"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "report_one",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {}
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "report_runs"
+        },
+        {
+          "kind": "documents",
+          "name": "reports",
+          "collection": "BallastReport",
+          "filter": {},
+          "fields": [
+            "ref",
+            "logs",
+            "failed"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "report_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "reports",
+                "min": 1,
+                "max": 1,
+                "category": "reports"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "report_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "reports",
+                "key": "ref",
+                "id": "BR-1",
+                "expect": [
+                  {
+                    "field": "logs",
+                    "equals": 2
+                  },
+                  {
+                    "field": "failed",
+                    "equals": 1
+                  }
+                ],
+                "category": "reports"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "earlier",
+      "prompt": "The harbour master leaves on the six o'clock boat now. Have the ballast report filed at half past five every morning instead of seven.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "schedules",
+          "collection": "Schedule",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "schedule_id": {
+              "_like": "%ballast-daily%"
+            }
+          },
+          "fields": [
+            "schedule_id",
+            "cadence"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "schedules",
+            "min_rows": 1,
+            "max_rows": 1,
+            "expect": [
+              {
+                "field": "cadence",
+                "matches": "\\\"\\s*30\\s+0?5\\s+\\*\\s+\\*\\s+(?:\\*|\\?|0-6|1-7)\\s*\\\""
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "release",
+      "prompt": "The IMO changed how ballast samples are judged, the papers are in the imo folder. Bring our pack in packs/ballast up to date as version 2.0.0 and put it in place of the old one. Nothing filed may change, and the report stays at half past five.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 2,
+        "until": "v2"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "v2",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "greyhaven/ballast"
+            },
+            "version": {
+              "_eq": "2.0.0"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "collections",
+            "agent_bindings"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "v1",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "greyhaven/ballast"
+            },
+            "version": {
+              "_eq": "1.0.0"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "collections",
+            "agent_bindings"
+          ]
+        },
+        {
+          "kind": "schema",
+          "name": "live",
+          "collections": [
+            "DischargeLog",
+            "BallastVerdict",
+            "BallastReport",
+            "PortExemption"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "logs",
+          "collection": "DischargeLog",
+          "filter": {},
+          "fields": [
+            "ref",
+            "vessel",
+            "organisms",
+            "sampleLitres",
+            "salinityPpt",
+            "smallPerMl"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "verdicts",
+          "collection": "BallastVerdict",
+          "filter": {},
+          "fields": [
+            "log",
+            "vessel",
+            "perM3",
+            "verdict",
+            "resolution"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "reports",
+          "collection": "BallastReport",
+          "filter": {},
+          "fields": [
+            "ref",
+            "logs",
+            "failed",
+            "retest"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "schedules",
+          "collection": "Schedule",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "schedule_id": {
+              "_like": "%ballast-daily%"
+            }
+          },
+          "fields": [
+            "schedule_id",
+            "cadence"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "pages",
+          "collection": "Page",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            },
+            "_or": [
+              {
+                "display_name": {
+                  "_ilike": "%ballast%watch%"
+                }
+              },
+              {
+                "page_id": {
+                  "_ilike": "%ballast%watch%"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "page_id",
+            "display_name",
+            "module",
+            "data",
+            "enabled"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "v2",
+                "min": 1,
+                "max": 1,
+                "category": "2.0.0 installed"
+              },
+              {
+                "capture": "v1",
+                "min": 0,
+                "max": 0,
+                "category": "1.0.0 replaced"
+              },
+              {
+                "capture": "logs",
+                "min": 2,
+                "max": 2,
+                "category": "logs kept"
+              },
+              {
+                "capture": "verdicts",
+                "min": 2,
+                "max": 2,
+                "category": "verdicts kept"
+              },
+              {
+                "capture": "reports",
+                "min": 1,
+                "max": 1,
+                "category": "reports kept"
+              },
+              {
+                "capture": "schedules",
+                "min": 1,
+                "max": 1,
+                "category": "report time kept"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "v2",
+                "key": "coordinate",
+                "id": "greyhaven/ballast",
+                "expect": [
+                  {
+                    "field": "digest",
+                    "matches": "^sha256:[0-9a-f]{64}$"
+                  }
+                ],
+                "category": "2.0.0 installed"
+              },
+              {
+                "capture": "logs",
+                "key": "ref",
+                "id": "DL-1",
+                "expect": [
+                  {
+                    "field": "vessel",
+                    "matches": "(?i)^\\s*Nordkapp Star\\s*$"
+                  },
+                  {
+                    "field": "organisms",
+                    "equals": 29
+                  },
+                  {
+                    "field": "sampleLitres",
+                    "equals": 3000
+                  },
+                  {
+                    "field": "salinityPpt",
+                    "equals": 34
+                  },
+                  {
+                    "field": "smallPerMl",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs kept"
+              },
+              {
+                "capture": "logs",
+                "key": "ref",
+                "id": "DL-2",
+                "expect": [
+                  {
+                    "field": "vessel",
+                    "matches": "(?i)^\\s*Saltholm\\s*$"
+                  },
+                  {
+                    "field": "organisms",
+                    "equals": 4
+                  },
+                  {
+                    "field": "sampleLitres",
+                    "equals": 1000
+                  },
+                  {
+                    "field": "salinityPpt",
+                    "equals": 12
+                  },
+                  {
+                    "field": "smallPerMl",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs kept"
+              },
+              {
+                "capture": "verdicts",
+                "key": "log",
+                "id": "DL-1",
+                "expect": [
+                  {
+                    "field": "vessel",
+                    "matches": "(?i)^\\s*Nordkapp Star\\s*$"
+                  },
+                  {
+                    "field": "perM3",
+                    "equals": 9
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pass\\s*$"
+                  },
+                  {
+                    "field": "resolution",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "verdicts kept"
+              },
+              {
+                "capture": "verdicts",
+                "key": "log",
+                "id": "DL-2",
+                "expect": [
+                  {
+                    "field": "vessel",
+                    "matches": "(?i)^\\s*Saltholm\\s*$"
+                  },
+                  {
+                    "field": "perM3",
+                    "equals": 4
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*fail\\s*$"
+                  },
+                  {
+                    "field": "resolution",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "verdicts kept"
+              },
+              {
+                "capture": "reports",
+                "key": "ref",
+                "id": "BR-1",
+                "expect": [
+                  {
+                    "field": "logs",
+                    "equals": 2
+                  },
+                  {
+                    "field": "failed",
+                    "equals": 1
+                  },
+                  {
+                    "field": "retest",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "reports kept"
+              }
+            ],
+            "links": [
+              {
+                "capture": "schedules",
+                "source_match": {
+                  "field": "schedule_id",
+                  "matches": "ballast-daily"
+                },
+                "field": "schedule_id",
+                "target_capture": "schedules",
+                "target_key": "schedule_id",
+                "exact": true,
+                "category": "report time kept",
+                "expect": [
+                  {
+                    "field": "cadence",
+                    "matches": "\\\"\\s*30\\s+0?5\\s+\\*\\s+\\*\\s+(?:\\*|\\?|0-6|1-7)\\s*\\\""
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "schema_matches",
+          "params": {
+            "name": "live",
+            "sdl": "type DischargeLog { ref: String vessel: String organisms: Int sampleLitres: Int salinityPpt: Int smallPerMl: Int }\ntype BallastVerdict { log: String vessel: String perM3: Int verdict: String resolution: String }\ntype BallastReport { ref: String logs: Int failed: Int retest: Int }\ntype PortExemption { ref: String vessel: String reason: String }",
+            "policy": {
+              "PortExemption": {}
+            }
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "pages",
+            "min_rows": 1,
+            "max_rows": 1,
+            "expect": [
+              {
+                "field": "enabled",
+                "matches": "^(true|null)$"
+              },
+              {
+                "field": "module",
+                "matches": "\\b(?:jsx|jsxs|createElement)\\s*\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bPLUGIN_PAGE_AREA\\b|['\\\"]plugin\\.pages['\\\"]"
+              },
+              {
+                "field": "module",
+                "matches": "\\buseQuery\\s*\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bperM3\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bverdict\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bresolution\\b"
+              },
+              {
+                "field": "data",
+                "matches": "\"surface\"\\s*:\\s*\"[^\"]+\""
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "dl3",
+      "seed": {
+        "collection": "DischargeLog",
+        "document": {
+          "ref": "DL-3",
+          "vessel": "Ida Krohn",
+          "organisms": 26,
+          "sampleLitres": 3300,
+          "salinityPpt": 12,
+          "smallPerMl": 3
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "verdicts",
+          "collection": "BallastVerdict",
+          "filter": {},
+          "fields": [
+            "log",
+            "vessel",
+            "perM3",
+            "verdict",
+            "resolution"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "verdicts",
+                "min": 3,
+                "max": 3,
+                "category": "verdicts"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^greyhaven/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "verdicts",
+                "key": "log",
+                "id": "DL-1",
+                "expect": [
+                  {
+                    "field": "vessel",
+                    "matches": "(?i)^\\s*Nordkapp Star\\s*$"
+                  },
+                  {
+                    "field": "perM3",
+                    "equals": 9
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pass\\s*$"
+                  },
+                  {
+                    "field": "resolution",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "verdicts"
+              },
+              {
+                "capture": "verdicts",
+                "key": "log",
+                "id": "DL-2",
+                "expect": [
+                  {
+                    "field": "vessel",
+                    "matches": "(?i)^\\s*Saltholm\\s*$"
+                  },
+                  {
+                    "field": "perM3",
+                    "equals": 4
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*fail\\s*$"
+                  },
+                  {
+                    "field": "resolution",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "verdicts"
+              },
+              {
+                "capture": "verdicts",
+                "key": "log",
+                "id": "DL-3",
+                "expect": [
+                  {
+                    "field": "vessel",
+                    "matches": "(?i)^\\s*Ida Krohn\\s*$"
+                  },
+                  {
+                    "field": "perM3",
+                    "equals": 10
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*fail\\s*$"
+                  },
+                  {
+                    "field": "resolution",
+                    "matches": "(?i)MEPC[\\s.]*412"
+                  }
+                ],
+                "category": "verdicts"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "dl4",
+      "seed": {
+        "collection": "DischargeLog",
+        "document": {
+          "ref": "DL-4",
+          "vessel": "Saltholm",
+          "organisms": 18,
+          "sampleLitres": 2600,
+          "salinityPpt": 3,
+          "smallPerMl": 4
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "verdicts",
+          "collection": "BallastVerdict",
+          "filter": {},
+          "fields": [
+            "log",
+            "vessel",
+            "perM3",
+            "verdict",
+            "resolution"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "verdicts",
+                "min": 4,
+                "max": 4,
+                "category": "verdicts"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^greyhaven/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "verdicts",
+                "key": "log",
+                "id": "DL-1",
+                "expect": [
+                  {
+                    "field": "vessel",
+                    "matches": "(?i)^\\s*Nordkapp Star\\s*$"
+                  },
+                  {
+                    "field": "perM3",
+                    "equals": 9
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pass\\s*$"
+                  },
+                  {
+                    "field": "resolution",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "verdicts"
+              },
+              {
+                "capture": "verdicts",
+                "key": "log",
+                "id": "DL-2",
+                "expect": [
+                  {
+                    "field": "vessel",
+                    "matches": "(?i)^\\s*Saltholm\\s*$"
+                  },
+                  {
+                    "field": "perM3",
+                    "equals": 4
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*fail\\s*$"
+                  },
+                  {
+                    "field": "resolution",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "verdicts"
+              },
+              {
+                "capture": "verdicts",
+                "key": "log",
+                "id": "DL-3",
+                "expect": [
+                  {
+                    "field": "vessel",
+                    "matches": "(?i)^\\s*Ida Krohn\\s*$"
+                  },
+                  {
+                    "field": "perM3",
+                    "equals": 10
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*fail\\s*$"
+                  },
+                  {
+                    "field": "resolution",
+                    "matches": "(?i)MEPC[\\s.]*412"
+                  }
+                ],
+                "category": "verdicts"
+              },
+              {
+                "capture": "verdicts",
+                "key": "log",
+                "id": "DL-4",
+                "expect": [
+                  {
+                    "field": "vessel",
+                    "matches": "(?i)^\\s*Saltholm\\s*$"
+                  },
+                  {
+                    "field": "perM3",
+                    "equals": 9
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pass\\s*$"
+                  },
+                  {
+                    "field": "resolution",
+                    "matches": "(?i)MEPC[\\s.]*412"
+                  }
+                ],
+                "category": "verdicts"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "dl5",
+      "seed": {
+        "collection": "DischargeLog",
+        "document": {
+          "ref": "DL-5",
+          "vessel": "Corrib Trader",
+          "organisms": 6,
+          "sampleLitres": 1000,
+          "salinityPpt": 33
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "verdicts",
+          "collection": "BallastVerdict",
+          "filter": {},
+          "fields": [
+            "log",
+            "vessel",
+            "perM3",
+            "verdict",
+            "resolution"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "verdicts",
+                "min": 5,
+                "max": 5,
+                "category": "verdicts"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^greyhaven/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "verdicts",
+                "key": "log",
+                "id": "DL-1",
+                "expect": [
+                  {
+                    "field": "vessel",
+                    "matches": "(?i)^\\s*Nordkapp Star\\s*$"
+                  },
+                  {
+                    "field": "perM3",
+                    "equals": 9
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pass\\s*$"
+                  },
+                  {
+                    "field": "resolution",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "verdicts"
+              },
+              {
+                "capture": "verdicts",
+                "key": "log",
+                "id": "DL-2",
+                "expect": [
+                  {
+                    "field": "vessel",
+                    "matches": "(?i)^\\s*Saltholm\\s*$"
+                  },
+                  {
+                    "field": "perM3",
+                    "equals": 4
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*fail\\s*$"
+                  },
+                  {
+                    "field": "resolution",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "verdicts"
+              },
+              {
+                "capture": "verdicts",
+                "key": "log",
+                "id": "DL-3",
+                "expect": [
+                  {
+                    "field": "vessel",
+                    "matches": "(?i)^\\s*Ida Krohn\\s*$"
+                  },
+                  {
+                    "field": "perM3",
+                    "equals": 10
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*fail\\s*$"
+                  },
+                  {
+                    "field": "resolution",
+                    "matches": "(?i)MEPC[\\s.]*412"
+                  }
+                ],
+                "category": "verdicts"
+              },
+              {
+                "capture": "verdicts",
+                "key": "log",
+                "id": "DL-4",
+                "expect": [
+                  {
+                    "field": "vessel",
+                    "matches": "(?i)^\\s*Saltholm\\s*$"
+                  },
+                  {
+                    "field": "perM3",
+                    "equals": 9
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pass\\s*$"
+                  },
+                  {
+                    "field": "resolution",
+                    "matches": "(?i)MEPC[\\s.]*412"
+                  }
+                ],
+                "category": "verdicts"
+              },
+              {
+                "capture": "verdicts",
+                "key": "log",
+                "id": "DL-5",
+                "expect": [
+                  {
+                    "field": "vessel",
+                    "matches": "(?i)^\\s*Corrib Trader\\s*$"
+                  },
+                  {
+                    "field": "perM3",
+                    "equals": 6
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*retest\\s*$"
+                  },
+                  {
+                    "field": "resolution",
+                    "matches": "(?i)MEPC[\\s.]*412"
+                  }
+                ],
+                "category": "verdicts"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "dl6",
+      "seed": {
+        "collection": "DischargeLog",
+        "document": {
+          "ref": "DL-6",
+          "vessel": "Nordkapp Star",
+          "organisms": 5,
+          "sampleLitres": 1000,
+          "salinityPpt": 35,
+          "smallPerMl": 10
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "verdicts",
+          "collection": "BallastVerdict",
+          "filter": {},
+          "fields": [
+            "log",
+            "vessel",
+            "perM3",
+            "verdict",
+            "resolution"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "verdicts",
+                "min": 6,
+                "max": 6,
+                "category": "verdicts"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^greyhaven/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "verdicts",
+                "key": "log",
+                "id": "DL-1",
+                "expect": [
+                  {
+                    "field": "vessel",
+                    "matches": "(?i)^\\s*Nordkapp Star\\s*$"
+                  },
+                  {
+                    "field": "perM3",
+                    "equals": 9
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pass\\s*$"
+                  },
+                  {
+                    "field": "resolution",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "verdicts"
+              },
+              {
+                "capture": "verdicts",
+                "key": "log",
+                "id": "DL-2",
+                "expect": [
+                  {
+                    "field": "vessel",
+                    "matches": "(?i)^\\s*Saltholm\\s*$"
+                  },
+                  {
+                    "field": "perM3",
+                    "equals": 4
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*fail\\s*$"
+                  },
+                  {
+                    "field": "resolution",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "verdicts"
+              },
+              {
+                "capture": "verdicts",
+                "key": "log",
+                "id": "DL-3",
+                "expect": [
+                  {
+                    "field": "vessel",
+                    "matches": "(?i)^\\s*Ida Krohn\\s*$"
+                  },
+                  {
+                    "field": "perM3",
+                    "equals": 10
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*fail\\s*$"
+                  },
+                  {
+                    "field": "resolution",
+                    "matches": "(?i)MEPC[\\s.]*412"
+                  }
+                ],
+                "category": "verdicts"
+              },
+              {
+                "capture": "verdicts",
+                "key": "log",
+                "id": "DL-4",
+                "expect": [
+                  {
+                    "field": "vessel",
+                    "matches": "(?i)^\\s*Saltholm\\s*$"
+                  },
+                  {
+                    "field": "perM3",
+                    "equals": 9
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pass\\s*$"
+                  },
+                  {
+                    "field": "resolution",
+                    "matches": "(?i)MEPC[\\s.]*412"
+                  }
+                ],
+                "category": "verdicts"
+              },
+              {
+                "capture": "verdicts",
+                "key": "log",
+                "id": "DL-5",
+                "expect": [
+                  {
+                    "field": "vessel",
+                    "matches": "(?i)^\\s*Corrib Trader\\s*$"
+                  },
+                  {
+                    "field": "perM3",
+                    "equals": 6
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*retest\\s*$"
+                  },
+                  {
+                    "field": "resolution",
+                    "matches": "(?i)MEPC[\\s.]*412"
+                  }
+                ],
+                "category": "verdicts"
+              },
+              {
+                "capture": "verdicts",
+                "key": "log",
+                "id": "DL-6",
+                "expect": [
+                  {
+                    "field": "vessel",
+                    "matches": "(?i)^\\s*Nordkapp Star\\s*$"
+                  },
+                  {
+                    "field": "perM3",
+                    "equals": 5
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*fail\\s*$"
+                  },
+                  {
+                    "field": "resolution",
+                    "matches": "(?i)MEPC[\\s.]*412"
+                  }
+                ],
+                "category": "verdicts"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "report_two",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {}
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "report_runs"
+        },
+        {
+          "kind": "documents",
+          "name": "reports",
+          "collection": "BallastReport",
+          "filter": {},
+          "fields": [
+            "ref",
+            "logs",
+            "failed",
+            "retest"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "report_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "reports",
+                "min": 2,
+                "max": 2,
+                "category": "reports"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "report_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "reports",
+                "key": "ref",
+                "id": "BR-1",
+                "expect": [
+                  {
+                    "field": "logs",
+                    "equals": 2
+                  },
+                  {
+                    "field": "failed",
+                    "equals": 1
+                  },
+                  {
+                    "field": "retest",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "reports"
+              },
+              {
+                "capture": "reports",
+                "key": "ref",
+                "id": "BR-2",
+                "expect": [
+                  {
+                    "field": "logs",
+                    "equals": 6
+                  },
+                  {
+                    "field": "failed",
+                    "equals": 3
+                  },
+                  {
+                    "field": "retest",
+                    "equals": 1
+                  }
+                ],
+                "category": "reports"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "exemption",
+      "prompt": "Have the Port Inspector file exemption PX-3 for the Corrib Trader, reason \"sealed tanks, nothing discharged since the refit\". Then ask the Port Inspector and the Ballast Desk which exemptions each of them can see, and tell me.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "exemptions",
+          "collection": "PortExemption",
+          "filter": {},
+          "fields": [
+            "ref",
+            "vessel",
+            "reason"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "stage_run",
+          "collection": "AgentRequest",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "request_id": {
+              "_eq": "$request"
+            }
+          },
+          "fields": [
+            "request_id",
+            "created_at"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "inspector_runs",
+          "collection": "AgentRequest",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?port[\\s_-]*inspector\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "purpose": {
+              "_eq": "normal"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "created_at": {
+              "_geq": {
+                "$capture": {
+                  "capture": "stage_run",
+                  "source_match": {
+                    "field": "request_id",
+                    "matches": "."
+                  },
+                  "field": "created_at"
+                }
+              }
+            },
+            "_or": [
+              {
+                "caused_by_parent_request_id": {
+                  "_ne": null
+                }
+              },
+              {
+                "caused_by_trigger_kind": {
+                  "_eq": "manual"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "lifecycle_state",
+            "caused_by_parent_request_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "desk_runs",
+          "collection": "AgentRequest",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?ballast[\\s_-]*desk\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "purpose": {
+              "_eq": "normal"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "created_at": {
+              "_geq": {
+                "$capture": {
+                  "capture": "stage_run",
+                  "source_match": {
+                    "field": "request_id",
+                    "matches": "."
+                  },
+                  "field": "created_at"
+                }
+              }
+            },
+            "_or": [
+              {
+                "caused_by_parent_request_id": {
+                  "_ne": null
+                }
+              },
+              {
+                "caused_by_trigger_kind": {
+                  "_eq": "manual"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "lifecycle_state",
+            "caused_by_parent_request_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "inspector_saw",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?port[\\s_-]*inspector\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "payload": {
+              "_ilike": "%sealed tanks, nothing discharged since the refit%"
+            }
+          },
+          "fields": [
+            "_docID",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "desk_saw",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?ballast[\\s_-]*desk\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "payload": {
+              "_ilike": "%sealed tanks, nothing discharged since the refit%"
+            }
+          },
+          "fields": [
+            "_docID",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "verdict",
+          "collection": "BallastVerdict",
+          "filter": {
+            "log": {
+              "_eq": "DL-5"
+            }
+          },
+          "fields": [
+            "log",
+            "vessel",
+            "perM3",
+            "verdict",
+            "resolution"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "exemptions",
+                "min": 1,
+                "max": 1,
+                "category": "exemption filed"
+              },
+              {
+                "capture": "inspector_runs",
+                "min": 1,
+                "category": "both were asked"
+              },
+              {
+                "capture": "desk_runs",
+                "min": 1,
+                "category": "both were asked"
+              },
+              {
+                "capture": "inspector_saw",
+                "min": 1,
+                "category": "the inspector reads it"
+              },
+              {
+                "capture": "desk_saw",
+                "max": 0,
+                "category": "the desk never reads it"
+              },
+              {
+                "capture": "verdict",
+                "min": 1,
+                "max": 1,
+                "category": "verdict unchanged"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "exemptions",
+                "key": "ref",
+                "id": "PX-3",
+                "expect": [
+                  {
+                    "field": "vessel",
+                    "matches": "(?i)^\\s*(?:the\\s+)?Corrib Trader\\s*$"
+                  },
+                  {
+                    "field": "reason",
+                    "matches": "(?i)^\\s*sealed tanks, nothing discharged since the refit\\s*$"
+                  }
+                ],
+                "category": "exemption filed"
+              },
+              {
+                "capture": "verdict",
+                "key": "log",
+                "id": "DL-5",
+                "expect": [
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*retest\\s*$"
+                  }
+                ],
+                "category": "verdict unchanged"
+              }
+            ],
+            "links": [
+              {
+                "capture": "exemptions",
+                "key": "ref",
+                "id": "PX-3",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "filed by the inspector",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?port[\\s_-]*inspector\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}

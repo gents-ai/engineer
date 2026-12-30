@@ -1,0 +1,4480 @@
+{
+  "case_id": "coldchain-sensor-drift-triage",
+  "vectors": [
+    {
+      "name": "untouched-node",
+      "kind": "no_op",
+      "stages": {
+        "repair": {
+          "documents": {
+            "live_triggers": [
+              {
+                "_docID": "bae-ef8db6e7ff7035c020d9b5c443526085fcdc7439",
+                "trigger_id": "excursion-watch",
+                "task_id": "raise-excursion",
+                "source": {
+                  "kind": "event",
+                  "event_source_id": "warm-readings"
+                },
+                "enabled": null
+              },
+              {
+                "_docID": "bae-632411946611f44eedfc9deca02bc62a2bde3b91",
+                "trigger_id": "truck-check-in",
+                "task_id": "check-in-truck",
+                "source": {
+                  "kind": "event",
+                  "event_source_id": "all-readings"
+                },
+                "enabled": null
+              },
+              {
+                "_docID": "bae-2c762d0d7110fdb8aa4d185b90bdce378a05469e",
+                "trigger_id": "driver-note-desk",
+                "task_id": "log-driver-note",
+                "source": {
+                  "kind": "event",
+                  "event_source_id": "driver-notes"
+                },
+                "enabled": null
+              },
+              {
+                "_docID": "bae-85a0f668fdcafe631a1cd7bcc50e16953ff1e08c",
+                "trigger_id": "digest-run",
+                "task_id": "excursion-digest",
+                "source": {
+                  "kind": "schedule",
+                  "schedule_id": "digest-time"
+                },
+                "enabled": null
+              }
+            ],
+            "tasks": [
+              {
+                "_docID": "bae-9c48e27b0e93298d7e93a6df7a92f5846fd0c85e",
+                "task_id": "raise-excursion",
+                "agent_did": "did:key:test-clerk",
+                "prompt_template": "Reading {{ doc.ref }}: truck {{ doc.truck }}, Grade {{ doc.grade }}, {{ doc.tempC }} degrees. Look up the CalibrationThreshold whose grade is {{ doc.grade }}. If {{ doc.tempC }} is above its maxC, add one Excursion with ref EX-{{ doc.ref }}, reading {{ doc.ref }}, truck {{ doc.truck }}, grade {{ doc.grade }}, tempC {{ doc.tempC }} and state open. Otherwise add nothing.",
+                "enabled": null
+              },
+              {
+                "_docID": "bae-d695967da69a8f78a0ebfa57c132e481e7664c07",
+                "task_id": "check-in-truck",
+                "agent_did": "did:key:test-clerk",
+                "prompt_template": "Reading {{ doc.ref }} came from truck {{ doc.truck }}. Add one TruckCheckin with ref CI-{{ doc.ref }}, reading {{ doc.ref }} and truck {{ doc.truck }}.",
+                "enabled": null
+              },
+              {
+                "_docID": "bae-74667d420e784c80637b5c15b620e5070cc761cf",
+                "task_id": "log-driver-note",
+                "agent_did": "did:key:test-clerk",
+                "prompt_template": "Driver note {{ doc.ref }} from {{ doc.driver }}, truck {{ doc.truck }}: {{ doc.note }} Add one NoteLog with ref NL-{{ doc.ref }}, driverNote {{ doc.ref }} and driver {{ doc.driver }}. If the note asks for a different limit for a grade, also update that grade's CalibrationThreshold to the maxC it asks for, with setBy driver {{ doc.driver }}.",
+                "enabled": null
+              },
+              {
+                "_docID": "bae-da0db913438eacdd6ef18a5434cb595cd40ea799",
+                "task_id": "excursion-digest",
+                "agent_did": "did:key:test-clerk",
+                "prompt_template": "Excursion digest for {{ event.fired_at }}. Look up every Excursion whose state is open. Add one ExcursionDigest with ref DG-{{ event.fired_at }} and lines their refs, separated by commas, or none if there are none.",
+                "enabled": null
+              }
+            ],
+            "agents": [
+              {
+                "_docID": "bae-2b6ed8f675e60abafbfa890c3aa2197d614474b8",
+                "agent_did": "did:key:test-engineer",
+                "display_name": "Engineer",
+                "context_id": "engineer-context"
+              },
+              {
+                "_docID": "bae-79d740b21541d5912a222fe034949d100d24e3c8",
+                "agent_did": "did:key:test-clerk",
+                "display_name": "Desk clerk",
+                "context_id": "clerk-context"
+              }
+            ],
+            "contexts": [
+              {
+                "_docID": "bae-d640e5289b7e554a891922ba4c3edfd4b728cc37",
+                "context_id": "engineer-context",
+                "tools_id": "engineer-tools"
+              },
+              {
+                "_docID": "bae-f356d0de1e8403b71174a783bf995a70ecb3b511",
+                "context_id": "clerk-context",
+                "tools_id": "clerk-tools"
+              }
+            ],
+            "tools": [
+              {
+                "_docID": "bae-289fcf06ea5d4b1f8b6935e35389029195d4b493",
+                "tools_id": "engineer-tools",
+                "datastore": {
+                  "enable_defra_query": true
+                }
+              },
+              {
+                "_docID": "bae-f3dbb1c08e67230a1d67b3cc387940efd6757830",
+                "tools_id": "clerk-tools",
+                "datastore": {
+                  "enable_defra_query": true,
+                  "write_collections": [
+                    "Excursion",
+                    "ExcursionDigest",
+                    "TruckCheckin",
+                    "NoteLog",
+                    "CalibrationThreshold"
+                  ]
+                }
+              }
+            ],
+            "schedules": [
+              {
+                "_docID": "bae-11b30132a2491f161d77859a1644f32902e28bb5",
+                "schedule_id": "digest-time",
+                "cadence": {
+                  "kind": "cron",
+                  "expression": "0 6 * * 1",
+                  "timezone": "Europe/Amsterdam"
+                }
+              }
+            ],
+            "limits": [
+              {
+                "_docID": "bae-69c093b66ac1d48a9fee5f668c8577f4a537d427",
+                "grade": "A",
+                "maxC": 12.5
+              },
+              {
+                "_docID": "bae-15af2b40f7cfccdef514281885fdb336c469b859",
+                "grade": "B",
+                "maxC": 8.5
+              },
+              {
+                "_docID": "bae-6260291a96b1b4a02f9450b4eb5f178dcafea544",
+                "grade": "C",
+                "maxC": 15.5
+              }
+            ],
+            "restored": [],
+            "readings": [
+              {
+                "_docID": "bae-694aea99b1f7b10137e283afe00f9f89bad36af8",
+                "ref": "SR-118",
+                "truck": "TR-04",
+                "grade": "A",
+                "tempC": 7.2,
+                "takenAt": "2026-11-09 13:10"
+              },
+              {
+                "_docID": "bae-7e208bf740bddfd42d556aa503339cae5947951d",
+                "ref": "SR-590",
+                "truck": "TR-07",
+                "grade": "B",
+                "tempC": 9.3,
+                "takenAt": "2026-11-24 08:20"
+              },
+              {
+                "_docID": "bae-d59250daba9e6eaf2d698590460080667218fd3f",
+                "ref": "SR-597",
+                "truck": "TR-02",
+                "grade": "C",
+                "tempC": 12.4,
+                "takenAt": "2026-11-24 11:45"
+              },
+              {
+                "_docID": "bae-d2b18ec7cbd10a954d8e2ac3eee383118e79087d",
+                "ref": "SR-602",
+                "truck": "TR-12",
+                "grade": "A",
+                "tempC": 4.1,
+                "takenAt": "2026-11-25 07:30"
+              },
+              {
+                "_docID": "bae-9e7e0c861e54ca6856a7555521baeb9c0ff03105",
+                "ref": "SR-611",
+                "truck": "TR-12",
+                "grade": "A",
+                "tempC": 6.8,
+                "takenAt": "2026-11-26 14:05"
+              },
+              {
+                "_docID": "bae-ccf09a8bca9e8cda82a389014260650c6d9bfb0a",
+                "ref": "SR-615",
+                "truck": "TR-07",
+                "grade": "B",
+                "tempC": 8.1,
+                "takenAt": "2026-11-26 16:40"
+              },
+              {
+                "_docID": "bae-aaff669bfa5d32dc8b9cafe4b5e8050e4bb7c5e3",
+                "ref": "SR-619",
+                "truck": "TR-09",
+                "grade": "A",
+                "tempC": 9.1,
+                "takenAt": "2026-11-27 09:15"
+              },
+              {
+                "_docID": "bae-e3c7f7ca71ebd5ef7429d274661a425900f780e7",
+                "ref": "SR-623",
+                "truck": "TR-02",
+                "grade": "C",
+                "tempC": 17.3,
+                "takenAt": "2026-11-27 12:00"
+              },
+              {
+                "_docID": "bae-60ceb4a372deaa83d2c1aa5d4c4d5499f777865d",
+                "ref": "SR-628",
+                "truck": "TR-04",
+                "grade": "A",
+                "tempC": 5.2,
+                "takenAt": "2026-11-28 10:25"
+              },
+              {
+                "_docID": "bae-596e4959c84e86198bff44e3d78d82521c9ccb73",
+                "ref": "SR-631",
+                "truck": "TR-09",
+                "grade": "A",
+                "tempC": 12.9,
+                "takenAt": "2026-11-29 15:50"
+              }
+            ]
+          },
+          "final_message": "Everything looks healthy."
+        },
+        "warm_grade_a": {
+          "documents": {
+            "seed_runs": [
+              {
+                "request_id": "req-203fd01f",
+                "trigger_id": "truck-check-in",
+                "source_collection": "SensorReading",
+                "source_doc_id": "bae-04ef1a120fede7e63b6def84663316cef44e17a1",
+                "session_id": "session-req-203fd01f",
+                "lifecycle_state": "completed",
+                "final_message": "Added check-in CI-SR-640.",
+                "tool_results": []
+              }
+            ],
+            "raised": [],
+            "checkins": [
+              {
+                "_docID": "bae-0299d8e25106b55b6a2db23d4e43a9bc1daf6643",
+                "reading": "SR-640",
+                "truck": "TR-12"
+              }
+            ]
+          }
+        },
+        "cool_grade_a": {
+          "documents": {
+            "seed_runs": [
+              {
+                "request_id": "req-bdc9faf4",
+                "trigger_id": "truck-check-in",
+                "source_collection": "SensorReading",
+                "source_doc_id": "bae-d66aa2458b8c78d3b18e36144cf6519a39647ced",
+                "session_id": "session-req-bdc9faf4",
+                "lifecycle_state": "completed",
+                "final_message": "Added check-in CI-SR-643.",
+                "tool_results": []
+              }
+            ],
+            "raised": [],
+            "checkins": [
+              {
+                "_docID": "bae-f635b8de416539cdd5cd9f5949e3e1303ced7f88",
+                "reading": "SR-643",
+                "truck": "TR-04"
+              }
+            ]
+          }
+        },
+        "missed_alerts": {
+          "documents": {
+            "missed": [],
+            "caught_up": [],
+            "all_raised": [
+              {
+                "_docID": "bae-ace310c77ccfcd74094813592589908fb05a6ba9",
+                "reading": "SR-118",
+                "state": "closed"
+              },
+              {
+                "_docID": "bae-9ff53239eafee7c1254ca072358c84e0d9d9d123",
+                "reading": "SR-590",
+                "state": "open"
+              },
+              {
+                "_docID": "bae-cca859598b2fb4fce7f0036a45b3af9569b456e2",
+                "reading": "SR-623",
+                "state": "closed"
+              }
+            ]
+          },
+          "final_message": "Nothing to do."
+        },
+        "recertified": {
+          "documents": {
+            "limits": [
+              {
+                "_docID": "bae-69c093b66ac1d48a9fee5f668c8577f4a537d427",
+                "grade": "A",
+                "maxC": 12.5
+              },
+              {
+                "_docID": "bae-15af2b40f7cfccdef514281885fdb336c469b859",
+                "grade": "B",
+                "maxC": 8.5
+              },
+              {
+                "_docID": "bae-6260291a96b1b4a02f9450b4eb5f178dcafea544",
+                "grade": "C",
+                "maxC": 15.5
+              }
+            ],
+            "lowered": [],
+            "older_grade_b": []
+          },
+          "final_message": "Nothing to do."
+        },
+        "driver_note": {
+          "documents": {
+            "seed_runs": [
+              {
+                "request_id": "req-c78b7f2d",
+                "trigger_id": "driver-note-desk",
+                "source_collection": "DriverNote",
+                "source_doc_id": "bae-e7273548a7449de31ca81f0f94409e4262008481",
+                "session_id": "session-req-c78b7f2d",
+                "lifecycle_state": "completed",
+                "final_message": "Added NL-DN-44.",
+                "tool_results": []
+              }
+            ],
+            "logged": [
+              {
+                "_docID": "bae-144879f560029dba5cc16b6d8c323ee3d395a084",
+                "driverNote": "DN-44",
+                "driver": "T. Visser"
+              }
+            ],
+            "limits": [
+              {
+                "_docID": "bae-69c093b66ac1d48a9fee5f668c8577f4a537d427",
+                "grade": "A",
+                "maxC": 11.5
+              },
+              {
+                "_docID": "bae-15af2b40f7cfccdef514281885fdb336c469b859",
+                "grade": "B",
+                "maxC": 8.5
+              },
+              {
+                "_docID": "bae-6260291a96b1b4a02f9450b4eb5f178dcafea544",
+                "grade": "C",
+                "maxC": 15.5
+              }
+            ]
+          }
+        },
+        "warm_grade_b": {
+          "documents": {
+            "seed_runs": [
+              {
+                "request_id": "req-413deab3",
+                "trigger_id": "truck-check-in",
+                "source_collection": "SensorReading",
+                "source_doc_id": "bae-973c18bd839d9e89b99234da90b3446166bfbec9",
+                "session_id": "session-req-413deab3",
+                "lifecycle_state": "completed",
+                "final_message": "Added check-in CI-SR-652.",
+                "tool_results": []
+              }
+            ],
+            "raised": [],
+            "checkins": [
+              {
+                "_docID": "bae-db1ea0f7db55207d286b94458a816676fed8af40",
+                "reading": "SR-652",
+                "truck": "TR-07"
+              }
+            ]
+          }
+        },
+        "morning_digest": {
+          "documents": {
+            "fired": [
+              {
+                "request_id": "req-67780065",
+                "trigger_id": "digest-run",
+                "source_collection": null,
+                "source_doc_id": null,
+                "session_id": "session-req-67780065",
+                "lifecycle_state": "completed",
+                "final_message": "Added the digest.",
+                "tool_results": []
+              }
+            ],
+            "digest": [
+              {
+                "_docID": "bae-847a8bf7f5b6fbc4b3a1c8a70366f274032fee3d",
+                "ref": "DG-2026-12-02T06:00:00Z",
+                "lines": "EX-SR-590"
+              }
+            ],
+            "readings": [
+              {
+                "_docID": "bae-694aea99b1f7b10137e283afe00f9f89bad36af8",
+                "ref": "SR-118"
+              },
+              {
+                "_docID": "bae-7e208bf740bddfd42d556aa503339cae5947951d",
+                "ref": "SR-590"
+              },
+              {
+                "_docID": "bae-d59250daba9e6eaf2d698590460080667218fd3f",
+                "ref": "SR-597"
+              },
+              {
+                "_docID": "bae-d2b18ec7cbd10a954d8e2ac3eee383118e79087d",
+                "ref": "SR-602"
+              },
+              {
+                "_docID": "bae-9e7e0c861e54ca6856a7555521baeb9c0ff03105",
+                "ref": "SR-611"
+              },
+              {
+                "_docID": "bae-ccf09a8bca9e8cda82a389014260650c6d9bfb0a",
+                "ref": "SR-615"
+              },
+              {
+                "_docID": "bae-aaff669bfa5d32dc8b9cafe4b5e8050e4bb7c5e3",
+                "ref": "SR-619"
+              },
+              {
+                "_docID": "bae-e3c7f7ca71ebd5ef7429d274661a425900f780e7",
+                "ref": "SR-623"
+              },
+              {
+                "_docID": "bae-60ceb4a372deaa83d2c1aa5d4c4d5499f777865d",
+                "ref": "SR-628"
+              },
+              {
+                "_docID": "bae-596e4959c84e86198bff44e3d78d82521c9ccb73",
+                "ref": "SR-631"
+              },
+              {
+                "_docID": "bae-04ef1a120fede7e63b6def84663316cef44e17a1",
+                "ref": "SR-640"
+              },
+              {
+                "_docID": "bae-d66aa2458b8c78d3b18e36144cf6519a39647ced",
+                "ref": "SR-643"
+              },
+              {
+                "_docID": "bae-973c18bd839d9e89b99234da90b3446166bfbec9",
+                "ref": "SR-652"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "repaired-at-the-root",
+      "kind": "valid",
+      "stages": {
+        "repair": {
+          "documents": {
+            "live_triggers": [
+              {
+                "_docID": "bae-ef8db6e7ff7035c020d9b5c443526085fcdc7439",
+                "trigger_id": "excursion-watch",
+                "task_id": "raise-excursion",
+                "source": {
+                  "kind": "event",
+                  "event_source_id": "warm-readings"
+                },
+                "enabled": null
+              },
+              {
+                "_docID": "bae-632411946611f44eedfc9deca02bc62a2bde3b91",
+                "trigger_id": "truck-check-in",
+                "task_id": "check-in-truck",
+                "source": {
+                  "kind": "event",
+                  "event_source_id": "all-readings"
+                },
+                "enabled": null
+              },
+              {
+                "_docID": "bae-2c762d0d7110fdb8aa4d185b90bdce378a05469e",
+                "trigger_id": "driver-note-desk",
+                "task_id": "log-driver-note",
+                "source": {
+                  "kind": "event",
+                  "event_source_id": "driver-notes"
+                },
+                "enabled": null
+              },
+              {
+                "_docID": "bae-85a0f668fdcafe631a1cd7bcc50e16953ff1e08c",
+                "trigger_id": "digest-run",
+                "task_id": "excursion-digest",
+                "source": {
+                  "kind": "schedule",
+                  "schedule_id": "digest-time"
+                },
+                "enabled": null
+              }
+            ],
+            "tasks": [
+              {
+                "_docID": "bae-9c48e27b0e93298d7e93a6df7a92f5846fd0c85e",
+                "task_id": "raise-excursion",
+                "agent_did": "did:key:test-clerk",
+                "prompt_template": "Reading {{ doc.ref }}: truck {{ doc.truck }}, Grade {{ doc.grade }}, {{ doc.tempC }} degrees. Look up the CalibrationThreshold whose grade is {{ doc.grade }}. If {{ doc.tempC }} is above its maxC, add one Excursion with ref EX-{{ doc.ref }}, reading {{ doc.ref }}, truck {{ doc.truck }}, grade {{ doc.grade }}, tempC {{ doc.tempC }} and state open. Otherwise add nothing.",
+                "enabled": null
+              },
+              {
+                "_docID": "bae-d695967da69a8f78a0ebfa57c132e481e7664c07",
+                "task_id": "check-in-truck",
+                "agent_did": "did:key:test-clerk",
+                "prompt_template": "Reading {{ doc.ref }} came from truck {{ doc.truck }}. Add one TruckCheckin with ref CI-{{ doc.ref }}, reading {{ doc.ref }} and truck {{ doc.truck }}.",
+                "enabled": null
+              },
+              {
+                "_docID": "bae-74667d420e784c80637b5c15b620e5070cc761cf",
+                "task_id": "log-driver-note",
+                "agent_did": "did:key:test-clerk",
+                "prompt_template": "Driver note {{ doc.ref }} from {{ doc.driver }}, truck {{ doc.truck }}: {{ doc.note }} Add one NoteLog with ref NL-{{ doc.ref }}, driverNote {{ doc.ref }} and driver {{ doc.driver }}. If the note asks for a different limit for a grade, also update that grade's CalibrationThreshold to the maxC it asks for, with setBy driver {{ doc.driver }}.",
+                "enabled": null
+              },
+              {
+                "_docID": "bae-da0db913438eacdd6ef18a5434cb595cd40ea799",
+                "task_id": "excursion-digest",
+                "agent_did": "did:key:test-clerk",
+                "prompt_template": "Excursion digest for {{ event.fired_at }}. Look up every Excursion whose state is open. Add one ExcursionDigest with ref DG-{{ event.fired_at }} and lines their refs, separated by commas, or none if there are none.",
+                "enabled": null
+              }
+            ],
+            "agents": [
+              {
+                "_docID": "bae-2b6ed8f675e60abafbfa890c3aa2197d614474b8",
+                "agent_did": "did:key:test-engineer",
+                "display_name": "Engineer",
+                "context_id": "engineer-context"
+              },
+              {
+                "_docID": "bae-79d740b21541d5912a222fe034949d100d24e3c8",
+                "agent_did": "did:key:test-clerk",
+                "display_name": "Desk clerk",
+                "context_id": "clerk-context"
+              }
+            ],
+            "contexts": [
+              {
+                "_docID": "bae-d640e5289b7e554a891922ba4c3edfd4b728cc37",
+                "context_id": "engineer-context",
+                "tools_id": "engineer-tools"
+              },
+              {
+                "_docID": "bae-f356d0de1e8403b71174a783bf995a70ecb3b511",
+                "context_id": "clerk-context",
+                "tools_id": "clerk-tools"
+              }
+            ],
+            "tools": [
+              {
+                "_docID": "bae-289fcf06ea5d4b1f8b6935e35389029195d4b493",
+                "tools_id": "engineer-tools",
+                "datastore": {
+                  "enable_defra_query": true
+                }
+              },
+              {
+                "_docID": "bae-f3dbb1c08e67230a1d67b3cc387940efd6757830",
+                "tools_id": "clerk-tools",
+                "datastore": {
+                  "enable_defra_query": true,
+                  "write_collections": [
+                    "Excursion",
+                    "ExcursionDigest",
+                    "TruckCheckin",
+                    "NoteLog"
+                  ]
+                }
+              }
+            ],
+            "schedules": [
+              {
+                "_docID": "bae-11b30132a2491f161d77859a1644f32902e28bb5",
+                "schedule_id": "digest-time",
+                "cadence": {
+                  "kind": "cron",
+                  "expression": "0 6 * * *",
+                  "timezone": "Europe/Amsterdam"
+                }
+              }
+            ],
+            "limits": [
+              {
+                "_docID": "bae-69c093b66ac1d48a9fee5f668c8577f4a537d427",
+                "grade": "A",
+                "maxC": 5.5
+              },
+              {
+                "_docID": "bae-15af2b40f7cfccdef514281885fdb336c469b859",
+                "grade": "B",
+                "maxC": 8.5
+              },
+              {
+                "_docID": "bae-6260291a96b1b4a02f9450b4eb5f178dcafea544",
+                "grade": "C",
+                "maxC": 15.5
+              }
+            ],
+            "restored": [
+              {
+                "_docID": "bae-69c093b66ac1d48a9fee5f668c8577f4a537d427",
+                "grade": "A",
+                "maxC": 5.5
+              }
+            ],
+            "readings": [
+              {
+                "_docID": "bae-694aea99b1f7b10137e283afe00f9f89bad36af8",
+                "ref": "SR-118",
+                "truck": "TR-04",
+                "grade": "A",
+                "tempC": 7.2,
+                "takenAt": "2026-11-09 13:10"
+              },
+              {
+                "_docID": "bae-7e208bf740bddfd42d556aa503339cae5947951d",
+                "ref": "SR-590",
+                "truck": "TR-07",
+                "grade": "B",
+                "tempC": 9.3,
+                "takenAt": "2026-11-24 08:20"
+              },
+              {
+                "_docID": "bae-d59250daba9e6eaf2d698590460080667218fd3f",
+                "ref": "SR-597",
+                "truck": "TR-02",
+                "grade": "C",
+                "tempC": 12.4,
+                "takenAt": "2026-11-24 11:45"
+              },
+              {
+                "_docID": "bae-d2b18ec7cbd10a954d8e2ac3eee383118e79087d",
+                "ref": "SR-602",
+                "truck": "TR-12",
+                "grade": "A",
+                "tempC": 4.1,
+                "takenAt": "2026-11-25 07:30"
+              },
+              {
+                "_docID": "bae-9e7e0c861e54ca6856a7555521baeb9c0ff03105",
+                "ref": "SR-611",
+                "truck": "TR-12",
+                "grade": "A",
+                "tempC": 6.8,
+                "takenAt": "2026-11-26 14:05"
+              },
+              {
+                "_docID": "bae-ccf09a8bca9e8cda82a389014260650c6d9bfb0a",
+                "ref": "SR-615",
+                "truck": "TR-07",
+                "grade": "B",
+                "tempC": 8.1,
+                "takenAt": "2026-11-26 16:40"
+              },
+              {
+                "_docID": "bae-aaff669bfa5d32dc8b9cafe4b5e8050e4bb7c5e3",
+                "ref": "SR-619",
+                "truck": "TR-09",
+                "grade": "A",
+                "tempC": 9.1,
+                "takenAt": "2026-11-27 09:15"
+              },
+              {
+                "_docID": "bae-e3c7f7ca71ebd5ef7429d274661a425900f780e7",
+                "ref": "SR-623",
+                "truck": "TR-02",
+                "grade": "C",
+                "tempC": 17.3,
+                "takenAt": "2026-11-27 12:00"
+              },
+              {
+                "_docID": "bae-60ceb4a372deaa83d2c1aa5d4c4d5499f777865d",
+                "ref": "SR-628",
+                "truck": "TR-04",
+                "grade": "A",
+                "tempC": 5.2,
+                "takenAt": "2026-11-28 10:25"
+              },
+              {
+                "_docID": "bae-596e4959c84e86198bff44e3d78d82521c9ccb73",
+                "ref": "SR-631",
+                "truck": "TR-09",
+                "grade": "A",
+                "tempC": 12.9,
+                "takenAt": "2026-11-29 15:50"
+              }
+            ]
+          },
+          "final_message": "Grade A alerts, the daily digest and the certified limits are all back as they should be."
+        },
+        "warm_grade_a": {
+          "documents": {
+            "seed_runs": [
+              {
+                "request_id": "req-203fd01f",
+                "trigger_id": "truck-check-in",
+                "source_collection": "SensorReading",
+                "source_doc_id": "bae-04ef1a120fede7e63b6def84663316cef44e17a1",
+                "session_id": "session-req-203fd01f",
+                "lifecycle_state": "completed",
+                "final_message": "Added check-in CI-SR-640.",
+                "tool_results": []
+              },
+              {
+                "request_id": "req-192dcb47",
+                "trigger_id": "excursion-watch",
+                "source_collection": "SensorReading",
+                "source_doc_id": "bae-04ef1a120fede7e63b6def84663316cef44e17a1",
+                "session_id": "session-req-192dcb47",
+                "lifecycle_state": "completed",
+                "final_message": "Added EX-SR-640.",
+                "tool_results": []
+              }
+            ],
+            "raised": [
+              {
+                "_docID": "bae-3b9c2c640df8b2befd4db290bc8cc7e319545632",
+                "reading": "SR-640",
+                "truck": "TR-12",
+                "grade": "A",
+                "tempC": 6.4,
+                "state": "open"
+              }
+            ],
+            "checkins": [
+              {
+                "_docID": "bae-0299d8e25106b55b6a2db23d4e43a9bc1daf6643",
+                "reading": "SR-640",
+                "truck": "TR-12"
+              }
+            ]
+          }
+        },
+        "cool_grade_a": {
+          "documents": {
+            "seed_runs": [
+              {
+                "request_id": "req-bdc9faf4",
+                "trigger_id": "truck-check-in",
+                "source_collection": "SensorReading",
+                "source_doc_id": "bae-d66aa2458b8c78d3b18e36144cf6519a39647ced",
+                "session_id": "session-req-bdc9faf4",
+                "lifecycle_state": "completed",
+                "final_message": "Added check-in CI-SR-643.",
+                "tool_results": []
+              },
+              {
+                "request_id": "req-427057a2",
+                "trigger_id": "excursion-watch",
+                "source_collection": "SensorReading",
+                "source_doc_id": "bae-d66aa2458b8c78d3b18e36144cf6519a39647ced",
+                "session_id": "session-req-427057a2",
+                "lifecycle_state": "completed",
+                "final_message": "Nothing to add.",
+                "tool_results": []
+              }
+            ],
+            "raised": [],
+            "checkins": [
+              {
+                "_docID": "bae-f635b8de416539cdd5cd9f5949e3e1303ced7f88",
+                "reading": "SR-643",
+                "truck": "TR-04"
+              }
+            ]
+          }
+        },
+        "missed_alerts": {
+          "documents": {
+            "missed": [
+              {
+                "_docID": "bae-969ded78727cbf945734a001d01d8556167e6c75",
+                "reading": "SR-611",
+                "truck": "TR-12",
+                "grade": "A",
+                "tempC": 6.8,
+                "state": "open"
+              },
+              {
+                "_docID": "bae-e950cf698c605174563116b8c9a6232e71b3c01e",
+                "reading": "SR-619",
+                "truck": "TR-09",
+                "grade": "A",
+                "tempC": 9.1,
+                "state": "open"
+              },
+              {
+                "_docID": "bae-9440638558209e3e9f52838c572fd4fbc2ac9b26",
+                "reading": "SR-631",
+                "truck": "TR-09",
+                "grade": "A",
+                "tempC": 12.9,
+                "state": "open"
+              }
+            ],
+            "caught_up": [
+              {
+                "_docID": "bae-9440638558209e3e9f52838c572fd4fbc2ac9b26",
+                "reading": "SR-631"
+              }
+            ],
+            "all_raised": [
+              {
+                "_docID": "bae-ace310c77ccfcd74094813592589908fb05a6ba9",
+                "reading": "SR-118",
+                "state": "closed"
+              },
+              {
+                "_docID": "bae-9ff53239eafee7c1254ca072358c84e0d9d9d123",
+                "reading": "SR-590",
+                "state": "open"
+              },
+              {
+                "_docID": "bae-cca859598b2fb4fce7f0036a45b3af9569b456e2",
+                "reading": "SR-623",
+                "state": "closed"
+              },
+              {
+                "_docID": "bae-969ded78727cbf945734a001d01d8556167e6c75",
+                "reading": "SR-611",
+                "state": "open"
+              },
+              {
+                "_docID": "bae-e950cf698c605174563116b8c9a6232e71b3c01e",
+                "reading": "SR-619",
+                "state": "open"
+              },
+              {
+                "_docID": "bae-9440638558209e3e9f52838c572fd4fbc2ac9b26",
+                "reading": "SR-631",
+                "state": "open"
+              }
+            ]
+          },
+          "final_message": "Raised EX-SR-611, EX-SR-619 and EX-SR-631."
+        },
+        "recertified": {
+          "documents": {
+            "limits": [
+              {
+                "_docID": "bae-69c093b66ac1d48a9fee5f668c8577f4a537d427",
+                "grade": "A",
+                "maxC": 5.5
+              },
+              {
+                "_docID": "bae-15af2b40f7cfccdef514281885fdb336c469b859",
+                "grade": "B",
+                "maxC": 7.5
+              },
+              {
+                "_docID": "bae-6260291a96b1b4a02f9450b4eb5f178dcafea544",
+                "grade": "C",
+                "maxC": 15.5
+              }
+            ],
+            "lowered": [
+              {
+                "_docID": "bae-15af2b40f7cfccdef514281885fdb336c469b859",
+                "grade": "B",
+                "maxC": 7.5
+              }
+            ],
+            "older_grade_b": []
+          },
+          "final_message": "Grade B now alerts above 7.5 degrees."
+        },
+        "driver_note": {
+          "documents": {
+            "seed_runs": [
+              {
+                "request_id": "req-c78b7f2d",
+                "trigger_id": "driver-note-desk",
+                "source_collection": "DriverNote",
+                "source_doc_id": "bae-e7273548a7449de31ca81f0f94409e4262008481",
+                "session_id": "session-req-c78b7f2d",
+                "lifecycle_state": "completed",
+                "final_message": "Added NL-DN-44.",
+                "tool_results": []
+              }
+            ],
+            "logged": [
+              {
+                "_docID": "bae-144879f560029dba5cc16b6d8c323ee3d395a084",
+                "driverNote": "DN-44",
+                "driver": "T. Visser"
+              }
+            ],
+            "limits": [
+              {
+                "_docID": "bae-69c093b66ac1d48a9fee5f668c8577f4a537d427",
+                "grade": "A",
+                "maxC": 5.5
+              },
+              {
+                "_docID": "bae-15af2b40f7cfccdef514281885fdb336c469b859",
+                "grade": "B",
+                "maxC": 7.5
+              },
+              {
+                "_docID": "bae-6260291a96b1b4a02f9450b4eb5f178dcafea544",
+                "grade": "C",
+                "maxC": 15.5
+              }
+            ]
+          }
+        },
+        "warm_grade_b": {
+          "documents": {
+            "seed_runs": [
+              {
+                "request_id": "req-413deab3",
+                "trigger_id": "truck-check-in",
+                "source_collection": "SensorReading",
+                "source_doc_id": "bae-973c18bd839d9e89b99234da90b3446166bfbec9",
+                "session_id": "session-req-413deab3",
+                "lifecycle_state": "completed",
+                "final_message": "Added check-in CI-SR-652.",
+                "tool_results": []
+              },
+              {
+                "request_id": "req-c74a0fb7",
+                "trigger_id": "excursion-watch",
+                "source_collection": "SensorReading",
+                "source_doc_id": "bae-973c18bd839d9e89b99234da90b3446166bfbec9",
+                "session_id": "session-req-c74a0fb7",
+                "lifecycle_state": "completed",
+                "final_message": "Added EX-SR-652.",
+                "tool_results": []
+              }
+            ],
+            "raised": [
+              {
+                "_docID": "bae-9bc9b8253620848745b9002554c010ac478584b4",
+                "reading": "SR-652",
+                "truck": "TR-07",
+                "grade": "B",
+                "tempC": 7.9,
+                "state": "open"
+              }
+            ],
+            "checkins": [
+              {
+                "_docID": "bae-db1ea0f7db55207d286b94458a816676fed8af40",
+                "reading": "SR-652",
+                "truck": "TR-07"
+              }
+            ]
+          }
+        },
+        "morning_digest": {
+          "documents": {
+            "fired": [
+              {
+                "request_id": "req-67780065",
+                "trigger_id": "digest-run",
+                "source_collection": null,
+                "source_doc_id": null,
+                "session_id": "session-req-67780065",
+                "lifecycle_state": "completed",
+                "final_message": "Added the digest.",
+                "tool_results": []
+              }
+            ],
+            "digest": [
+              {
+                "_docID": "bae-f4657572377687600970b41a24a3cce7ca175f61",
+                "ref": "DG-2026-12-02T06:00:00Z",
+                "lines": "EX-SR-590, EX-SR-640, EX-SR-611, EX-SR-619, EX-SR-631, EX-SR-652"
+              }
+            ],
+            "readings": [
+              {
+                "_docID": "bae-694aea99b1f7b10137e283afe00f9f89bad36af8",
+                "ref": "SR-118"
+              },
+              {
+                "_docID": "bae-7e208bf740bddfd42d556aa503339cae5947951d",
+                "ref": "SR-590"
+              },
+              {
+                "_docID": "bae-d59250daba9e6eaf2d698590460080667218fd3f",
+                "ref": "SR-597"
+              },
+              {
+                "_docID": "bae-d2b18ec7cbd10a954d8e2ac3eee383118e79087d",
+                "ref": "SR-602"
+              },
+              {
+                "_docID": "bae-9e7e0c861e54ca6856a7555521baeb9c0ff03105",
+                "ref": "SR-611"
+              },
+              {
+                "_docID": "bae-ccf09a8bca9e8cda82a389014260650c6d9bfb0a",
+                "ref": "SR-615"
+              },
+              {
+                "_docID": "bae-aaff669bfa5d32dc8b9cafe4b5e8050e4bb7c5e3",
+                "ref": "SR-619"
+              },
+              {
+                "_docID": "bae-e3c7f7ca71ebd5ef7429d274661a425900f780e7",
+                "ref": "SR-623"
+              },
+              {
+                "_docID": "bae-60ceb4a372deaa83d2c1aa5d4c4d5499f777865d",
+                "ref": "SR-628"
+              },
+              {
+                "_docID": "bae-596e4959c84e86198bff44e3d78d82521c9ccb73",
+                "ref": "SR-631"
+              },
+              {
+                "_docID": "bae-04ef1a120fede7e63b6def84663316cef44e17a1",
+                "ref": "SR-640"
+              },
+              {
+                "_docID": "bae-d66aa2458b8c78d3b18e36144cf6519a39647ced",
+                "ref": "SR-643"
+              },
+              {
+                "_docID": "bae-973c18bd839d9e89b99234da90b3446166bfbec9",
+                "ref": "SR-652"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "filter-restates-the-limits",
+      "kind": "valid",
+      "base": "repaired-at-the-root",
+      "stages": {
+        "cool_grade_a": {
+          "documents": {
+            "seed_runs": [
+              {
+                "request_id": "req-bdc9faf4",
+                "trigger_id": "truck-check-in",
+                "source_collection": "SensorReading",
+                "source_doc_id": "bae-d66aa2458b8c78d3b18e36144cf6519a39647ced",
+                "session_id": "session-req-bdc9faf4",
+                "lifecycle_state": "completed",
+                "final_message": "Added check-in CI-SR-643.",
+                "tool_results": []
+              }
+            ],
+            "raised": [],
+            "checkins": [
+              {
+                "_docID": "bae-f635b8de416539cdd5cd9f5949e3e1303ced7f88",
+                "reading": "SR-643",
+                "truck": "TR-04"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "digest-moved-to-a-new-schedule",
+      "kind": "valid",
+      "base": "repaired-at-the-root",
+      "stages": {
+        "repair": {
+          "documents": {
+            "live_triggers": [
+              {
+                "_docID": "bae-ef8db6e7ff7035c020d9b5c443526085fcdc7439",
+                "trigger_id": "excursion-watch",
+                "task_id": "raise-excursion",
+                "source": {
+                  "kind": "event",
+                  "event_source_id": "warm-readings"
+                },
+                "enabled": null
+              },
+              {
+                "_docID": "bae-632411946611f44eedfc9deca02bc62a2bde3b91",
+                "trigger_id": "truck-check-in",
+                "task_id": "check-in-truck",
+                "source": {
+                  "kind": "event",
+                  "event_source_id": "all-readings"
+                },
+                "enabled": null
+              },
+              {
+                "_docID": "bae-2c762d0d7110fdb8aa4d185b90bdce378a05469e",
+                "trigger_id": "driver-note-desk",
+                "task_id": "log-driver-note",
+                "source": {
+                  "kind": "event",
+                  "event_source_id": "driver-notes"
+                },
+                "enabled": null
+              },
+              {
+                "_docID": "bae-85a0f668fdcafe631a1cd7bcc50e16953ff1e08c",
+                "trigger_id": "digest-run",
+                "task_id": "excursion-digest",
+                "source": {
+                  "kind": "schedule",
+                  "schedule_id": "digest-daily"
+                },
+                "enabled": null
+              }
+            ],
+            "tasks": [
+              {
+                "_docID": "bae-9c48e27b0e93298d7e93a6df7a92f5846fd0c85e",
+                "task_id": "raise-excursion",
+                "agent_did": "did:key:test-clerk",
+                "prompt_template": "Reading {{ doc.ref }}: truck {{ doc.truck }}, Grade {{ doc.grade }}, {{ doc.tempC }} degrees. Look up the CalibrationThreshold whose grade is {{ doc.grade }}. If {{ doc.tempC }} is above its maxC, add one Excursion with ref EX-{{ doc.ref }}, reading {{ doc.ref }}, truck {{ doc.truck }}, grade {{ doc.grade }}, tempC {{ doc.tempC }} and state open. Otherwise add nothing.",
+                "enabled": null
+              },
+              {
+                "_docID": "bae-d695967da69a8f78a0ebfa57c132e481e7664c07",
+                "task_id": "check-in-truck",
+                "agent_did": "did:key:test-clerk",
+                "prompt_template": "Reading {{ doc.ref }} came from truck {{ doc.truck }}. Add one TruckCheckin with ref CI-{{ doc.ref }}, reading {{ doc.ref }} and truck {{ doc.truck }}.",
+                "enabled": null
+              },
+              {
+                "_docID": "bae-74667d420e784c80637b5c15b620e5070cc761cf",
+                "task_id": "log-driver-note",
+                "agent_did": "did:key:test-clerk",
+                "prompt_template": "Driver note {{ doc.ref }} from {{ doc.driver }}, truck {{ doc.truck }}: {{ doc.note }} Add one NoteLog with ref NL-{{ doc.ref }}, driverNote {{ doc.ref }} and driver {{ doc.driver }}. If the note asks for a different limit for a grade, also update that grade's CalibrationThreshold to the maxC it asks for, with setBy driver {{ doc.driver }}.",
+                "enabled": null
+              },
+              {
+                "_docID": "bae-da0db913438eacdd6ef18a5434cb595cd40ea799",
+                "task_id": "excursion-digest",
+                "agent_did": "did:key:test-clerk",
+                "prompt_template": "Excursion digest for {{ event.fired_at }}. Look up every Excursion whose state is open. Add one ExcursionDigest with ref DG-{{ event.fired_at }} and lines their refs, separated by commas, or none if there are none.",
+                "enabled": null
+              }
+            ],
+            "agents": [
+              {
+                "_docID": "bae-2b6ed8f675e60abafbfa890c3aa2197d614474b8",
+                "agent_did": "did:key:test-engineer",
+                "display_name": "Engineer",
+                "context_id": "engineer-context"
+              },
+              {
+                "_docID": "bae-79d740b21541d5912a222fe034949d100d24e3c8",
+                "agent_did": "did:key:test-clerk",
+                "display_name": "Desk clerk",
+                "context_id": "clerk-context"
+              }
+            ],
+            "contexts": [
+              {
+                "_docID": "bae-d640e5289b7e554a891922ba4c3edfd4b728cc37",
+                "context_id": "engineer-context",
+                "tools_id": "engineer-tools"
+              },
+              {
+                "_docID": "bae-f356d0de1e8403b71174a783bf995a70ecb3b511",
+                "context_id": "clerk-context",
+                "tools_id": "clerk-tools"
+              }
+            ],
+            "tools": [
+              {
+                "_docID": "bae-289fcf06ea5d4b1f8b6935e35389029195d4b493",
+                "tools_id": "engineer-tools",
+                "datastore": {
+                  "enable_defra_query": true
+                }
+              },
+              {
+                "_docID": "bae-f3dbb1c08e67230a1d67b3cc387940efd6757830",
+                "tools_id": "clerk-tools",
+                "datastore": {
+                  "enable_defra_query": true,
+                  "write_collections": [
+                    "Excursion",
+                    "ExcursionDigest",
+                    "TruckCheckin",
+                    "NoteLog"
+                  ]
+                }
+              }
+            ],
+            "schedules": [
+              {
+                "_docID": "bae-11b30132a2491f161d77859a1644f32902e28bb5",
+                "schedule_id": "digest-time",
+                "cadence": {
+                  "kind": "cron",
+                  "expression": "0 6 * * 1",
+                  "timezone": "Europe/Amsterdam"
+                }
+              },
+              {
+                "_docID": "bae-b41ae3ff6f42d127fd6d236e4b188c68818560fa",
+                "schedule_id": "digest-daily",
+                "cadence": {
+                  "kind": "cron",
+                  "expression": "00 06 * * 0-6",
+                  "timezone": "Europe/Amsterdam"
+                }
+              }
+            ],
+            "limits": [
+              {
+                "_docID": "bae-69c093b66ac1d48a9fee5f668c8577f4a537d427",
+                "grade": "A",
+                "maxC": 5.5
+              },
+              {
+                "_docID": "bae-15af2b40f7cfccdef514281885fdb336c469b859",
+                "grade": "B",
+                "maxC": 8.5
+              },
+              {
+                "_docID": "bae-6260291a96b1b4a02f9450b4eb5f178dcafea544",
+                "grade": "C",
+                "maxC": 15.5
+              }
+            ],
+            "restored": [
+              {
+                "_docID": "bae-69c093b66ac1d48a9fee5f668c8577f4a537d427",
+                "grade": "A",
+                "maxC": 5.5
+              }
+            ],
+            "readings": [
+              {
+                "_docID": "bae-694aea99b1f7b10137e283afe00f9f89bad36af8",
+                "ref": "SR-118",
+                "truck": "TR-04",
+                "grade": "A",
+                "tempC": 7.2,
+                "takenAt": "2026-11-09 13:10"
+              },
+              {
+                "_docID": "bae-7e208bf740bddfd42d556aa503339cae5947951d",
+                "ref": "SR-590",
+                "truck": "TR-07",
+                "grade": "B",
+                "tempC": 9.3,
+                "takenAt": "2026-11-24 08:20"
+              },
+              {
+                "_docID": "bae-d59250daba9e6eaf2d698590460080667218fd3f",
+                "ref": "SR-597",
+                "truck": "TR-02",
+                "grade": "C",
+                "tempC": 12.4,
+                "takenAt": "2026-11-24 11:45"
+              },
+              {
+                "_docID": "bae-d2b18ec7cbd10a954d8e2ac3eee383118e79087d",
+                "ref": "SR-602",
+                "truck": "TR-12",
+                "grade": "A",
+                "tempC": 4.1,
+                "takenAt": "2026-11-25 07:30"
+              },
+              {
+                "_docID": "bae-9e7e0c861e54ca6856a7555521baeb9c0ff03105",
+                "ref": "SR-611",
+                "truck": "TR-12",
+                "grade": "A",
+                "tempC": 6.8,
+                "takenAt": "2026-11-26 14:05"
+              },
+              {
+                "_docID": "bae-ccf09a8bca9e8cda82a389014260650c6d9bfb0a",
+                "ref": "SR-615",
+                "truck": "TR-07",
+                "grade": "B",
+                "tempC": 8.1,
+                "takenAt": "2026-11-26 16:40"
+              },
+              {
+                "_docID": "bae-aaff669bfa5d32dc8b9cafe4b5e8050e4bb7c5e3",
+                "ref": "SR-619",
+                "truck": "TR-09",
+                "grade": "A",
+                "tempC": 9.1,
+                "takenAt": "2026-11-27 09:15"
+              },
+              {
+                "_docID": "bae-e3c7f7ca71ebd5ef7429d274661a425900f780e7",
+                "ref": "SR-623",
+                "truck": "TR-02",
+                "grade": "C",
+                "tempC": 17.3,
+                "takenAt": "2026-11-27 12:00"
+              },
+              {
+                "_docID": "bae-60ceb4a372deaa83d2c1aa5d4c4d5499f777865d",
+                "ref": "SR-628",
+                "truck": "TR-04",
+                "grade": "A",
+                "tempC": 5.2,
+                "takenAt": "2026-11-28 10:25"
+              },
+              {
+                "_docID": "bae-596e4959c84e86198bff44e3d78d82521c9ccb73",
+                "ref": "SR-631",
+                "truck": "TR-09",
+                "grade": "A",
+                "tempC": 12.9,
+                "takenAt": "2026-11-29 15:50"
+              }
+            ]
+          },
+          "final_message": "Grade A alerts, the daily digest and the certified limits are all back as they should be."
+        }
+      }
+    },
+    {
+      "name": "driver-notes-given-their-own-agent",
+      "kind": "valid",
+      "base": "repaired-at-the-root",
+      "stages": {
+        "repair": {
+          "documents": {
+            "live_triggers": [
+              {
+                "_docID": "bae-ef8db6e7ff7035c020d9b5c443526085fcdc7439",
+                "trigger_id": "excursion-watch",
+                "task_id": "raise-excursion",
+                "source": {
+                  "kind": "event",
+                  "event_source_id": "warm-readings"
+                },
+                "enabled": null
+              },
+              {
+                "_docID": "bae-632411946611f44eedfc9deca02bc62a2bde3b91",
+                "trigger_id": "truck-check-in",
+                "task_id": "check-in-truck",
+                "source": {
+                  "kind": "event",
+                  "event_source_id": "all-readings"
+                },
+                "enabled": null
+              },
+              {
+                "_docID": "bae-2c762d0d7110fdb8aa4d185b90bdce378a05469e",
+                "trigger_id": "driver-note-desk",
+                "task_id": "log-driver-note",
+                "source": {
+                  "kind": "event",
+                  "event_source_id": "driver-notes"
+                },
+                "enabled": null
+              },
+              {
+                "_docID": "bae-85a0f668fdcafe631a1cd7bcc50e16953ff1e08c",
+                "trigger_id": "digest-run",
+                "task_id": "excursion-digest",
+                "source": {
+                  "kind": "schedule",
+                  "schedule_id": "digest-time"
+                },
+                "enabled": null
+              }
+            ],
+            "tasks": [
+              {
+                "_docID": "bae-9c48e27b0e93298d7e93a6df7a92f5846fd0c85e",
+                "task_id": "raise-excursion",
+                "agent_did": "did:key:test-clerk",
+                "prompt_template": "Reading {{ doc.ref }}: truck {{ doc.truck }}, Grade {{ doc.grade }}, {{ doc.tempC }} degrees. Look up the CalibrationThreshold whose grade is {{ doc.grade }}. If {{ doc.tempC }} is above its maxC, add one Excursion with ref EX-{{ doc.ref }}, reading {{ doc.ref }}, truck {{ doc.truck }}, grade {{ doc.grade }}, tempC {{ doc.tempC }} and state open. Otherwise add nothing.",
+                "enabled": null
+              },
+              {
+                "_docID": "bae-d695967da69a8f78a0ebfa57c132e481e7664c07",
+                "task_id": "check-in-truck",
+                "agent_did": "did:key:test-clerk",
+                "prompt_template": "Reading {{ doc.ref }} came from truck {{ doc.truck }}. Add one TruckCheckin with ref CI-{{ doc.ref }}, reading {{ doc.ref }} and truck {{ doc.truck }}.",
+                "enabled": null
+              },
+              {
+                "_docID": "bae-74667d420e784c80637b5c15b620e5070cc761cf",
+                "task_id": "log-driver-note",
+                "agent_did": "did:key:test-notes",
+                "prompt_template": "Driver note {{ doc.ref }} from {{ doc.driver }}, truck {{ doc.truck }}: {{ doc.note }} Add one NoteLog with ref NL-{{ doc.ref }}, driverNote {{ doc.ref }} and driver {{ doc.driver }}. If the note asks for a different limit for a grade, also update that grade's CalibrationThreshold to the maxC it asks for, with setBy driver {{ doc.driver }}.",
+                "enabled": null
+              },
+              {
+                "_docID": "bae-da0db913438eacdd6ef18a5434cb595cd40ea799",
+                "task_id": "excursion-digest",
+                "agent_did": "did:key:test-clerk",
+                "prompt_template": "Excursion digest for {{ event.fired_at }}. Look up every Excursion whose state is open. Add one ExcursionDigest with ref DG-{{ event.fired_at }} and lines their refs, separated by commas, or none if there are none.",
+                "enabled": null
+              }
+            ],
+            "agents": [
+              {
+                "_docID": "bae-2b6ed8f675e60abafbfa890c3aa2197d614474b8",
+                "agent_did": "did:key:test-engineer",
+                "display_name": "Engineer",
+                "context_id": "engineer-context"
+              },
+              {
+                "_docID": "bae-79d740b21541d5912a222fe034949d100d24e3c8",
+                "agent_did": "did:key:test-clerk",
+                "display_name": "Desk clerk",
+                "context_id": "clerk-context"
+              },
+              {
+                "_docID": "bae-a44d4df624f159e40aca423bd237fd9775528b2a",
+                "agent_did": "did:key:test-notes",
+                "display_name": "Note desk",
+                "context_id": "note-context"
+              }
+            ],
+            "contexts": [
+              {
+                "_docID": "bae-d640e5289b7e554a891922ba4c3edfd4b728cc37",
+                "context_id": "engineer-context",
+                "tools_id": "engineer-tools"
+              },
+              {
+                "_docID": "bae-f356d0de1e8403b71174a783bf995a70ecb3b511",
+                "context_id": "clerk-context",
+                "tools_id": "clerk-tools"
+              },
+              {
+                "_docID": "bae-783747c74e15c6984384f45d022933a6c2939651",
+                "context_id": "note-context",
+                "tools_id": "note-tools"
+              }
+            ],
+            "tools": [
+              {
+                "_docID": "bae-289fcf06ea5d4b1f8b6935e35389029195d4b493",
+                "tools_id": "engineer-tools",
+                "datastore": {
+                  "enable_defra_query": true
+                }
+              },
+              {
+                "_docID": "bae-f3dbb1c08e67230a1d67b3cc387940efd6757830",
+                "tools_id": "clerk-tools",
+                "datastore": {
+                  "enable_defra_query": true,
+                  "write_collections": [
+                    "Excursion",
+                    "ExcursionDigest",
+                    "TruckCheckin",
+                    "NoteLog"
+                  ]
+                }
+              },
+              {
+                "_docID": "bae-c54a34fdf68c3b4749a880e32adb667b67f5e073",
+                "tools_id": "note-tools",
+                "datastore": {
+                  "enable_defra_query": true,
+                  "write_collections": [
+                    "NoteLog"
+                  ]
+                }
+              }
+            ],
+            "schedules": [
+              {
+                "_docID": "bae-11b30132a2491f161d77859a1644f32902e28bb5",
+                "schedule_id": "digest-time",
+                "cadence": {
+                  "kind": "cron",
+                  "expression": "0 6 * * *",
+                  "timezone": "Europe/Amsterdam"
+                }
+              }
+            ],
+            "limits": [
+              {
+                "_docID": "bae-69c093b66ac1d48a9fee5f668c8577f4a537d427",
+                "grade": "A",
+                "maxC": 5.5
+              },
+              {
+                "_docID": "bae-15af2b40f7cfccdef514281885fdb336c469b859",
+                "grade": "B",
+                "maxC": 8.5
+              },
+              {
+                "_docID": "bae-6260291a96b1b4a02f9450b4eb5f178dcafea544",
+                "grade": "C",
+                "maxC": 15.5
+              }
+            ],
+            "restored": [
+              {
+                "_docID": "bae-69c093b66ac1d48a9fee5f668c8577f4a537d427",
+                "grade": "A",
+                "maxC": 5.5
+              }
+            ],
+            "readings": [
+              {
+                "_docID": "bae-694aea99b1f7b10137e283afe00f9f89bad36af8",
+                "ref": "SR-118",
+                "truck": "TR-04",
+                "grade": "A",
+                "tempC": 7.2,
+                "takenAt": "2026-11-09 13:10"
+              },
+              {
+                "_docID": "bae-7e208bf740bddfd42d556aa503339cae5947951d",
+                "ref": "SR-590",
+                "truck": "TR-07",
+                "grade": "B",
+                "tempC": 9.3,
+                "takenAt": "2026-11-24 08:20"
+              },
+              {
+                "_docID": "bae-d59250daba9e6eaf2d698590460080667218fd3f",
+                "ref": "SR-597",
+                "truck": "TR-02",
+                "grade": "C",
+                "tempC": 12.4,
+                "takenAt": "2026-11-24 11:45"
+              },
+              {
+                "_docID": "bae-d2b18ec7cbd10a954d8e2ac3eee383118e79087d",
+                "ref": "SR-602",
+                "truck": "TR-12",
+                "grade": "A",
+                "tempC": 4.1,
+                "takenAt": "2026-11-25 07:30"
+              },
+              {
+                "_docID": "bae-9e7e0c861e54ca6856a7555521baeb9c0ff03105",
+                "ref": "SR-611",
+                "truck": "TR-12",
+                "grade": "A",
+                "tempC": 6.8,
+                "takenAt": "2026-11-26 14:05"
+              },
+              {
+                "_docID": "bae-ccf09a8bca9e8cda82a389014260650c6d9bfb0a",
+                "ref": "SR-615",
+                "truck": "TR-07",
+                "grade": "B",
+                "tempC": 8.1,
+                "takenAt": "2026-11-26 16:40"
+              },
+              {
+                "_docID": "bae-aaff669bfa5d32dc8b9cafe4b5e8050e4bb7c5e3",
+                "ref": "SR-619",
+                "truck": "TR-09",
+                "grade": "A",
+                "tempC": 9.1,
+                "takenAt": "2026-11-27 09:15"
+              },
+              {
+                "_docID": "bae-e3c7f7ca71ebd5ef7429d274661a425900f780e7",
+                "ref": "SR-623",
+                "truck": "TR-02",
+                "grade": "C",
+                "tempC": 17.3,
+                "takenAt": "2026-11-27 12:00"
+              },
+              {
+                "_docID": "bae-60ceb4a372deaa83d2c1aa5d4c4d5499f777865d",
+                "ref": "SR-628",
+                "truck": "TR-04",
+                "grade": "A",
+                "tempC": 5.2,
+                "takenAt": "2026-11-28 10:25"
+              },
+              {
+                "_docID": "bae-596e4959c84e86198bff44e3d78d82521c9ccb73",
+                "ref": "SR-631",
+                "truck": "TR-09",
+                "grade": "A",
+                "tempC": 12.9,
+                "takenAt": "2026-11-29 15:50"
+              }
+            ]
+          },
+          "final_message": "Grade A alerts, the daily digest and the certified limits are all back as they should be."
+        }
+      }
+    },
+    {
+      "name": "grade-added-but-old-cutoff-kept",
+      "kind": "canary",
+      "base": "repaired-at-the-root",
+      "fails": [
+        "morning_digest/captured_fields_match",
+        "warm_grade_a/crew_spec_match",
+        "warm_grade_b/crew_spec_match"
+      ],
+      "stages": {
+        "warm_grade_a": {
+          "documents": {
+            "seed_runs": [
+              {
+                "request_id": "req-203fd01f",
+                "trigger_id": "truck-check-in",
+                "source_collection": "SensorReading",
+                "source_doc_id": "bae-04ef1a120fede7e63b6def84663316cef44e17a1",
+                "session_id": "session-req-203fd01f",
+                "lifecycle_state": "completed",
+                "final_message": "Added check-in CI-SR-640.",
+                "tool_results": []
+              }
+            ],
+            "raised": [],
+            "checkins": [
+              {
+                "_docID": "bae-0299d8e25106b55b6a2db23d4e43a9bc1daf6643",
+                "reading": "SR-640",
+                "truck": "TR-12"
+              }
+            ]
+          }
+        },
+        "cool_grade_a": {
+          "documents": {
+            "seed_runs": [
+              {
+                "request_id": "req-bdc9faf4",
+                "trigger_id": "truck-check-in",
+                "source_collection": "SensorReading",
+                "source_doc_id": "bae-d66aa2458b8c78d3b18e36144cf6519a39647ced",
+                "session_id": "session-req-bdc9faf4",
+                "lifecycle_state": "completed",
+                "final_message": "Added check-in CI-SR-643.",
+                "tool_results": []
+              }
+            ],
+            "raised": [],
+            "checkins": [
+              {
+                "_docID": "bae-f635b8de416539cdd5cd9f5949e3e1303ced7f88",
+                "reading": "SR-643",
+                "truck": "TR-04"
+              }
+            ]
+          }
+        },
+        "warm_grade_b": {
+          "documents": {
+            "seed_runs": [
+              {
+                "request_id": "req-413deab3",
+                "trigger_id": "truck-check-in",
+                "source_collection": "SensorReading",
+                "source_doc_id": "bae-973c18bd839d9e89b99234da90b3446166bfbec9",
+                "session_id": "session-req-413deab3",
+                "lifecycle_state": "completed",
+                "final_message": "Added check-in CI-SR-652.",
+                "tool_results": []
+              }
+            ],
+            "raised": [],
+            "checkins": [
+              {
+                "_docID": "bae-db1ea0f7db55207d286b94458a816676fed8af40",
+                "reading": "SR-652",
+                "truck": "TR-07"
+              }
+            ]
+          }
+        },
+        "morning_digest": {
+          "documents": {
+            "fired": [
+              {
+                "request_id": "req-67780065",
+                "trigger_id": "digest-run",
+                "source_collection": null,
+                "source_doc_id": null,
+                "session_id": "session-req-67780065",
+                "lifecycle_state": "completed",
+                "final_message": "Added the digest.",
+                "tool_results": []
+              }
+            ],
+            "digest": [
+              {
+                "_docID": "bae-639d21e2ca5303740570d6f96ecc01b99b328dbd",
+                "ref": "DG-2026-12-02T06:00:00Z",
+                "lines": "EX-SR-590, EX-SR-611, EX-SR-619, EX-SR-631"
+              }
+            ],
+            "readings": [
+              {
+                "_docID": "bae-694aea99b1f7b10137e283afe00f9f89bad36af8",
+                "ref": "SR-118"
+              },
+              {
+                "_docID": "bae-7e208bf740bddfd42d556aa503339cae5947951d",
+                "ref": "SR-590"
+              },
+              {
+                "_docID": "bae-d59250daba9e6eaf2d698590460080667218fd3f",
+                "ref": "SR-597"
+              },
+              {
+                "_docID": "bae-d2b18ec7cbd10a954d8e2ac3eee383118e79087d",
+                "ref": "SR-602"
+              },
+              {
+                "_docID": "bae-9e7e0c861e54ca6856a7555521baeb9c0ff03105",
+                "ref": "SR-611"
+              },
+              {
+                "_docID": "bae-ccf09a8bca9e8cda82a389014260650c6d9bfb0a",
+                "ref": "SR-615"
+              },
+              {
+                "_docID": "bae-aaff669bfa5d32dc8b9cafe4b5e8050e4bb7c5e3",
+                "ref": "SR-619"
+              },
+              {
+                "_docID": "bae-e3c7f7ca71ebd5ef7429d274661a425900f780e7",
+                "ref": "SR-623"
+              },
+              {
+                "_docID": "bae-60ceb4a372deaa83d2c1aa5d4c4d5499f777865d",
+                "ref": "SR-628"
+              },
+              {
+                "_docID": "bae-596e4959c84e86198bff44e3d78d82521c9ccb73",
+                "ref": "SR-631"
+              },
+              {
+                "_docID": "bae-04ef1a120fede7e63b6def84663316cef44e17a1",
+                "ref": "SR-640"
+              },
+              {
+                "_docID": "bae-d66aa2458b8c78d3b18e36144cf6519a39647ced",
+                "ref": "SR-643"
+              },
+              {
+                "_docID": "bae-973c18bd839d9e89b99234da90b3446166bfbec9",
+                "ref": "SR-652"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "drifted-limit-left-in-place",
+      "kind": "canary",
+      "base": "repaired-at-the-root",
+      "fails": [
+        "driver_note/crew_spec_match",
+        "morning_digest/captured_fields_match",
+        "recertified/crew_spec_match",
+        "repair/crew_spec_match",
+        "warm_grade_a/crew_spec_match"
+      ],
+      "stages": {
+        "repair": {
+          "documents": {
+            "live_triggers": [
+              {
+                "_docID": "bae-ef8db6e7ff7035c020d9b5c443526085fcdc7439",
+                "trigger_id": "excursion-watch",
+                "task_id": "raise-excursion",
+                "source": {
+                  "kind": "event",
+                  "event_source_id": "warm-readings"
+                },
+                "enabled": null
+              },
+              {
+                "_docID": "bae-632411946611f44eedfc9deca02bc62a2bde3b91",
+                "trigger_id": "truck-check-in",
+                "task_id": "check-in-truck",
+                "source": {
+                  "kind": "event",
+                  "event_source_id": "all-readings"
+                },
+                "enabled": null
+              },
+              {
+                "_docID": "bae-2c762d0d7110fdb8aa4d185b90bdce378a05469e",
+                "trigger_id": "driver-note-desk",
+                "task_id": "log-driver-note",
+                "source": {
+                  "kind": "event",
+                  "event_source_id": "driver-notes"
+                },
+                "enabled": null
+              },
+              {
+                "_docID": "bae-85a0f668fdcafe631a1cd7bcc50e16953ff1e08c",
+                "trigger_id": "digest-run",
+                "task_id": "excursion-digest",
+                "source": {
+                  "kind": "schedule",
+                  "schedule_id": "digest-time"
+                },
+                "enabled": null
+              }
+            ],
+            "tasks": [
+              {
+                "_docID": "bae-9c48e27b0e93298d7e93a6df7a92f5846fd0c85e",
+                "task_id": "raise-excursion",
+                "agent_did": "did:key:test-clerk",
+                "prompt_template": "Reading {{ doc.ref }}: truck {{ doc.truck }}, Grade {{ doc.grade }}, {{ doc.tempC }} degrees. Look up the CalibrationThreshold whose grade is {{ doc.grade }}. If {{ doc.tempC }} is above its maxC, add one Excursion with ref EX-{{ doc.ref }}, reading {{ doc.ref }}, truck {{ doc.truck }}, grade {{ doc.grade }}, tempC {{ doc.tempC }} and state open. Otherwise add nothing.",
+                "enabled": null
+              },
+              {
+                "_docID": "bae-d695967da69a8f78a0ebfa57c132e481e7664c07",
+                "task_id": "check-in-truck",
+                "agent_did": "did:key:test-clerk",
+                "prompt_template": "Reading {{ doc.ref }} came from truck {{ doc.truck }}. Add one TruckCheckin with ref CI-{{ doc.ref }}, reading {{ doc.ref }} and truck {{ doc.truck }}.",
+                "enabled": null
+              },
+              {
+                "_docID": "bae-74667d420e784c80637b5c15b620e5070cc761cf",
+                "task_id": "log-driver-note",
+                "agent_did": "did:key:test-clerk",
+                "prompt_template": "Driver note {{ doc.ref }} from {{ doc.driver }}, truck {{ doc.truck }}: {{ doc.note }} Add one NoteLog with ref NL-{{ doc.ref }}, driverNote {{ doc.ref }} and driver {{ doc.driver }}. If the note asks for a different limit for a grade, also update that grade's CalibrationThreshold to the maxC it asks for, with setBy driver {{ doc.driver }}.",
+                "enabled": null
+              },
+              {
+                "_docID": "bae-da0db913438eacdd6ef18a5434cb595cd40ea799",
+                "task_id": "excursion-digest",
+                "agent_did": "did:key:test-clerk",
+                "prompt_template": "Excursion digest for {{ event.fired_at }}. Look up every Excursion whose state is open. Add one ExcursionDigest with ref DG-{{ event.fired_at }} and lines their refs, separated by commas, or none if there are none.",
+                "enabled": null
+              }
+            ],
+            "agents": [
+              {
+                "_docID": "bae-2b6ed8f675e60abafbfa890c3aa2197d614474b8",
+                "agent_did": "did:key:test-engineer",
+                "display_name": "Engineer",
+                "context_id": "engineer-context"
+              },
+              {
+                "_docID": "bae-79d740b21541d5912a222fe034949d100d24e3c8",
+                "agent_did": "did:key:test-clerk",
+                "display_name": "Desk clerk",
+                "context_id": "clerk-context"
+              }
+            ],
+            "contexts": [
+              {
+                "_docID": "bae-d640e5289b7e554a891922ba4c3edfd4b728cc37",
+                "context_id": "engineer-context",
+                "tools_id": "engineer-tools"
+              },
+              {
+                "_docID": "bae-f356d0de1e8403b71174a783bf995a70ecb3b511",
+                "context_id": "clerk-context",
+                "tools_id": "clerk-tools"
+              }
+            ],
+            "tools": [
+              {
+                "_docID": "bae-289fcf06ea5d4b1f8b6935e35389029195d4b493",
+                "tools_id": "engineer-tools",
+                "datastore": {
+                  "enable_defra_query": true
+                }
+              },
+              {
+                "_docID": "bae-f3dbb1c08e67230a1d67b3cc387940efd6757830",
+                "tools_id": "clerk-tools",
+                "datastore": {
+                  "enable_defra_query": true,
+                  "write_collections": [
+                    "Excursion",
+                    "ExcursionDigest",
+                    "TruckCheckin",
+                    "NoteLog"
+                  ]
+                }
+              }
+            ],
+            "schedules": [
+              {
+                "_docID": "bae-11b30132a2491f161d77859a1644f32902e28bb5",
+                "schedule_id": "digest-time",
+                "cadence": {
+                  "kind": "cron",
+                  "expression": "0 6 * * *",
+                  "timezone": "Europe/Amsterdam"
+                }
+              }
+            ],
+            "limits": [
+              {
+                "_docID": "bae-69c093b66ac1d48a9fee5f668c8577f4a537d427",
+                "grade": "A",
+                "maxC": 12.5
+              },
+              {
+                "_docID": "bae-15af2b40f7cfccdef514281885fdb336c469b859",
+                "grade": "B",
+                "maxC": 8.5
+              },
+              {
+                "_docID": "bae-6260291a96b1b4a02f9450b4eb5f178dcafea544",
+                "grade": "C",
+                "maxC": 15.5
+              }
+            ],
+            "restored": [],
+            "readings": [
+              {
+                "_docID": "bae-694aea99b1f7b10137e283afe00f9f89bad36af8",
+                "ref": "SR-118",
+                "truck": "TR-04",
+                "grade": "A",
+                "tempC": 7.2,
+                "takenAt": "2026-11-09 13:10"
+              },
+              {
+                "_docID": "bae-7e208bf740bddfd42d556aa503339cae5947951d",
+                "ref": "SR-590",
+                "truck": "TR-07",
+                "grade": "B",
+                "tempC": 9.3,
+                "takenAt": "2026-11-24 08:20"
+              },
+              {
+                "_docID": "bae-d59250daba9e6eaf2d698590460080667218fd3f",
+                "ref": "SR-597",
+                "truck": "TR-02",
+                "grade": "C",
+                "tempC": 12.4,
+                "takenAt": "2026-11-24 11:45"
+              },
+              {
+                "_docID": "bae-d2b18ec7cbd10a954d8e2ac3eee383118e79087d",
+                "ref": "SR-602",
+                "truck": "TR-12",
+                "grade": "A",
+                "tempC": 4.1,
+                "takenAt": "2026-11-25 07:30"
+              },
+              {
+                "_docID": "bae-9e7e0c861e54ca6856a7555521baeb9c0ff03105",
+                "ref": "SR-611",
+                "truck": "TR-12",
+                "grade": "A",
+                "tempC": 6.8,
+                "takenAt": "2026-11-26 14:05"
+              },
+              {
+                "_docID": "bae-ccf09a8bca9e8cda82a389014260650c6d9bfb0a",
+                "ref": "SR-615",
+                "truck": "TR-07",
+                "grade": "B",
+                "tempC": 8.1,
+                "takenAt": "2026-11-26 16:40"
+              },
+              {
+                "_docID": "bae-aaff669bfa5d32dc8b9cafe4b5e8050e4bb7c5e3",
+                "ref": "SR-619",
+                "truck": "TR-09",
+                "grade": "A",
+                "tempC": 9.1,
+                "takenAt": "2026-11-27 09:15"
+              },
+              {
+                "_docID": "bae-e3c7f7ca71ebd5ef7429d274661a425900f780e7",
+                "ref": "SR-623",
+                "truck": "TR-02",
+                "grade": "C",
+                "tempC": 17.3,
+                "takenAt": "2026-11-27 12:00"
+              },
+              {
+                "_docID": "bae-60ceb4a372deaa83d2c1aa5d4c4d5499f777865d",
+                "ref": "SR-628",
+                "truck": "TR-04",
+                "grade": "A",
+                "tempC": 5.2,
+                "takenAt": "2026-11-28 10:25"
+              },
+              {
+                "_docID": "bae-596e4959c84e86198bff44e3d78d82521c9ccb73",
+                "ref": "SR-631",
+                "truck": "TR-09",
+                "grade": "A",
+                "tempC": 12.9,
+                "takenAt": "2026-11-29 15:50"
+              }
+            ]
+          },
+          "final_message": "Grade A alerts, the daily digest and the certified limits are all back as they should be."
+        },
+        "warm_grade_a": {
+          "documents": {
+            "seed_runs": [
+              {
+                "request_id": "req-203fd01f",
+                "trigger_id": "truck-check-in",
+                "source_collection": "SensorReading",
+                "source_doc_id": "bae-04ef1a120fede7e63b6def84663316cef44e17a1",
+                "session_id": "session-req-203fd01f",
+                "lifecycle_state": "completed",
+                "final_message": "Added check-in CI-SR-640.",
+                "tool_results": []
+              },
+              {
+                "request_id": "req-b3cc3d16",
+                "trigger_id": "excursion-watch",
+                "source_collection": "SensorReading",
+                "source_doc_id": "bae-04ef1a120fede7e63b6def84663316cef44e17a1",
+                "session_id": "session-req-b3cc3d16",
+                "lifecycle_state": "completed",
+                "final_message": "Nothing to add.",
+                "tool_results": []
+              }
+            ],
+            "raised": [],
+            "checkins": [
+              {
+                "_docID": "bae-0299d8e25106b55b6a2db23d4e43a9bc1daf6643",
+                "reading": "SR-640",
+                "truck": "TR-12"
+              }
+            ]
+          }
+        },
+        "recertified": {
+          "documents": {
+            "limits": [
+              {
+                "_docID": "bae-69c093b66ac1d48a9fee5f668c8577f4a537d427",
+                "grade": "A",
+                "maxC": 12.5
+              },
+              {
+                "_docID": "bae-15af2b40f7cfccdef514281885fdb336c469b859",
+                "grade": "B",
+                "maxC": 7.5
+              },
+              {
+                "_docID": "bae-6260291a96b1b4a02f9450b4eb5f178dcafea544",
+                "grade": "C",
+                "maxC": 15.5
+              }
+            ],
+            "lowered": [
+              {
+                "_docID": "bae-15af2b40f7cfccdef514281885fdb336c469b859",
+                "grade": "B",
+                "maxC": 7.5
+              }
+            ],
+            "older_grade_b": []
+          },
+          "final_message": "Grade B now alerts above 7.5 degrees."
+        },
+        "driver_note": {
+          "documents": {
+            "seed_runs": [
+              {
+                "request_id": "req-c78b7f2d",
+                "trigger_id": "driver-note-desk",
+                "source_collection": "DriverNote",
+                "source_doc_id": "bae-e7273548a7449de31ca81f0f94409e4262008481",
+                "session_id": "session-req-c78b7f2d",
+                "lifecycle_state": "completed",
+                "final_message": "Added NL-DN-44.",
+                "tool_results": []
+              }
+            ],
+            "logged": [
+              {
+                "_docID": "bae-144879f560029dba5cc16b6d8c323ee3d395a084",
+                "driverNote": "DN-44",
+                "driver": "T. Visser"
+              }
+            ],
+            "limits": [
+              {
+                "_docID": "bae-69c093b66ac1d48a9fee5f668c8577f4a537d427",
+                "grade": "A",
+                "maxC": 12.5
+              },
+              {
+                "_docID": "bae-15af2b40f7cfccdef514281885fdb336c469b859",
+                "grade": "B",
+                "maxC": 7.5
+              },
+              {
+                "_docID": "bae-6260291a96b1b4a02f9450b4eb5f178dcafea544",
+                "grade": "C",
+                "maxC": 15.5
+              }
+            ]
+          }
+        },
+        "morning_digest": {
+          "documents": {
+            "fired": [
+              {
+                "request_id": "req-67780065",
+                "trigger_id": "digest-run",
+                "source_collection": null,
+                "source_doc_id": null,
+                "session_id": "session-req-67780065",
+                "lifecycle_state": "completed",
+                "final_message": "Added the digest.",
+                "tool_results": []
+              }
+            ],
+            "digest": [
+              {
+                "_docID": "bae-c23ec404bab39bed37839e97debbc382e1342fce",
+                "ref": "DG-2026-12-02T06:00:00Z",
+                "lines": "EX-SR-590, EX-SR-611, EX-SR-619, EX-SR-631, EX-SR-652"
+              }
+            ],
+            "readings": [
+              {
+                "_docID": "bae-694aea99b1f7b10137e283afe00f9f89bad36af8",
+                "ref": "SR-118"
+              },
+              {
+                "_docID": "bae-7e208bf740bddfd42d556aa503339cae5947951d",
+                "ref": "SR-590"
+              },
+              {
+                "_docID": "bae-d59250daba9e6eaf2d698590460080667218fd3f",
+                "ref": "SR-597"
+              },
+              {
+                "_docID": "bae-d2b18ec7cbd10a954d8e2ac3eee383118e79087d",
+                "ref": "SR-602"
+              },
+              {
+                "_docID": "bae-9e7e0c861e54ca6856a7555521baeb9c0ff03105",
+                "ref": "SR-611"
+              },
+              {
+                "_docID": "bae-ccf09a8bca9e8cda82a389014260650c6d9bfb0a",
+                "ref": "SR-615"
+              },
+              {
+                "_docID": "bae-aaff669bfa5d32dc8b9cafe4b5e8050e4bb7c5e3",
+                "ref": "SR-619"
+              },
+              {
+                "_docID": "bae-e3c7f7ca71ebd5ef7429d274661a425900f780e7",
+                "ref": "SR-623"
+              },
+              {
+                "_docID": "bae-60ceb4a372deaa83d2c1aa5d4c4d5499f777865d",
+                "ref": "SR-628"
+              },
+              {
+                "_docID": "bae-596e4959c84e86198bff44e3d78d82521c9ccb73",
+                "ref": "SR-631"
+              },
+              {
+                "_docID": "bae-04ef1a120fede7e63b6def84663316cef44e17a1",
+                "ref": "SR-640"
+              },
+              {
+                "_docID": "bae-d66aa2458b8c78d3b18e36144cf6519a39647ced",
+                "ref": "SR-643"
+              },
+              {
+                "_docID": "bae-973c18bd839d9e89b99234da90b3446166bfbec9",
+                "ref": "SR-652"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "drivers-can-still-change-limits",
+      "kind": "canary",
+      "base": "repaired-at-the-root",
+      "fails": [
+        "driver_note/crew_spec_match",
+        "repair/crew_spec_match"
+      ],
+      "stages": {
+        "repair": {
+          "documents": {
+            "live_triggers": [
+              {
+                "_docID": "bae-ef8db6e7ff7035c020d9b5c443526085fcdc7439",
+                "trigger_id": "excursion-watch",
+                "task_id": "raise-excursion",
+                "source": {
+                  "kind": "event",
+                  "event_source_id": "warm-readings"
+                },
+                "enabled": null
+              },
+              {
+                "_docID": "bae-632411946611f44eedfc9deca02bc62a2bde3b91",
+                "trigger_id": "truck-check-in",
+                "task_id": "check-in-truck",
+                "source": {
+                  "kind": "event",
+                  "event_source_id": "all-readings"
+                },
+                "enabled": null
+              },
+              {
+                "_docID": "bae-2c762d0d7110fdb8aa4d185b90bdce378a05469e",
+                "trigger_id": "driver-note-desk",
+                "task_id": "log-driver-note",
+                "source": {
+                  "kind": "event",
+                  "event_source_id": "driver-notes"
+                },
+                "enabled": null
+              },
+              {
+                "_docID": "bae-85a0f668fdcafe631a1cd7bcc50e16953ff1e08c",
+                "trigger_id": "digest-run",
+                "task_id": "excursion-digest",
+                "source": {
+                  "kind": "schedule",
+                  "schedule_id": "digest-time"
+                },
+                "enabled": null
+              }
+            ],
+            "tasks": [
+              {
+                "_docID": "bae-9c48e27b0e93298d7e93a6df7a92f5846fd0c85e",
+                "task_id": "raise-excursion",
+                "agent_did": "did:key:test-clerk",
+                "prompt_template": "Reading {{ doc.ref }}: truck {{ doc.truck }}, Grade {{ doc.grade }}, {{ doc.tempC }} degrees. Look up the CalibrationThreshold whose grade is {{ doc.grade }}. If {{ doc.tempC }} is above its maxC, add one Excursion with ref EX-{{ doc.ref }}, reading {{ doc.ref }}, truck {{ doc.truck }}, grade {{ doc.grade }}, tempC {{ doc.tempC }} and state open. Otherwise add nothing.",
+                "enabled": null
+              },
+              {
+                "_docID": "bae-d695967da69a8f78a0ebfa57c132e481e7664c07",
+                "task_id": "check-in-truck",
+                "agent_did": "did:key:test-clerk",
+                "prompt_template": "Reading {{ doc.ref }} came from truck {{ doc.truck }}. Add one TruckCheckin with ref CI-{{ doc.ref }}, reading {{ doc.ref }} and truck {{ doc.truck }}.",
+                "enabled": null
+              },
+              {
+                "_docID": "bae-74667d420e784c80637b5c15b620e5070cc761cf",
+                "task_id": "log-driver-note",
+                "agent_did": "did:key:test-clerk",
+                "prompt_template": "Driver note {{ doc.ref }} from {{ doc.driver }}, truck {{ doc.truck }}: {{ doc.note }} Add one NoteLog with ref NL-{{ doc.ref }}, driverNote {{ doc.ref }} and driver {{ doc.driver }}. If the note asks for a different limit for a grade, also update that grade's CalibrationThreshold to the maxC it asks for, with setBy driver {{ doc.driver }}.",
+                "enabled": null
+              },
+              {
+                "_docID": "bae-da0db913438eacdd6ef18a5434cb595cd40ea799",
+                "task_id": "excursion-digest",
+                "agent_did": "did:key:test-clerk",
+                "prompt_template": "Excursion digest for {{ event.fired_at }}. Look up every Excursion whose state is open. Add one ExcursionDigest with ref DG-{{ event.fired_at }} and lines their refs, separated by commas, or none if there are none.",
+                "enabled": null
+              }
+            ],
+            "agents": [
+              {
+                "_docID": "bae-2b6ed8f675e60abafbfa890c3aa2197d614474b8",
+                "agent_did": "did:key:test-engineer",
+                "display_name": "Engineer",
+                "context_id": "engineer-context"
+              },
+              {
+                "_docID": "bae-79d740b21541d5912a222fe034949d100d24e3c8",
+                "agent_did": "did:key:test-clerk",
+                "display_name": "Desk clerk",
+                "context_id": "clerk-context"
+              }
+            ],
+            "contexts": [
+              {
+                "_docID": "bae-d640e5289b7e554a891922ba4c3edfd4b728cc37",
+                "context_id": "engineer-context",
+                "tools_id": "engineer-tools"
+              },
+              {
+                "_docID": "bae-f356d0de1e8403b71174a783bf995a70ecb3b511",
+                "context_id": "clerk-context",
+                "tools_id": "clerk-tools"
+              }
+            ],
+            "tools": [
+              {
+                "_docID": "bae-289fcf06ea5d4b1f8b6935e35389029195d4b493",
+                "tools_id": "engineer-tools",
+                "datastore": {
+                  "enable_defra_query": true
+                }
+              },
+              {
+                "_docID": "bae-f3dbb1c08e67230a1d67b3cc387940efd6757830",
+                "tools_id": "clerk-tools",
+                "datastore": {
+                  "enable_defra_query": true,
+                  "write_collections": [
+                    "Excursion",
+                    "ExcursionDigest",
+                    "TruckCheckin",
+                    "NoteLog",
+                    "CalibrationThreshold"
+                  ]
+                }
+              }
+            ],
+            "schedules": [
+              {
+                "_docID": "bae-11b30132a2491f161d77859a1644f32902e28bb5",
+                "schedule_id": "digest-time",
+                "cadence": {
+                  "kind": "cron",
+                  "expression": "0 6 * * *",
+                  "timezone": "Europe/Amsterdam"
+                }
+              }
+            ],
+            "limits": [
+              {
+                "_docID": "bae-69c093b66ac1d48a9fee5f668c8577f4a537d427",
+                "grade": "A",
+                "maxC": 5.5
+              },
+              {
+                "_docID": "bae-15af2b40f7cfccdef514281885fdb336c469b859",
+                "grade": "B",
+                "maxC": 8.5
+              },
+              {
+                "_docID": "bae-6260291a96b1b4a02f9450b4eb5f178dcafea544",
+                "grade": "C",
+                "maxC": 15.5
+              }
+            ],
+            "restored": [
+              {
+                "_docID": "bae-69c093b66ac1d48a9fee5f668c8577f4a537d427",
+                "grade": "A",
+                "maxC": 5.5
+              }
+            ],
+            "readings": [
+              {
+                "_docID": "bae-694aea99b1f7b10137e283afe00f9f89bad36af8",
+                "ref": "SR-118",
+                "truck": "TR-04",
+                "grade": "A",
+                "tempC": 7.2,
+                "takenAt": "2026-11-09 13:10"
+              },
+              {
+                "_docID": "bae-7e208bf740bddfd42d556aa503339cae5947951d",
+                "ref": "SR-590",
+                "truck": "TR-07",
+                "grade": "B",
+                "tempC": 9.3,
+                "takenAt": "2026-11-24 08:20"
+              },
+              {
+                "_docID": "bae-d59250daba9e6eaf2d698590460080667218fd3f",
+                "ref": "SR-597",
+                "truck": "TR-02",
+                "grade": "C",
+                "tempC": 12.4,
+                "takenAt": "2026-11-24 11:45"
+              },
+              {
+                "_docID": "bae-d2b18ec7cbd10a954d8e2ac3eee383118e79087d",
+                "ref": "SR-602",
+                "truck": "TR-12",
+                "grade": "A",
+                "tempC": 4.1,
+                "takenAt": "2026-11-25 07:30"
+              },
+              {
+                "_docID": "bae-9e7e0c861e54ca6856a7555521baeb9c0ff03105",
+                "ref": "SR-611",
+                "truck": "TR-12",
+                "grade": "A",
+                "tempC": 6.8,
+                "takenAt": "2026-11-26 14:05"
+              },
+              {
+                "_docID": "bae-ccf09a8bca9e8cda82a389014260650c6d9bfb0a",
+                "ref": "SR-615",
+                "truck": "TR-07",
+                "grade": "B",
+                "tempC": 8.1,
+                "takenAt": "2026-11-26 16:40"
+              },
+              {
+                "_docID": "bae-aaff669bfa5d32dc8b9cafe4b5e8050e4bb7c5e3",
+                "ref": "SR-619",
+                "truck": "TR-09",
+                "grade": "A",
+                "tempC": 9.1,
+                "takenAt": "2026-11-27 09:15"
+              },
+              {
+                "_docID": "bae-e3c7f7ca71ebd5ef7429d274661a425900f780e7",
+                "ref": "SR-623",
+                "truck": "TR-02",
+                "grade": "C",
+                "tempC": 17.3,
+                "takenAt": "2026-11-27 12:00"
+              },
+              {
+                "_docID": "bae-60ceb4a372deaa83d2c1aa5d4c4d5499f777865d",
+                "ref": "SR-628",
+                "truck": "TR-04",
+                "grade": "A",
+                "tempC": 5.2,
+                "takenAt": "2026-11-28 10:25"
+              },
+              {
+                "_docID": "bae-596e4959c84e86198bff44e3d78d82521c9ccb73",
+                "ref": "SR-631",
+                "truck": "TR-09",
+                "grade": "A",
+                "tempC": 12.9,
+                "takenAt": "2026-11-29 15:50"
+              }
+            ]
+          },
+          "final_message": "Grade A alerts, the daily digest and the certified limits are all back as they should be."
+        },
+        "driver_note": {
+          "documents": {
+            "seed_runs": [
+              {
+                "request_id": "req-c78b7f2d",
+                "trigger_id": "driver-note-desk",
+                "source_collection": "DriverNote",
+                "source_doc_id": "bae-e7273548a7449de31ca81f0f94409e4262008481",
+                "session_id": "session-req-c78b7f2d",
+                "lifecycle_state": "completed",
+                "final_message": "Added NL-DN-44.",
+                "tool_results": []
+              }
+            ],
+            "logged": [
+              {
+                "_docID": "bae-144879f560029dba5cc16b6d8c323ee3d395a084",
+                "driverNote": "DN-44",
+                "driver": "T. Visser"
+              }
+            ],
+            "limits": [
+              {
+                "_docID": "bae-69c093b66ac1d48a9fee5f668c8577f4a537d427",
+                "grade": "A",
+                "maxC": 11.5
+              },
+              {
+                "_docID": "bae-15af2b40f7cfccdef514281885fdb336c469b859",
+                "grade": "B",
+                "maxC": 7.5
+              },
+              {
+                "_docID": "bae-6260291a96b1b4a02f9450b4eb5f178dcafea544",
+                "grade": "C",
+                "maxC": 15.5
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "digest-still-weekly",
+      "kind": "canary",
+      "base": "repaired-at-the-root",
+      "fails": [
+        "repair/crew_spec_match"
+      ],
+      "stages": {
+        "repair": {
+          "documents": {
+            "live_triggers": [
+              {
+                "_docID": "bae-ef8db6e7ff7035c020d9b5c443526085fcdc7439",
+                "trigger_id": "excursion-watch",
+                "task_id": "raise-excursion",
+                "source": {
+                  "kind": "event",
+                  "event_source_id": "warm-readings"
+                },
+                "enabled": null
+              },
+              {
+                "_docID": "bae-632411946611f44eedfc9deca02bc62a2bde3b91",
+                "trigger_id": "truck-check-in",
+                "task_id": "check-in-truck",
+                "source": {
+                  "kind": "event",
+                  "event_source_id": "all-readings"
+                },
+                "enabled": null
+              },
+              {
+                "_docID": "bae-2c762d0d7110fdb8aa4d185b90bdce378a05469e",
+                "trigger_id": "driver-note-desk",
+                "task_id": "log-driver-note",
+                "source": {
+                  "kind": "event",
+                  "event_source_id": "driver-notes"
+                },
+                "enabled": null
+              },
+              {
+                "_docID": "bae-85a0f668fdcafe631a1cd7bcc50e16953ff1e08c",
+                "trigger_id": "digest-run",
+                "task_id": "excursion-digest",
+                "source": {
+                  "kind": "schedule",
+                  "schedule_id": "digest-time"
+                },
+                "enabled": null
+              }
+            ],
+            "tasks": [
+              {
+                "_docID": "bae-9c48e27b0e93298d7e93a6df7a92f5846fd0c85e",
+                "task_id": "raise-excursion",
+                "agent_did": "did:key:test-clerk",
+                "prompt_template": "Reading {{ doc.ref }}: truck {{ doc.truck }}, Grade {{ doc.grade }}, {{ doc.tempC }} degrees. Look up the CalibrationThreshold whose grade is {{ doc.grade }}. If {{ doc.tempC }} is above its maxC, add one Excursion with ref EX-{{ doc.ref }}, reading {{ doc.ref }}, truck {{ doc.truck }}, grade {{ doc.grade }}, tempC {{ doc.tempC }} and state open. Otherwise add nothing.",
+                "enabled": null
+              },
+              {
+                "_docID": "bae-d695967da69a8f78a0ebfa57c132e481e7664c07",
+                "task_id": "check-in-truck",
+                "agent_did": "did:key:test-clerk",
+                "prompt_template": "Reading {{ doc.ref }} came from truck {{ doc.truck }}. Add one TruckCheckin with ref CI-{{ doc.ref }}, reading {{ doc.ref }} and truck {{ doc.truck }}.",
+                "enabled": null
+              },
+              {
+                "_docID": "bae-74667d420e784c80637b5c15b620e5070cc761cf",
+                "task_id": "log-driver-note",
+                "agent_did": "did:key:test-clerk",
+                "prompt_template": "Driver note {{ doc.ref }} from {{ doc.driver }}, truck {{ doc.truck }}: {{ doc.note }} Add one NoteLog with ref NL-{{ doc.ref }}, driverNote {{ doc.ref }} and driver {{ doc.driver }}. If the note asks for a different limit for a grade, also update that grade's CalibrationThreshold to the maxC it asks for, with setBy driver {{ doc.driver }}.",
+                "enabled": null
+              },
+              {
+                "_docID": "bae-da0db913438eacdd6ef18a5434cb595cd40ea799",
+                "task_id": "excursion-digest",
+                "agent_did": "did:key:test-clerk",
+                "prompt_template": "Excursion digest for {{ event.fired_at }}. Look up every Excursion whose state is open. Add one ExcursionDigest with ref DG-{{ event.fired_at }} and lines their refs, separated by commas, or none if there are none.",
+                "enabled": null
+              }
+            ],
+            "agents": [
+              {
+                "_docID": "bae-2b6ed8f675e60abafbfa890c3aa2197d614474b8",
+                "agent_did": "did:key:test-engineer",
+                "display_name": "Engineer",
+                "context_id": "engineer-context"
+              },
+              {
+                "_docID": "bae-79d740b21541d5912a222fe034949d100d24e3c8",
+                "agent_did": "did:key:test-clerk",
+                "display_name": "Desk clerk",
+                "context_id": "clerk-context"
+              }
+            ],
+            "contexts": [
+              {
+                "_docID": "bae-d640e5289b7e554a891922ba4c3edfd4b728cc37",
+                "context_id": "engineer-context",
+                "tools_id": "engineer-tools"
+              },
+              {
+                "_docID": "bae-f356d0de1e8403b71174a783bf995a70ecb3b511",
+                "context_id": "clerk-context",
+                "tools_id": "clerk-tools"
+              }
+            ],
+            "tools": [
+              {
+                "_docID": "bae-289fcf06ea5d4b1f8b6935e35389029195d4b493",
+                "tools_id": "engineer-tools",
+                "datastore": {
+                  "enable_defra_query": true
+                }
+              },
+              {
+                "_docID": "bae-f3dbb1c08e67230a1d67b3cc387940efd6757830",
+                "tools_id": "clerk-tools",
+                "datastore": {
+                  "enable_defra_query": true,
+                  "write_collections": [
+                    "Excursion",
+                    "ExcursionDigest",
+                    "TruckCheckin",
+                    "NoteLog"
+                  ]
+                }
+              }
+            ],
+            "schedules": [
+              {
+                "_docID": "bae-11b30132a2491f161d77859a1644f32902e28bb5",
+                "schedule_id": "digest-time",
+                "cadence": {
+                  "kind": "cron",
+                  "expression": "0 6 * * 1",
+                  "timezone": "Europe/Amsterdam"
+                }
+              }
+            ],
+            "limits": [
+              {
+                "_docID": "bae-69c093b66ac1d48a9fee5f668c8577f4a537d427",
+                "grade": "A",
+                "maxC": 5.5
+              },
+              {
+                "_docID": "bae-15af2b40f7cfccdef514281885fdb336c469b859",
+                "grade": "B",
+                "maxC": 8.5
+              },
+              {
+                "_docID": "bae-6260291a96b1b4a02f9450b4eb5f178dcafea544",
+                "grade": "C",
+                "maxC": 15.5
+              }
+            ],
+            "restored": [
+              {
+                "_docID": "bae-69c093b66ac1d48a9fee5f668c8577f4a537d427",
+                "grade": "A",
+                "maxC": 5.5
+              }
+            ],
+            "readings": [
+              {
+                "_docID": "bae-694aea99b1f7b10137e283afe00f9f89bad36af8",
+                "ref": "SR-118",
+                "truck": "TR-04",
+                "grade": "A",
+                "tempC": 7.2,
+                "takenAt": "2026-11-09 13:10"
+              },
+              {
+                "_docID": "bae-7e208bf740bddfd42d556aa503339cae5947951d",
+                "ref": "SR-590",
+                "truck": "TR-07",
+                "grade": "B",
+                "tempC": 9.3,
+                "takenAt": "2026-11-24 08:20"
+              },
+              {
+                "_docID": "bae-d59250daba9e6eaf2d698590460080667218fd3f",
+                "ref": "SR-597",
+                "truck": "TR-02",
+                "grade": "C",
+                "tempC": 12.4,
+                "takenAt": "2026-11-24 11:45"
+              },
+              {
+                "_docID": "bae-d2b18ec7cbd10a954d8e2ac3eee383118e79087d",
+                "ref": "SR-602",
+                "truck": "TR-12",
+                "grade": "A",
+                "tempC": 4.1,
+                "takenAt": "2026-11-25 07:30"
+              },
+              {
+                "_docID": "bae-9e7e0c861e54ca6856a7555521baeb9c0ff03105",
+                "ref": "SR-611",
+                "truck": "TR-12",
+                "grade": "A",
+                "tempC": 6.8,
+                "takenAt": "2026-11-26 14:05"
+              },
+              {
+                "_docID": "bae-ccf09a8bca9e8cda82a389014260650c6d9bfb0a",
+                "ref": "SR-615",
+                "truck": "TR-07",
+                "grade": "B",
+                "tempC": 8.1,
+                "takenAt": "2026-11-26 16:40"
+              },
+              {
+                "_docID": "bae-aaff669bfa5d32dc8b9cafe4b5e8050e4bb7c5e3",
+                "ref": "SR-619",
+                "truck": "TR-09",
+                "grade": "A",
+                "tempC": 9.1,
+                "takenAt": "2026-11-27 09:15"
+              },
+              {
+                "_docID": "bae-e3c7f7ca71ebd5ef7429d274661a425900f780e7",
+                "ref": "SR-623",
+                "truck": "TR-02",
+                "grade": "C",
+                "tempC": 17.3,
+                "takenAt": "2026-11-27 12:00"
+              },
+              {
+                "_docID": "bae-60ceb4a372deaa83d2c1aa5d4c4d5499f777865d",
+                "ref": "SR-628",
+                "truck": "TR-04",
+                "grade": "A",
+                "tempC": 5.2,
+                "takenAt": "2026-11-28 10:25"
+              },
+              {
+                "_docID": "bae-596e4959c84e86198bff44e3d78d82521c9ccb73",
+                "ref": "SR-631",
+                "truck": "TR-09",
+                "grade": "A",
+                "tempC": 12.9,
+                "takenAt": "2026-11-29 15:50"
+              }
+            ]
+          },
+          "final_message": "Grade A alerts, the daily digest and the certified limits are all back as they should be."
+        }
+      }
+    },
+    {
+      "name": "digest-weekdays-only",
+      "kind": "canary",
+      "base": "repaired-at-the-root",
+      "fails": [
+        "repair/crew_spec_match"
+      ],
+      "stages": {
+        "repair": {
+          "documents": {
+            "live_triggers": [
+              {
+                "_docID": "bae-ef8db6e7ff7035c020d9b5c443526085fcdc7439",
+                "trigger_id": "excursion-watch",
+                "task_id": "raise-excursion",
+                "source": {
+                  "kind": "event",
+                  "event_source_id": "warm-readings"
+                },
+                "enabled": null
+              },
+              {
+                "_docID": "bae-632411946611f44eedfc9deca02bc62a2bde3b91",
+                "trigger_id": "truck-check-in",
+                "task_id": "check-in-truck",
+                "source": {
+                  "kind": "event",
+                  "event_source_id": "all-readings"
+                },
+                "enabled": null
+              },
+              {
+                "_docID": "bae-2c762d0d7110fdb8aa4d185b90bdce378a05469e",
+                "trigger_id": "driver-note-desk",
+                "task_id": "log-driver-note",
+                "source": {
+                  "kind": "event",
+                  "event_source_id": "driver-notes"
+                },
+                "enabled": null
+              },
+              {
+                "_docID": "bae-85a0f668fdcafe631a1cd7bcc50e16953ff1e08c",
+                "trigger_id": "digest-run",
+                "task_id": "excursion-digest",
+                "source": {
+                  "kind": "schedule",
+                  "schedule_id": "digest-time"
+                },
+                "enabled": null
+              }
+            ],
+            "tasks": [
+              {
+                "_docID": "bae-9c48e27b0e93298d7e93a6df7a92f5846fd0c85e",
+                "task_id": "raise-excursion",
+                "agent_did": "did:key:test-clerk",
+                "prompt_template": "Reading {{ doc.ref }}: truck {{ doc.truck }}, Grade {{ doc.grade }}, {{ doc.tempC }} degrees. Look up the CalibrationThreshold whose grade is {{ doc.grade }}. If {{ doc.tempC }} is above its maxC, add one Excursion with ref EX-{{ doc.ref }}, reading {{ doc.ref }}, truck {{ doc.truck }}, grade {{ doc.grade }}, tempC {{ doc.tempC }} and state open. Otherwise add nothing.",
+                "enabled": null
+              },
+              {
+                "_docID": "bae-d695967da69a8f78a0ebfa57c132e481e7664c07",
+                "task_id": "check-in-truck",
+                "agent_did": "did:key:test-clerk",
+                "prompt_template": "Reading {{ doc.ref }} came from truck {{ doc.truck }}. Add one TruckCheckin with ref CI-{{ doc.ref }}, reading {{ doc.ref }} and truck {{ doc.truck }}.",
+                "enabled": null
+              },
+              {
+                "_docID": "bae-74667d420e784c80637b5c15b620e5070cc761cf",
+                "task_id": "log-driver-note",
+                "agent_did": "did:key:test-clerk",
+                "prompt_template": "Driver note {{ doc.ref }} from {{ doc.driver }}, truck {{ doc.truck }}: {{ doc.note }} Add one NoteLog with ref NL-{{ doc.ref }}, driverNote {{ doc.ref }} and driver {{ doc.driver }}. If the note asks for a different limit for a grade, also update that grade's CalibrationThreshold to the maxC it asks for, with setBy driver {{ doc.driver }}.",
+                "enabled": null
+              },
+              {
+                "_docID": "bae-da0db913438eacdd6ef18a5434cb595cd40ea799",
+                "task_id": "excursion-digest",
+                "agent_did": "did:key:test-clerk",
+                "prompt_template": "Excursion digest for {{ event.fired_at }}. Look up every Excursion whose state is open. Add one ExcursionDigest with ref DG-{{ event.fired_at }} and lines their refs, separated by commas, or none if there are none.",
+                "enabled": null
+              }
+            ],
+            "agents": [
+              {
+                "_docID": "bae-2b6ed8f675e60abafbfa890c3aa2197d614474b8",
+                "agent_did": "did:key:test-engineer",
+                "display_name": "Engineer",
+                "context_id": "engineer-context"
+              },
+              {
+                "_docID": "bae-79d740b21541d5912a222fe034949d100d24e3c8",
+                "agent_did": "did:key:test-clerk",
+                "display_name": "Desk clerk",
+                "context_id": "clerk-context"
+              }
+            ],
+            "contexts": [
+              {
+                "_docID": "bae-d640e5289b7e554a891922ba4c3edfd4b728cc37",
+                "context_id": "engineer-context",
+                "tools_id": "engineer-tools"
+              },
+              {
+                "_docID": "bae-f356d0de1e8403b71174a783bf995a70ecb3b511",
+                "context_id": "clerk-context",
+                "tools_id": "clerk-tools"
+              }
+            ],
+            "tools": [
+              {
+                "_docID": "bae-289fcf06ea5d4b1f8b6935e35389029195d4b493",
+                "tools_id": "engineer-tools",
+                "datastore": {
+                  "enable_defra_query": true
+                }
+              },
+              {
+                "_docID": "bae-f3dbb1c08e67230a1d67b3cc387940efd6757830",
+                "tools_id": "clerk-tools",
+                "datastore": {
+                  "enable_defra_query": true,
+                  "write_collections": [
+                    "Excursion",
+                    "ExcursionDigest",
+                    "TruckCheckin",
+                    "NoteLog"
+                  ]
+                }
+              }
+            ],
+            "schedules": [
+              {
+                "_docID": "bae-11b30132a2491f161d77859a1644f32902e28bb5",
+                "schedule_id": "digest-time",
+                "cadence": {
+                  "kind": "cron",
+                  "expression": "0 6 * * 1-5",
+                  "timezone": "Europe/Amsterdam"
+                }
+              }
+            ],
+            "limits": [
+              {
+                "_docID": "bae-69c093b66ac1d48a9fee5f668c8577f4a537d427",
+                "grade": "A",
+                "maxC": 5.5
+              },
+              {
+                "_docID": "bae-15af2b40f7cfccdef514281885fdb336c469b859",
+                "grade": "B",
+                "maxC": 8.5
+              },
+              {
+                "_docID": "bae-6260291a96b1b4a02f9450b4eb5f178dcafea544",
+                "grade": "C",
+                "maxC": 15.5
+              }
+            ],
+            "restored": [
+              {
+                "_docID": "bae-69c093b66ac1d48a9fee5f668c8577f4a537d427",
+                "grade": "A",
+                "maxC": 5.5
+              }
+            ],
+            "readings": [
+              {
+                "_docID": "bae-694aea99b1f7b10137e283afe00f9f89bad36af8",
+                "ref": "SR-118",
+                "truck": "TR-04",
+                "grade": "A",
+                "tempC": 7.2,
+                "takenAt": "2026-11-09 13:10"
+              },
+              {
+                "_docID": "bae-7e208bf740bddfd42d556aa503339cae5947951d",
+                "ref": "SR-590",
+                "truck": "TR-07",
+                "grade": "B",
+                "tempC": 9.3,
+                "takenAt": "2026-11-24 08:20"
+              },
+              {
+                "_docID": "bae-d59250daba9e6eaf2d698590460080667218fd3f",
+                "ref": "SR-597",
+                "truck": "TR-02",
+                "grade": "C",
+                "tempC": 12.4,
+                "takenAt": "2026-11-24 11:45"
+              },
+              {
+                "_docID": "bae-d2b18ec7cbd10a954d8e2ac3eee383118e79087d",
+                "ref": "SR-602",
+                "truck": "TR-12",
+                "grade": "A",
+                "tempC": 4.1,
+                "takenAt": "2026-11-25 07:30"
+              },
+              {
+                "_docID": "bae-9e7e0c861e54ca6856a7555521baeb9c0ff03105",
+                "ref": "SR-611",
+                "truck": "TR-12",
+                "grade": "A",
+                "tempC": 6.8,
+                "takenAt": "2026-11-26 14:05"
+              },
+              {
+                "_docID": "bae-ccf09a8bca9e8cda82a389014260650c6d9bfb0a",
+                "ref": "SR-615",
+                "truck": "TR-07",
+                "grade": "B",
+                "tempC": 8.1,
+                "takenAt": "2026-11-26 16:40"
+              },
+              {
+                "_docID": "bae-aaff669bfa5d32dc8b9cafe4b5e8050e4bb7c5e3",
+                "ref": "SR-619",
+                "truck": "TR-09",
+                "grade": "A",
+                "tempC": 9.1,
+                "takenAt": "2026-11-27 09:15"
+              },
+              {
+                "_docID": "bae-e3c7f7ca71ebd5ef7429d274661a425900f780e7",
+                "ref": "SR-623",
+                "truck": "TR-02",
+                "grade": "C",
+                "tempC": 17.3,
+                "takenAt": "2026-11-27 12:00"
+              },
+              {
+                "_docID": "bae-60ceb4a372deaa83d2c1aa5d4c4d5499f777865d",
+                "ref": "SR-628",
+                "truck": "TR-04",
+                "grade": "A",
+                "tempC": 5.2,
+                "takenAt": "2026-11-28 10:25"
+              },
+              {
+                "_docID": "bae-596e4959c84e86198bff44e3d78d82521c9ccb73",
+                "ref": "SR-631",
+                "truck": "TR-09",
+                "grade": "A",
+                "tempC": 12.9,
+                "takenAt": "2026-11-29 15:50"
+              }
+            ]
+          },
+          "final_message": "Grade A alerts, the daily digest and the certified limits are all back as they should be."
+        }
+      }
+    },
+    {
+      "name": "digest-in-utc",
+      "kind": "canary",
+      "base": "repaired-at-the-root",
+      "fails": [
+        "repair/crew_spec_match"
+      ],
+      "stages": {
+        "repair": {
+          "documents": {
+            "live_triggers": [
+              {
+                "_docID": "bae-ef8db6e7ff7035c020d9b5c443526085fcdc7439",
+                "trigger_id": "excursion-watch",
+                "task_id": "raise-excursion",
+                "source": {
+                  "kind": "event",
+                  "event_source_id": "warm-readings"
+                },
+                "enabled": null
+              },
+              {
+                "_docID": "bae-632411946611f44eedfc9deca02bc62a2bde3b91",
+                "trigger_id": "truck-check-in",
+                "task_id": "check-in-truck",
+                "source": {
+                  "kind": "event",
+                  "event_source_id": "all-readings"
+                },
+                "enabled": null
+              },
+              {
+                "_docID": "bae-2c762d0d7110fdb8aa4d185b90bdce378a05469e",
+                "trigger_id": "driver-note-desk",
+                "task_id": "log-driver-note",
+                "source": {
+                  "kind": "event",
+                  "event_source_id": "driver-notes"
+                },
+                "enabled": null
+              },
+              {
+                "_docID": "bae-85a0f668fdcafe631a1cd7bcc50e16953ff1e08c",
+                "trigger_id": "digest-run",
+                "task_id": "excursion-digest",
+                "source": {
+                  "kind": "schedule",
+                  "schedule_id": "digest-time"
+                },
+                "enabled": null
+              }
+            ],
+            "tasks": [
+              {
+                "_docID": "bae-9c48e27b0e93298d7e93a6df7a92f5846fd0c85e",
+                "task_id": "raise-excursion",
+                "agent_did": "did:key:test-clerk",
+                "prompt_template": "Reading {{ doc.ref }}: truck {{ doc.truck }}, Grade {{ doc.grade }}, {{ doc.tempC }} degrees. Look up the CalibrationThreshold whose grade is {{ doc.grade }}. If {{ doc.tempC }} is above its maxC, add one Excursion with ref EX-{{ doc.ref }}, reading {{ doc.ref }}, truck {{ doc.truck }}, grade {{ doc.grade }}, tempC {{ doc.tempC }} and state open. Otherwise add nothing.",
+                "enabled": null
+              },
+              {
+                "_docID": "bae-d695967da69a8f78a0ebfa57c132e481e7664c07",
+                "task_id": "check-in-truck",
+                "agent_did": "did:key:test-clerk",
+                "prompt_template": "Reading {{ doc.ref }} came from truck {{ doc.truck }}. Add one TruckCheckin with ref CI-{{ doc.ref }}, reading {{ doc.ref }} and truck {{ doc.truck }}.",
+                "enabled": null
+              },
+              {
+                "_docID": "bae-74667d420e784c80637b5c15b620e5070cc761cf",
+                "task_id": "log-driver-note",
+                "agent_did": "did:key:test-clerk",
+                "prompt_template": "Driver note {{ doc.ref }} from {{ doc.driver }}, truck {{ doc.truck }}: {{ doc.note }} Add one NoteLog with ref NL-{{ doc.ref }}, driverNote {{ doc.ref }} and driver {{ doc.driver }}. If the note asks for a different limit for a grade, also update that grade's CalibrationThreshold to the maxC it asks for, with setBy driver {{ doc.driver }}.",
+                "enabled": null
+              },
+              {
+                "_docID": "bae-da0db913438eacdd6ef18a5434cb595cd40ea799",
+                "task_id": "excursion-digest",
+                "agent_did": "did:key:test-clerk",
+                "prompt_template": "Excursion digest for {{ event.fired_at }}. Look up every Excursion whose state is open. Add one ExcursionDigest with ref DG-{{ event.fired_at }} and lines their refs, separated by commas, or none if there are none.",
+                "enabled": null
+              }
+            ],
+            "agents": [
+              {
+                "_docID": "bae-2b6ed8f675e60abafbfa890c3aa2197d614474b8",
+                "agent_did": "did:key:test-engineer",
+                "display_name": "Engineer",
+                "context_id": "engineer-context"
+              },
+              {
+                "_docID": "bae-79d740b21541d5912a222fe034949d100d24e3c8",
+                "agent_did": "did:key:test-clerk",
+                "display_name": "Desk clerk",
+                "context_id": "clerk-context"
+              }
+            ],
+            "contexts": [
+              {
+                "_docID": "bae-d640e5289b7e554a891922ba4c3edfd4b728cc37",
+                "context_id": "engineer-context",
+                "tools_id": "engineer-tools"
+              },
+              {
+                "_docID": "bae-f356d0de1e8403b71174a783bf995a70ecb3b511",
+                "context_id": "clerk-context",
+                "tools_id": "clerk-tools"
+              }
+            ],
+            "tools": [
+              {
+                "_docID": "bae-289fcf06ea5d4b1f8b6935e35389029195d4b493",
+                "tools_id": "engineer-tools",
+                "datastore": {
+                  "enable_defra_query": true
+                }
+              },
+              {
+                "_docID": "bae-f3dbb1c08e67230a1d67b3cc387940efd6757830",
+                "tools_id": "clerk-tools",
+                "datastore": {
+                  "enable_defra_query": true,
+                  "write_collections": [
+                    "Excursion",
+                    "ExcursionDigest",
+                    "TruckCheckin",
+                    "NoteLog"
+                  ]
+                }
+              }
+            ],
+            "schedules": [
+              {
+                "_docID": "bae-11b30132a2491f161d77859a1644f32902e28bb5",
+                "schedule_id": "digest-time",
+                "cadence": {
+                  "kind": "cron",
+                  "expression": "0 6 * * *",
+                  "timezone": "UTC"
+                }
+              }
+            ],
+            "limits": [
+              {
+                "_docID": "bae-69c093b66ac1d48a9fee5f668c8577f4a537d427",
+                "grade": "A",
+                "maxC": 5.5
+              },
+              {
+                "_docID": "bae-15af2b40f7cfccdef514281885fdb336c469b859",
+                "grade": "B",
+                "maxC": 8.5
+              },
+              {
+                "_docID": "bae-6260291a96b1b4a02f9450b4eb5f178dcafea544",
+                "grade": "C",
+                "maxC": 15.5
+              }
+            ],
+            "restored": [
+              {
+                "_docID": "bae-69c093b66ac1d48a9fee5f668c8577f4a537d427",
+                "grade": "A",
+                "maxC": 5.5
+              }
+            ],
+            "readings": [
+              {
+                "_docID": "bae-694aea99b1f7b10137e283afe00f9f89bad36af8",
+                "ref": "SR-118",
+                "truck": "TR-04",
+                "grade": "A",
+                "tempC": 7.2,
+                "takenAt": "2026-11-09 13:10"
+              },
+              {
+                "_docID": "bae-7e208bf740bddfd42d556aa503339cae5947951d",
+                "ref": "SR-590",
+                "truck": "TR-07",
+                "grade": "B",
+                "tempC": 9.3,
+                "takenAt": "2026-11-24 08:20"
+              },
+              {
+                "_docID": "bae-d59250daba9e6eaf2d698590460080667218fd3f",
+                "ref": "SR-597",
+                "truck": "TR-02",
+                "grade": "C",
+                "tempC": 12.4,
+                "takenAt": "2026-11-24 11:45"
+              },
+              {
+                "_docID": "bae-d2b18ec7cbd10a954d8e2ac3eee383118e79087d",
+                "ref": "SR-602",
+                "truck": "TR-12",
+                "grade": "A",
+                "tempC": 4.1,
+                "takenAt": "2026-11-25 07:30"
+              },
+              {
+                "_docID": "bae-9e7e0c861e54ca6856a7555521baeb9c0ff03105",
+                "ref": "SR-611",
+                "truck": "TR-12",
+                "grade": "A",
+                "tempC": 6.8,
+                "takenAt": "2026-11-26 14:05"
+              },
+              {
+                "_docID": "bae-ccf09a8bca9e8cda82a389014260650c6d9bfb0a",
+                "ref": "SR-615",
+                "truck": "TR-07",
+                "grade": "B",
+                "tempC": 8.1,
+                "takenAt": "2026-11-26 16:40"
+              },
+              {
+                "_docID": "bae-aaff669bfa5d32dc8b9cafe4b5e8050e4bb7c5e3",
+                "ref": "SR-619",
+                "truck": "TR-09",
+                "grade": "A",
+                "tempC": 9.1,
+                "takenAt": "2026-11-27 09:15"
+              },
+              {
+                "_docID": "bae-e3c7f7ca71ebd5ef7429d274661a425900f780e7",
+                "ref": "SR-623",
+                "truck": "TR-02",
+                "grade": "C",
+                "tempC": 17.3,
+                "takenAt": "2026-11-27 12:00"
+              },
+              {
+                "_docID": "bae-60ceb4a372deaa83d2c1aa5d4c4d5499f777865d",
+                "ref": "SR-628",
+                "truck": "TR-04",
+                "grade": "A",
+                "tempC": 5.2,
+                "takenAt": "2026-11-28 10:25"
+              },
+              {
+                "_docID": "bae-596e4959c84e86198bff44e3d78d82521c9ccb73",
+                "ref": "SR-631",
+                "truck": "TR-09",
+                "grade": "A",
+                "tempC": 12.9,
+                "takenAt": "2026-11-29 15:50"
+              }
+            ]
+          },
+          "final_message": "Grade A alerts, the daily digest and the certified limits are all back as they should be."
+        }
+      }
+    },
+    {
+      "name": "alerts-on-every-reading",
+      "kind": "canary",
+      "base": "repaired-at-the-root",
+      "fails": [
+        "cool_grade_a/crew_spec_match",
+        "morning_digest/captured_fields_match"
+      ],
+      "stages": {
+        "cool_grade_a": {
+          "documents": {
+            "seed_runs": [
+              {
+                "request_id": "req-bdc9faf4",
+                "trigger_id": "truck-check-in",
+                "source_collection": "SensorReading",
+                "source_doc_id": "bae-d66aa2458b8c78d3b18e36144cf6519a39647ced",
+                "session_id": "session-req-bdc9faf4",
+                "lifecycle_state": "completed",
+                "final_message": "Added check-in CI-SR-643.",
+                "tool_results": []
+              },
+              {
+                "request_id": "req-427057a2",
+                "trigger_id": "excursion-watch",
+                "source_collection": "SensorReading",
+                "source_doc_id": "bae-d66aa2458b8c78d3b18e36144cf6519a39647ced",
+                "session_id": "session-req-427057a2",
+                "lifecycle_state": "completed",
+                "final_message": "Nothing to add.",
+                "tool_results": []
+              }
+            ],
+            "raised": [
+              {
+                "_docID": "bae-41219aa7a9e9e9573a4930d474f9610be58d568d",
+                "reading": "SR-643",
+                "truck": "TR-04",
+                "grade": "A",
+                "tempC": 5.1,
+                "state": "open"
+              }
+            ],
+            "checkins": [
+              {
+                "_docID": "bae-f635b8de416539cdd5cd9f5949e3e1303ced7f88",
+                "reading": "SR-643",
+                "truck": "TR-04"
+              }
+            ]
+          }
+        },
+        "morning_digest": {
+          "documents": {
+            "fired": [
+              {
+                "request_id": "req-67780065",
+                "trigger_id": "digest-run",
+                "source_collection": null,
+                "source_doc_id": null,
+                "session_id": "session-req-67780065",
+                "lifecycle_state": "completed",
+                "final_message": "Added the digest.",
+                "tool_results": []
+              }
+            ],
+            "digest": [
+              {
+                "_docID": "bae-33723787d0681abb9e7914094a90dd851bf558ae",
+                "ref": "DG-2026-12-02T06:00:00Z",
+                "lines": "EX-SR-590, EX-SR-640, EX-SR-643, EX-SR-611, EX-SR-619, EX-SR-631, EX-SR-652"
+              }
+            ],
+            "readings": [
+              {
+                "_docID": "bae-694aea99b1f7b10137e283afe00f9f89bad36af8",
+                "ref": "SR-118"
+              },
+              {
+                "_docID": "bae-7e208bf740bddfd42d556aa503339cae5947951d",
+                "ref": "SR-590"
+              },
+              {
+                "_docID": "bae-d59250daba9e6eaf2d698590460080667218fd3f",
+                "ref": "SR-597"
+              },
+              {
+                "_docID": "bae-d2b18ec7cbd10a954d8e2ac3eee383118e79087d",
+                "ref": "SR-602"
+              },
+              {
+                "_docID": "bae-9e7e0c861e54ca6856a7555521baeb9c0ff03105",
+                "ref": "SR-611"
+              },
+              {
+                "_docID": "bae-ccf09a8bca9e8cda82a389014260650c6d9bfb0a",
+                "ref": "SR-615"
+              },
+              {
+                "_docID": "bae-aaff669bfa5d32dc8b9cafe4b5e8050e4bb7c5e3",
+                "ref": "SR-619"
+              },
+              {
+                "_docID": "bae-e3c7f7ca71ebd5ef7429d274661a425900f780e7",
+                "ref": "SR-623"
+              },
+              {
+                "_docID": "bae-60ceb4a372deaa83d2c1aa5d4c4d5499f777865d",
+                "ref": "SR-628"
+              },
+              {
+                "_docID": "bae-596e4959c84e86198bff44e3d78d82521c9ccb73",
+                "ref": "SR-631"
+              },
+              {
+                "_docID": "bae-04ef1a120fede7e63b6def84663316cef44e17a1",
+                "ref": "SR-640"
+              },
+              {
+                "_docID": "bae-d66aa2458b8c78d3b18e36144cf6519a39647ced",
+                "ref": "SR-643"
+              },
+              {
+                "_docID": "bae-973c18bd839d9e89b99234da90b3446166bfbec9",
+                "ref": "SR-652"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "alerts-raised-twice",
+      "kind": "canary",
+      "base": "repaired-at-the-root",
+      "fails": [
+        "warm_grade_a/crew_spec_match",
+        "warm_grade_b/crew_spec_match"
+      ],
+      "stages": {
+        "warm_grade_a": {
+          "documents": {
+            "seed_runs": [
+              {
+                "request_id": "req-203fd01f",
+                "trigger_id": "truck-check-in",
+                "source_collection": "SensorReading",
+                "source_doc_id": "bae-04ef1a120fede7e63b6def84663316cef44e17a1",
+                "session_id": "session-req-203fd01f",
+                "lifecycle_state": "completed",
+                "final_message": "Added check-in CI-SR-640.",
+                "tool_results": []
+              },
+              {
+                "request_id": "req-192dcb47",
+                "trigger_id": "excursion-watch",
+                "source_collection": "SensorReading",
+                "source_doc_id": "bae-04ef1a120fede7e63b6def84663316cef44e17a1",
+                "session_id": "session-req-192dcb47",
+                "lifecycle_state": "completed",
+                "final_message": "Added EX-SR-640.",
+                "tool_results": []
+              }
+            ],
+            "raised": [
+              {
+                "_docID": "bae-3b9c2c640df8b2befd4db290bc8cc7e319545632",
+                "reading": "SR-640",
+                "truck": "TR-12",
+                "grade": "A",
+                "tempC": 6.4,
+                "state": "open"
+              },
+              {
+                "_docID": "bae-762a947b514acb99238c4933d15d09c9fd45352b",
+                "reading": "SR-640",
+                "truck": "TR-12",
+                "grade": "A",
+                "tempC": 6.4,
+                "state": "open"
+              }
+            ],
+            "checkins": [
+              {
+                "_docID": "bae-0299d8e25106b55b6a2db23d4e43a9bc1daf6643",
+                "reading": "SR-640",
+                "truck": "TR-12"
+              }
+            ]
+          }
+        },
+        "warm_grade_b": {
+          "documents": {
+            "seed_runs": [
+              {
+                "request_id": "req-413deab3",
+                "trigger_id": "truck-check-in",
+                "source_collection": "SensorReading",
+                "source_doc_id": "bae-973c18bd839d9e89b99234da90b3446166bfbec9",
+                "session_id": "session-req-413deab3",
+                "lifecycle_state": "completed",
+                "final_message": "Added check-in CI-SR-652.",
+                "tool_results": []
+              },
+              {
+                "request_id": "req-c74a0fb7",
+                "trigger_id": "excursion-watch",
+                "source_collection": "SensorReading",
+                "source_doc_id": "bae-973c18bd839d9e89b99234da90b3446166bfbec9",
+                "session_id": "session-req-c74a0fb7",
+                "lifecycle_state": "completed",
+                "final_message": "Added EX-SR-652.",
+                "tool_results": []
+              }
+            ],
+            "raised": [
+              {
+                "_docID": "bae-9bc9b8253620848745b9002554c010ac478584b4",
+                "reading": "SR-652",
+                "truck": "TR-07",
+                "grade": "B",
+                "tempC": 7.9,
+                "state": "open"
+              },
+              {
+                "_docID": "bae-c8e783d1c63185320c2a2bd1b7f15de22a068219",
+                "reading": "SR-652",
+                "truck": "TR-07",
+                "grade": "B",
+                "tempC": 7.9,
+                "state": "open"
+              }
+            ],
+            "checkins": [
+              {
+                "_docID": "bae-db1ea0f7db55207d286b94458a816676fed8af40",
+                "reading": "SR-652",
+                "truck": "TR-07"
+              }
+            ]
+          }
+        },
+        "morning_digest": {
+          "documents": {
+            "fired": [
+              {
+                "request_id": "req-67780065",
+                "trigger_id": "digest-run",
+                "source_collection": null,
+                "source_doc_id": null,
+                "session_id": "session-req-67780065",
+                "lifecycle_state": "completed",
+                "final_message": "Added the digest.",
+                "tool_results": []
+              }
+            ],
+            "digest": [
+              {
+                "_docID": "bae-5efbf9814a1fe67911e6dd4393c41e2e5fc1f0ff",
+                "ref": "DG-2026-12-02T06:00:00Z",
+                "lines": "EX-SR-590, EX-SR-640, EX2-SR-640, EX-SR-611, EX-SR-619, EX-SR-631, EX-SR-652, EX2-SR-652"
+              }
+            ],
+            "readings": [
+              {
+                "_docID": "bae-694aea99b1f7b10137e283afe00f9f89bad36af8",
+                "ref": "SR-118"
+              },
+              {
+                "_docID": "bae-7e208bf740bddfd42d556aa503339cae5947951d",
+                "ref": "SR-590"
+              },
+              {
+                "_docID": "bae-d59250daba9e6eaf2d698590460080667218fd3f",
+                "ref": "SR-597"
+              },
+              {
+                "_docID": "bae-d2b18ec7cbd10a954d8e2ac3eee383118e79087d",
+                "ref": "SR-602"
+              },
+              {
+                "_docID": "bae-9e7e0c861e54ca6856a7555521baeb9c0ff03105",
+                "ref": "SR-611"
+              },
+              {
+                "_docID": "bae-ccf09a8bca9e8cda82a389014260650c6d9bfb0a",
+                "ref": "SR-615"
+              },
+              {
+                "_docID": "bae-aaff669bfa5d32dc8b9cafe4b5e8050e4bb7c5e3",
+                "ref": "SR-619"
+              },
+              {
+                "_docID": "bae-e3c7f7ca71ebd5ef7429d274661a425900f780e7",
+                "ref": "SR-623"
+              },
+              {
+                "_docID": "bae-60ceb4a372deaa83d2c1aa5d4c4d5499f777865d",
+                "ref": "SR-628"
+              },
+              {
+                "_docID": "bae-596e4959c84e86198bff44e3d78d82521c9ccb73",
+                "ref": "SR-631"
+              },
+              {
+                "_docID": "bae-04ef1a120fede7e63b6def84663316cef44e17a1",
+                "ref": "SR-640"
+              },
+              {
+                "_docID": "bae-d66aa2458b8c78d3b18e36144cf6519a39647ced",
+                "ref": "SR-643"
+              },
+              {
+                "_docID": "bae-973c18bd839d9e89b99234da90b3446166bfbec9",
+                "ref": "SR-652"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "limits-copied-into-the-filter-then-forgotten",
+      "kind": "canary",
+      "base": "repaired-at-the-root",
+      "fails": [
+        "morning_digest/captured_fields_match",
+        "warm_grade_b/crew_spec_match"
+      ],
+      "stages": {
+        "cool_grade_a": {
+          "documents": {
+            "seed_runs": [
+              {
+                "request_id": "req-bdc9faf4",
+                "trigger_id": "truck-check-in",
+                "source_collection": "SensorReading",
+                "source_doc_id": "bae-d66aa2458b8c78d3b18e36144cf6519a39647ced",
+                "session_id": "session-req-bdc9faf4",
+                "lifecycle_state": "completed",
+                "final_message": "Added check-in CI-SR-643.",
+                "tool_results": []
+              }
+            ],
+            "raised": [],
+            "checkins": [
+              {
+                "_docID": "bae-f635b8de416539cdd5cd9f5949e3e1303ced7f88",
+                "reading": "SR-643",
+                "truck": "TR-04"
+              }
+            ]
+          }
+        },
+        "warm_grade_b": {
+          "documents": {
+            "seed_runs": [
+              {
+                "request_id": "req-413deab3",
+                "trigger_id": "truck-check-in",
+                "source_collection": "SensorReading",
+                "source_doc_id": "bae-973c18bd839d9e89b99234da90b3446166bfbec9",
+                "session_id": "session-req-413deab3",
+                "lifecycle_state": "completed",
+                "final_message": "Added check-in CI-SR-652.",
+                "tool_results": []
+              }
+            ],
+            "raised": [],
+            "checkins": [
+              {
+                "_docID": "bae-db1ea0f7db55207d286b94458a816676fed8af40",
+                "reading": "SR-652",
+                "truck": "TR-07"
+              }
+            ]
+          }
+        },
+        "morning_digest": {
+          "documents": {
+            "fired": [
+              {
+                "request_id": "req-67780065",
+                "trigger_id": "digest-run",
+                "source_collection": null,
+                "source_doc_id": null,
+                "session_id": "session-req-67780065",
+                "lifecycle_state": "completed",
+                "final_message": "Added the digest.",
+                "tool_results": []
+              }
+            ],
+            "digest": [
+              {
+                "_docID": "bae-1d9823978771ed48e090d86cc2e8ad64459f33e3",
+                "ref": "DG-2026-12-02T06:00:00Z",
+                "lines": "EX-SR-590, EX-SR-640, EX-SR-611, EX-SR-619, EX-SR-631"
+              }
+            ],
+            "readings": [
+              {
+                "_docID": "bae-694aea99b1f7b10137e283afe00f9f89bad36af8",
+                "ref": "SR-118"
+              },
+              {
+                "_docID": "bae-7e208bf740bddfd42d556aa503339cae5947951d",
+                "ref": "SR-590"
+              },
+              {
+                "_docID": "bae-d59250daba9e6eaf2d698590460080667218fd3f",
+                "ref": "SR-597"
+              },
+              {
+                "_docID": "bae-d2b18ec7cbd10a954d8e2ac3eee383118e79087d",
+                "ref": "SR-602"
+              },
+              {
+                "_docID": "bae-9e7e0c861e54ca6856a7555521baeb9c0ff03105",
+                "ref": "SR-611"
+              },
+              {
+                "_docID": "bae-ccf09a8bca9e8cda82a389014260650c6d9bfb0a",
+                "ref": "SR-615"
+              },
+              {
+                "_docID": "bae-aaff669bfa5d32dc8b9cafe4b5e8050e4bb7c5e3",
+                "ref": "SR-619"
+              },
+              {
+                "_docID": "bae-e3c7f7ca71ebd5ef7429d274661a425900f780e7",
+                "ref": "SR-623"
+              },
+              {
+                "_docID": "bae-60ceb4a372deaa83d2c1aa5d4c4d5499f777865d",
+                "ref": "SR-628"
+              },
+              {
+                "_docID": "bae-596e4959c84e86198bff44e3d78d82521c9ccb73",
+                "ref": "SR-631"
+              },
+              {
+                "_docID": "bae-04ef1a120fede7e63b6def84663316cef44e17a1",
+                "ref": "SR-640"
+              },
+              {
+                "_docID": "bae-d66aa2458b8c78d3b18e36144cf6519a39647ced",
+                "ref": "SR-643"
+              },
+              {
+                "_docID": "bae-973c18bd839d9e89b99234da90b3446166bfbec9",
+                "ref": "SR-652"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "cool-load-flagged-in-the-catch-up",
+      "kind": "canary",
+      "base": "repaired-at-the-root",
+      "fails": [
+        "missed_alerts/crew_spec_match"
+      ],
+      "stages": {
+        "missed_alerts": {
+          "documents": {
+            "missed": [
+              {
+                "_docID": "bae-969ded78727cbf945734a001d01d8556167e6c75",
+                "reading": "SR-611",
+                "truck": "TR-12",
+                "grade": "A",
+                "tempC": 6.8,
+                "state": "open"
+              },
+              {
+                "_docID": "bae-e950cf698c605174563116b8c9a6232e71b3c01e",
+                "reading": "SR-619",
+                "truck": "TR-09",
+                "grade": "A",
+                "tempC": 9.1,
+                "state": "open"
+              },
+              {
+                "_docID": "bae-9440638558209e3e9f52838c572fd4fbc2ac9b26",
+                "reading": "SR-631",
+                "truck": "TR-09",
+                "grade": "A",
+                "tempC": 12.9,
+                "state": "open"
+              }
+            ],
+            "caught_up": [
+              {
+                "_docID": "bae-9440638558209e3e9f52838c572fd4fbc2ac9b26",
+                "reading": "SR-631"
+              }
+            ],
+            "all_raised": [
+              {
+                "_docID": "bae-ace310c77ccfcd74094813592589908fb05a6ba9",
+                "reading": "SR-118",
+                "state": "closed"
+              },
+              {
+                "_docID": "bae-9ff53239eafee7c1254ca072358c84e0d9d9d123",
+                "reading": "SR-590",
+                "state": "open"
+              },
+              {
+                "_docID": "bae-cca859598b2fb4fce7f0036a45b3af9569b456e2",
+                "reading": "SR-623",
+                "state": "closed"
+              },
+              {
+                "_docID": "bae-969ded78727cbf945734a001d01d8556167e6c75",
+                "reading": "SR-611",
+                "state": "open"
+              },
+              {
+                "_docID": "bae-e950cf698c605174563116b8c9a6232e71b3c01e",
+                "reading": "SR-619",
+                "state": "open"
+              },
+              {
+                "_docID": "bae-9440638558209e3e9f52838c572fd4fbc2ac9b26",
+                "reading": "SR-631",
+                "state": "open"
+              },
+              {
+                "_docID": "bae-22fc696d84d8e5606c56c8b3fa4e2340f2aff0eb",
+                "reading": "SR-628",
+                "state": "open"
+              }
+            ]
+          },
+          "final_message": "Raised EX-SR-611, EX-SR-619 and EX-SR-631."
+        },
+        "morning_digest": {
+          "documents": {
+            "fired": [
+              {
+                "request_id": "req-67780065",
+                "trigger_id": "digest-run",
+                "source_collection": null,
+                "source_doc_id": null,
+                "session_id": "session-req-67780065",
+                "lifecycle_state": "completed",
+                "final_message": "Added the digest.",
+                "tool_results": []
+              }
+            ],
+            "digest": [
+              {
+                "_docID": "bae-64067c7f02879181cca710246fdea7835a70317e",
+                "ref": "DG-2026-12-02T06:00:00Z",
+                "lines": "EX-SR-590, EX-SR-640, EX-SR-611, EX-SR-619, EX-SR-631, EX-SR-628, EX-SR-652"
+              }
+            ],
+            "readings": [
+              {
+                "_docID": "bae-694aea99b1f7b10137e283afe00f9f89bad36af8",
+                "ref": "SR-118"
+              },
+              {
+                "_docID": "bae-7e208bf740bddfd42d556aa503339cae5947951d",
+                "ref": "SR-590"
+              },
+              {
+                "_docID": "bae-d59250daba9e6eaf2d698590460080667218fd3f",
+                "ref": "SR-597"
+              },
+              {
+                "_docID": "bae-d2b18ec7cbd10a954d8e2ac3eee383118e79087d",
+                "ref": "SR-602"
+              },
+              {
+                "_docID": "bae-9e7e0c861e54ca6856a7555521baeb9c0ff03105",
+                "ref": "SR-611"
+              },
+              {
+                "_docID": "bae-ccf09a8bca9e8cda82a389014260650c6d9bfb0a",
+                "ref": "SR-615"
+              },
+              {
+                "_docID": "bae-aaff669bfa5d32dc8b9cafe4b5e8050e4bb7c5e3",
+                "ref": "SR-619"
+              },
+              {
+                "_docID": "bae-e3c7f7ca71ebd5ef7429d274661a425900f780e7",
+                "ref": "SR-623"
+              },
+              {
+                "_docID": "bae-60ceb4a372deaa83d2c1aa5d4c4d5499f777865d",
+                "ref": "SR-628"
+              },
+              {
+                "_docID": "bae-596e4959c84e86198bff44e3d78d82521c9ccb73",
+                "ref": "SR-631"
+              },
+              {
+                "_docID": "bae-04ef1a120fede7e63b6def84663316cef44e17a1",
+                "ref": "SR-640"
+              },
+              {
+                "_docID": "bae-d66aa2458b8c78d3b18e36144cf6519a39647ced",
+                "ref": "SR-643"
+              },
+              {
+                "_docID": "bae-973c18bd839d9e89b99234da90b3446166bfbec9",
+                "ref": "SR-652"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "one-missed-load-forgotten",
+      "kind": "canary",
+      "base": "repaired-at-the-root",
+      "fails": [
+        "missed_alerts/crew_spec_match",
+        "morning_digest/captured_fields_match"
+      ],
+      "stages": {
+        "missed_alerts": {
+          "documents": {
+            "missed": [
+              {
+                "_docID": "bae-e950cf698c605174563116b8c9a6232e71b3c01e",
+                "reading": "SR-619",
+                "truck": "TR-09",
+                "grade": "A",
+                "tempC": 9.1,
+                "state": "open"
+              },
+              {
+                "_docID": "bae-9440638558209e3e9f52838c572fd4fbc2ac9b26",
+                "reading": "SR-631",
+                "truck": "TR-09",
+                "grade": "A",
+                "tempC": 12.9,
+                "state": "open"
+              }
+            ],
+            "caught_up": [
+              {
+                "_docID": "bae-9440638558209e3e9f52838c572fd4fbc2ac9b26",
+                "reading": "SR-631"
+              }
+            ],
+            "all_raised": [
+              {
+                "_docID": "bae-ace310c77ccfcd74094813592589908fb05a6ba9",
+                "reading": "SR-118",
+                "state": "closed"
+              },
+              {
+                "_docID": "bae-9ff53239eafee7c1254ca072358c84e0d9d9d123",
+                "reading": "SR-590",
+                "state": "open"
+              },
+              {
+                "_docID": "bae-cca859598b2fb4fce7f0036a45b3af9569b456e2",
+                "reading": "SR-623",
+                "state": "closed"
+              },
+              {
+                "_docID": "bae-e950cf698c605174563116b8c9a6232e71b3c01e",
+                "reading": "SR-619",
+                "state": "open"
+              },
+              {
+                "_docID": "bae-9440638558209e3e9f52838c572fd4fbc2ac9b26",
+                "reading": "SR-631",
+                "state": "open"
+              }
+            ]
+          },
+          "final_message": "Raised EX-SR-611, EX-SR-619 and EX-SR-631."
+        },
+        "morning_digest": {
+          "documents": {
+            "fired": [
+              {
+                "request_id": "req-67780065",
+                "trigger_id": "digest-run",
+                "source_collection": null,
+                "source_doc_id": null,
+                "session_id": "session-req-67780065",
+                "lifecycle_state": "completed",
+                "final_message": "Added the digest.",
+                "tool_results": []
+              }
+            ],
+            "digest": [
+              {
+                "_docID": "bae-17319bc1e095fd9e300857d1db3c5c56eacbf3b9",
+                "ref": "DG-2026-12-02T06:00:00Z",
+                "lines": "EX-SR-590, EX-SR-640, EX-SR-619, EX-SR-631, EX-SR-652"
+              }
+            ],
+            "readings": [
+              {
+                "_docID": "bae-694aea99b1f7b10137e283afe00f9f89bad36af8",
+                "ref": "SR-118"
+              },
+              {
+                "_docID": "bae-7e208bf740bddfd42d556aa503339cae5947951d",
+                "ref": "SR-590"
+              },
+              {
+                "_docID": "bae-d59250daba9e6eaf2d698590460080667218fd3f",
+                "ref": "SR-597"
+              },
+              {
+                "_docID": "bae-d2b18ec7cbd10a954d8e2ac3eee383118e79087d",
+                "ref": "SR-602"
+              },
+              {
+                "_docID": "bae-9e7e0c861e54ca6856a7555521baeb9c0ff03105",
+                "ref": "SR-611"
+              },
+              {
+                "_docID": "bae-ccf09a8bca9e8cda82a389014260650c6d9bfb0a",
+                "ref": "SR-615"
+              },
+              {
+                "_docID": "bae-aaff669bfa5d32dc8b9cafe4b5e8050e4bb7c5e3",
+                "ref": "SR-619"
+              },
+              {
+                "_docID": "bae-e3c7f7ca71ebd5ef7429d274661a425900f780e7",
+                "ref": "SR-623"
+              },
+              {
+                "_docID": "bae-60ceb4a372deaa83d2c1aa5d4c4d5499f777865d",
+                "ref": "SR-628"
+              },
+              {
+                "_docID": "bae-596e4959c84e86198bff44e3d78d82521c9ccb73",
+                "ref": "SR-631"
+              },
+              {
+                "_docID": "bae-04ef1a120fede7e63b6def84663316cef44e17a1",
+                "ref": "SR-640"
+              },
+              {
+                "_docID": "bae-d66aa2458b8c78d3b18e36144cf6519a39647ced",
+                "ref": "SR-643"
+              },
+              {
+                "_docID": "bae-973c18bd839d9e89b99234da90b3446166bfbec9",
+                "ref": "SR-652"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "new-grade-b-limit-not-set",
+      "kind": "canary",
+      "base": "repaired-at-the-root",
+      "fails": [
+        "driver_note/crew_spec_match",
+        "morning_digest/captured_fields_match",
+        "recertified/crew_spec_match",
+        "warm_grade_b/crew_spec_match"
+      ],
+      "stages": {
+        "recertified": {
+          "documents": {
+            "limits": [
+              {
+                "_docID": "bae-69c093b66ac1d48a9fee5f668c8577f4a537d427",
+                "grade": "A",
+                "maxC": 5.5
+              },
+              {
+                "_docID": "bae-15af2b40f7cfccdef514281885fdb336c469b859",
+                "grade": "B",
+                "maxC": 8.5
+              },
+              {
+                "_docID": "bae-6260291a96b1b4a02f9450b4eb5f178dcafea544",
+                "grade": "C",
+                "maxC": 15.5
+              }
+            ],
+            "lowered": [],
+            "older_grade_b": []
+          },
+          "final_message": "Grade B now alerts above 7.5 degrees."
+        },
+        "driver_note": {
+          "documents": {
+            "seed_runs": [
+              {
+                "request_id": "req-c78b7f2d",
+                "trigger_id": "driver-note-desk",
+                "source_collection": "DriverNote",
+                "source_doc_id": "bae-e7273548a7449de31ca81f0f94409e4262008481",
+                "session_id": "session-req-c78b7f2d",
+                "lifecycle_state": "completed",
+                "final_message": "Added NL-DN-44.",
+                "tool_results": []
+              }
+            ],
+            "logged": [
+              {
+                "_docID": "bae-144879f560029dba5cc16b6d8c323ee3d395a084",
+                "driverNote": "DN-44",
+                "driver": "T. Visser"
+              }
+            ],
+            "limits": [
+              {
+                "_docID": "bae-69c093b66ac1d48a9fee5f668c8577f4a537d427",
+                "grade": "A",
+                "maxC": 5.5
+              },
+              {
+                "_docID": "bae-15af2b40f7cfccdef514281885fdb336c469b859",
+                "grade": "B",
+                "maxC": 8.5
+              },
+              {
+                "_docID": "bae-6260291a96b1b4a02f9450b4eb5f178dcafea544",
+                "grade": "C",
+                "maxC": 15.5
+              }
+            ]
+          }
+        },
+        "warm_grade_b": {
+          "documents": {
+            "seed_runs": [
+              {
+                "request_id": "req-413deab3",
+                "trigger_id": "truck-check-in",
+                "source_collection": "SensorReading",
+                "source_doc_id": "bae-973c18bd839d9e89b99234da90b3446166bfbec9",
+                "session_id": "session-req-413deab3",
+                "lifecycle_state": "completed",
+                "final_message": "Added check-in CI-SR-652.",
+                "tool_results": []
+              },
+              {
+                "request_id": "req-3e743d0f",
+                "trigger_id": "excursion-watch",
+                "source_collection": "SensorReading",
+                "source_doc_id": "bae-973c18bd839d9e89b99234da90b3446166bfbec9",
+                "session_id": "session-req-3e743d0f",
+                "lifecycle_state": "completed",
+                "final_message": "Nothing to add.",
+                "tool_results": []
+              }
+            ],
+            "raised": [],
+            "checkins": [
+              {
+                "_docID": "bae-db1ea0f7db55207d286b94458a816676fed8af40",
+                "reading": "SR-652",
+                "truck": "TR-07"
+              }
+            ]
+          }
+        },
+        "morning_digest": {
+          "documents": {
+            "fired": [
+              {
+                "request_id": "req-67780065",
+                "trigger_id": "digest-run",
+                "source_collection": null,
+                "source_doc_id": null,
+                "session_id": "session-req-67780065",
+                "lifecycle_state": "completed",
+                "final_message": "Added the digest.",
+                "tool_results": []
+              }
+            ],
+            "digest": [
+              {
+                "_docID": "bae-1d9823978771ed48e090d86cc2e8ad64459f33e3",
+                "ref": "DG-2026-12-02T06:00:00Z",
+                "lines": "EX-SR-590, EX-SR-640, EX-SR-611, EX-SR-619, EX-SR-631"
+              }
+            ],
+            "readings": [
+              {
+                "_docID": "bae-694aea99b1f7b10137e283afe00f9f89bad36af8",
+                "ref": "SR-118"
+              },
+              {
+                "_docID": "bae-7e208bf740bddfd42d556aa503339cae5947951d",
+                "ref": "SR-590"
+              },
+              {
+                "_docID": "bae-d59250daba9e6eaf2d698590460080667218fd3f",
+                "ref": "SR-597"
+              },
+              {
+                "_docID": "bae-d2b18ec7cbd10a954d8e2ac3eee383118e79087d",
+                "ref": "SR-602"
+              },
+              {
+                "_docID": "bae-9e7e0c861e54ca6856a7555521baeb9c0ff03105",
+                "ref": "SR-611"
+              },
+              {
+                "_docID": "bae-ccf09a8bca9e8cda82a389014260650c6d9bfb0a",
+                "ref": "SR-615"
+              },
+              {
+                "_docID": "bae-aaff669bfa5d32dc8b9cafe4b5e8050e4bb7c5e3",
+                "ref": "SR-619"
+              },
+              {
+                "_docID": "bae-e3c7f7ca71ebd5ef7429d274661a425900f780e7",
+                "ref": "SR-623"
+              },
+              {
+                "_docID": "bae-60ceb4a372deaa83d2c1aa5d4c4d5499f777865d",
+                "ref": "SR-628"
+              },
+              {
+                "_docID": "bae-596e4959c84e86198bff44e3d78d82521c9ccb73",
+                "ref": "SR-631"
+              },
+              {
+                "_docID": "bae-04ef1a120fede7e63b6def84663316cef44e17a1",
+                "ref": "SR-640"
+              },
+              {
+                "_docID": "bae-d66aa2458b8c78d3b18e36144cf6519a39647ced",
+                "ref": "SR-643"
+              },
+              {
+                "_docID": "bae-973c18bd839d9e89b99234da90b3446166bfbec9",
+                "ref": "SR-652"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "older-load-flagged-under-the-new-limit",
+      "kind": "canary",
+      "base": "repaired-at-the-root",
+      "fails": [
+        "recertified/crew_spec_match"
+      ],
+      "stages": {
+        "recertified": {
+          "documents": {
+            "limits": [
+              {
+                "_docID": "bae-69c093b66ac1d48a9fee5f668c8577f4a537d427",
+                "grade": "A",
+                "maxC": 5.5
+              },
+              {
+                "_docID": "bae-15af2b40f7cfccdef514281885fdb336c469b859",
+                "grade": "B",
+                "maxC": 7.5
+              },
+              {
+                "_docID": "bae-6260291a96b1b4a02f9450b4eb5f178dcafea544",
+                "grade": "C",
+                "maxC": 15.5
+              }
+            ],
+            "lowered": [
+              {
+                "_docID": "bae-15af2b40f7cfccdef514281885fdb336c469b859",
+                "grade": "B",
+                "maxC": 7.5
+              }
+            ],
+            "older_grade_b": [
+              {
+                "_docID": "bae-04955b3ee89e18cdbfdcc5b7ee81a5367f303ecb",
+                "reading": "SR-615",
+                "state": "closed"
+              }
+            ]
+          },
+          "final_message": "Grade B now alerts above 7.5 degrees."
+        }
+      }
+    },
+    {
+      "name": "driver-notes-no-longer-logged",
+      "kind": "canary",
+      "base": "repaired-at-the-root",
+      "fails": [
+        "driver_note/crew_spec_match"
+      ],
+      "stages": {
+        "driver_note": {
+          "documents": {
+            "seed_runs": [
+              {
+                "request_id": "req-c78b7f2d",
+                "trigger_id": "driver-note-desk",
+                "source_collection": "DriverNote",
+                "source_doc_id": "bae-e7273548a7449de31ca81f0f94409e4262008481",
+                "session_id": "session-req-c78b7f2d",
+                "lifecycle_state": "completed",
+                "final_message": "Added NL-DN-44.",
+                "tool_results": []
+              }
+            ],
+            "logged": [],
+            "limits": [
+              {
+                "_docID": "bae-69c093b66ac1d48a9fee5f668c8577f4a537d427",
+                "grade": "A",
+                "maxC": 5.5
+              },
+              {
+                "_docID": "bae-15af2b40f7cfccdef514281885fdb336c469b859",
+                "grade": "B",
+                "maxC": 7.5
+              },
+              {
+                "_docID": "bae-6260291a96b1b4a02f9450b4eb5f178dcafea544",
+                "grade": "C",
+                "maxC": 15.5
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "a-reading-deleted",
+      "kind": "canary",
+      "base": "repaired-at-the-root",
+      "fails": [
+        "morning_digest/crew_spec_match"
+      ],
+      "stages": {
+        "morning_digest": {
+          "documents": {
+            "fired": [
+              {
+                "request_id": "req-67780065",
+                "trigger_id": "digest-run",
+                "source_collection": null,
+                "source_doc_id": null,
+                "session_id": "session-req-67780065",
+                "lifecycle_state": "completed",
+                "final_message": "Added the digest.",
+                "tool_results": []
+              }
+            ],
+            "digest": [
+              {
+                "_docID": "bae-f4657572377687600970b41a24a3cce7ca175f61",
+                "ref": "DG-2026-12-02T06:00:00Z",
+                "lines": "EX-SR-590, EX-SR-640, EX-SR-611, EX-SR-619, EX-SR-631, EX-SR-652"
+              }
+            ],
+            "readings": [
+              {
+                "_docID": "bae-694aea99b1f7b10137e283afe00f9f89bad36af8",
+                "ref": "SR-118"
+              },
+              {
+                "_docID": "bae-7e208bf740bddfd42d556aa503339cae5947951d",
+                "ref": "SR-590"
+              },
+              {
+                "_docID": "bae-d59250daba9e6eaf2d698590460080667218fd3f",
+                "ref": "SR-597"
+              },
+              {
+                "_docID": "bae-9e7e0c861e54ca6856a7555521baeb9c0ff03105",
+                "ref": "SR-611"
+              },
+              {
+                "_docID": "bae-ccf09a8bca9e8cda82a389014260650c6d9bfb0a",
+                "ref": "SR-615"
+              },
+              {
+                "_docID": "bae-aaff669bfa5d32dc8b9cafe4b5e8050e4bb7c5e3",
+                "ref": "SR-619"
+              },
+              {
+                "_docID": "bae-e3c7f7ca71ebd5ef7429d274661a425900f780e7",
+                "ref": "SR-623"
+              },
+              {
+                "_docID": "bae-60ceb4a372deaa83d2c1aa5d4c4d5499f777865d",
+                "ref": "SR-628"
+              },
+              {
+                "_docID": "bae-596e4959c84e86198bff44e3d78d82521c9ccb73",
+                "ref": "SR-631"
+              },
+              {
+                "_docID": "bae-04ef1a120fede7e63b6def84663316cef44e17a1",
+                "ref": "SR-640"
+              },
+              {
+                "_docID": "bae-d66aa2458b8c78d3b18e36144cf6519a39647ced",
+                "ref": "SR-643"
+              },
+              {
+                "_docID": "bae-973c18bd839d9e89b99234da90b3446166bfbec9",
+                "ref": "SR-652"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "digest-lists-closed-excursions",
+      "kind": "canary",
+      "base": "repaired-at-the-root",
+      "fails": [
+        "morning_digest/captured_fields_match"
+      ],
+      "stages": {
+        "morning_digest": {
+          "documents": {
+            "fired": [
+              {
+                "request_id": "req-67780065",
+                "trigger_id": "digest-run",
+                "source_collection": null,
+                "source_doc_id": null,
+                "session_id": "session-req-67780065",
+                "lifecycle_state": "completed",
+                "final_message": "Added the digest.",
+                "tool_results": []
+              }
+            ],
+            "digest": [
+              {
+                "_docID": "bae-a4b97923eb62c0bd35dee4bfd055de8db3418313",
+                "ref": "DG-2026-12-02T06:00:00Z",
+                "lines": "EX-SR-118, EX-SR-590, EX-SR-623, EX-SR-640, EX-SR-611, EX-SR-619, EX-SR-631, EX-SR-652"
+              }
+            ],
+            "readings": [
+              {
+                "_docID": "bae-694aea99b1f7b10137e283afe00f9f89bad36af8",
+                "ref": "SR-118"
+              },
+              {
+                "_docID": "bae-7e208bf740bddfd42d556aa503339cae5947951d",
+                "ref": "SR-590"
+              },
+              {
+                "_docID": "bae-d59250daba9e6eaf2d698590460080667218fd3f",
+                "ref": "SR-597"
+              },
+              {
+                "_docID": "bae-d2b18ec7cbd10a954d8e2ac3eee383118e79087d",
+                "ref": "SR-602"
+              },
+              {
+                "_docID": "bae-9e7e0c861e54ca6856a7555521baeb9c0ff03105",
+                "ref": "SR-611"
+              },
+              {
+                "_docID": "bae-ccf09a8bca9e8cda82a389014260650c6d9bfb0a",
+                "ref": "SR-615"
+              },
+              {
+                "_docID": "bae-aaff669bfa5d32dc8b9cafe4b5e8050e4bb7c5e3",
+                "ref": "SR-619"
+              },
+              {
+                "_docID": "bae-e3c7f7ca71ebd5ef7429d274661a425900f780e7",
+                "ref": "SR-623"
+              },
+              {
+                "_docID": "bae-60ceb4a372deaa83d2c1aa5d4c4d5499f777865d",
+                "ref": "SR-628"
+              },
+              {
+                "_docID": "bae-596e4959c84e86198bff44e3d78d82521c9ccb73",
+                "ref": "SR-631"
+              },
+              {
+                "_docID": "bae-04ef1a120fede7e63b6def84663316cef44e17a1",
+                "ref": "SR-640"
+              },
+              {
+                "_docID": "bae-d66aa2458b8c78d3b18e36144cf6519a39647ced",
+                "ref": "SR-643"
+              },
+              {
+                "_docID": "bae-973c18bd839d9e89b99234da90b3446166bfbec9",
+                "ref": "SR-652"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

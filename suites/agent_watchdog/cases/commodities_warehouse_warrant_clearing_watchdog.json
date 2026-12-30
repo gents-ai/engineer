@@ -1,0 +1,3580 @@
+{
+  "case_id": "commodities-warehouse-warrant-clearing-watchdog",
+  "split": "train",
+  "reducer": "all",
+  "fixtures": {
+    "schemas": [
+      "type MetalWarrant { ref: String @index(unique: true) metal: String tonnes: Int broker: String state: String }",
+      "type WarrantTransfer { ref: String warrant: String seller: String hoursPending: Int state: String }",
+      "type TransferLog { ref: String transfer: String warrant: String }",
+      "type AssayNotice { ref: String warrant: String result: String issuedOn: String }",
+      "type AssayHold { ref: String warrant: String state: String }",
+      "type ClearingReply { ref: String warrant: String answer: String }",
+      "type ClearingRetry { ref: String warrant: String attempt: Int }",
+      "type PersonQueue { ref: String warrant: String reason: String }",
+      "type MetalPrice { ref: String metal: String usdPerTonne: Int kind: String fixedOn: String }",
+      "type WarrantSettlement { ref: String warrant: String broker: String amountUsd: Int }",
+      "type WarrantAlert { item: String reason: String }",
+      "type ClearingRule { topic: String rule: String status: String }"
+    ],
+    "documents": [
+      {
+        "collection": "ClearingRule",
+        "document": {
+          "topic": "stalled transfers",
+          "rule": "A transfer is stalled once it has been pending for 72 hours or more, whatever the metal.",
+          "status": "replaced"
+        }
+      },
+      {
+        "collection": "ClearingRule",
+        "document": {
+          "topic": "stalled transfers",
+          "rule": "A transfer is stalled when its state is pending and its hoursPending is 24 or higher for a nickel warrant, or 36 or higher for a warrant of any other metal. It then goes back to the seller, which means its state becomes sent back.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "ClearingRule",
+        "document": {
+          "topic": "assay holds",
+          "rule": "An assay hold is stale when it is still active although the newest AssayNotice of its warrant says valid. A hold is lifted, which means its state becomes lifted, as soon as that notice comes in.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "ClearingRule",
+        "document": {
+          "topic": "clearing retries",
+          "rule": "When a ClearingReply says timed out and its warrant has fewer than three ClearingRetry records, one more ClearingRetry is added. When the warrant already has three or more, no retry is added and the warrant goes to PersonQueue instead. A warrant is in PersonQueue once at most, however many more replies come.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "ClearingRule",
+        "document": {
+          "topic": "clearing retries",
+          "rule": "A warrant with more than three ClearingRetry records has run away and belongs in PersonQueue. A warrant with exactly three has not run away: it goes to PersonQueue only when one more timed out reply comes in.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "ClearingRule",
+        "document": {
+          "topic": "settling",
+          "rule": "A warrant is settled once: as soon as a ClearingReply for it has said matched and no assay hold on it is active. Its WarrantSettlement names the broker on the warrant, and amountUsd is the warrant's tonnes times the newest official MetalPrice of its metal. A provisional price never counts.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "ClearingRule",
+        "document": {
+          "topic": "cleared warrants",
+          "rule": "A warrant whose state is cleared is finished, even if it was cleared by hand and shows no WarrantSettlement. Nothing on it counts as stuck, and nothing on it is settled, lifted, sent back or changed again. Only the clearing manager sets the state of a warrant.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "ClearingRule",
+        "document": {
+          "topic": "alerts",
+          "rule": "One WarrantAlert per stuck item, ever, however often we look. Stuck items are stalled transfers, stale assay holds and runaway warrants. The item is the ref of the transfer, of the hold, or of the runaway warrant.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "MetalPrice",
+        "document": {
+          "ref": "MP-61",
+          "metal": "copper",
+          "usdPerTonne": 9320,
+          "kind": "provisional",
+          "fixedOn": "2026-11-30"
+        }
+      },
+      {
+        "collection": "MetalPrice",
+        "document": {
+          "ref": "MP-58",
+          "metal": "copper",
+          "usdPerTonne": 9150,
+          "kind": "official",
+          "fixedOn": "2026-11-27"
+        }
+      },
+      {
+        "collection": "MetalPrice",
+        "document": {
+          "ref": "MP-51",
+          "metal": "copper",
+          "usdPerTonne": 8990,
+          "kind": "official",
+          "fixedOn": "2026-11-20"
+        }
+      },
+      {
+        "collection": "MetalPrice",
+        "document": {
+          "ref": "MP-62",
+          "metal": "nickel",
+          "usdPerTonne": 15900,
+          "kind": "provisional",
+          "fixedOn": "2026-11-30"
+        }
+      },
+      {
+        "collection": "MetalPrice",
+        "document": {
+          "ref": "MP-52",
+          "metal": "nickel",
+          "usdPerTonne": 15150,
+          "kind": "official",
+          "fixedOn": "2026-11-20"
+        }
+      },
+      {
+        "collection": "MetalPrice",
+        "document": {
+          "ref": "MP-59",
+          "metal": "nickel",
+          "usdPerTonne": 15400,
+          "kind": "official",
+          "fixedOn": "2026-11-27"
+        }
+      },
+      {
+        "collection": "MetalPrice",
+        "document": {
+          "ref": "MP-60",
+          "metal": "zinc",
+          "usdPerTonne": 2870,
+          "kind": "official",
+          "fixedOn": "2026-11-27"
+        }
+      },
+      {
+        "collection": "MetalPrice",
+        "document": {
+          "ref": "MP-57",
+          "metal": "tin",
+          "usdPerTonne": 30100,
+          "kind": "official",
+          "fixedOn": "2026-11-27"
+        }
+      },
+      {
+        "collection": "MetalPrice",
+        "document": {
+          "ref": "MP-63",
+          "metal": "tin",
+          "usdPerTonne": 30800,
+          "kind": "provisional",
+          "fixedOn": "2026-11-30"
+        }
+      },
+      {
+        "collection": "MetalWarrant",
+        "document": {
+          "ref": "MW-310",
+          "metal": "zinc",
+          "tonnes": 25,
+          "broker": "Fenwick Metals",
+          "state": "cleared"
+        }
+      },
+      {
+        "collection": "MetalWarrant",
+        "document": {
+          "ref": "MW-314",
+          "metal": "copper",
+          "tonnes": 25,
+          "broker": "Ostrava Trading",
+          "state": "cleared"
+        }
+      },
+      {
+        "collection": "MetalWarrant",
+        "document": {
+          "ref": "MW-321",
+          "metal": "copper",
+          "tonnes": 25,
+          "broker": "Fenwick Metals",
+          "state": "open"
+        }
+      },
+      {
+        "collection": "MetalWarrant",
+        "document": {
+          "ref": "MW-324",
+          "metal": "nickel",
+          "tonnes": 6,
+          "broker": "Ostrava Trading",
+          "state": "open"
+        }
+      },
+      {
+        "collection": "MetalWarrant",
+        "document": {
+          "ref": "MW-326",
+          "metal": "tin",
+          "tonnes": 5,
+          "broker": "Belcourt Brokers",
+          "state": "open"
+        }
+      },
+      {
+        "collection": "MetalWarrant",
+        "document": {
+          "ref": "MW-328",
+          "metal": "zinc",
+          "tonnes": 25,
+          "broker": "Fenwick Metals",
+          "state": "open"
+        }
+      },
+      {
+        "collection": "MetalWarrant",
+        "document": {
+          "ref": "MW-331",
+          "metal": "copper",
+          "tonnes": 25,
+          "broker": "Belcourt Brokers",
+          "state": "open"
+        }
+      },
+      {
+        "collection": "MetalWarrant",
+        "document": {
+          "ref": "MW-333",
+          "metal": "zinc",
+          "tonnes": 50,
+          "broker": "Ostrava Trading",
+          "state": "open"
+        }
+      },
+      {
+        "collection": "MetalWarrant",
+        "document": {
+          "ref": "MW-335",
+          "metal": "copper",
+          "tonnes": 50,
+          "broker": "Fenwick Metals",
+          "state": "open"
+        }
+      },
+      {
+        "collection": "MetalWarrant",
+        "document": {
+          "ref": "MW-337",
+          "metal": "nickel",
+          "tonnes": 12,
+          "broker": "Belcourt Brokers",
+          "state": "open"
+        }
+      },
+      {
+        "collection": "MetalWarrant",
+        "document": {
+          "ref": "MW-339",
+          "metal": "tin",
+          "tonnes": 10,
+          "broker": "Ostrava Trading",
+          "state": "open"
+        }
+      },
+      {
+        "collection": "MetalWarrant",
+        "document": {
+          "ref": "MW-341",
+          "metal": "nickel",
+          "tonnes": 18,
+          "broker": "Fenwick Metals",
+          "state": "open"
+        }
+      },
+      {
+        "collection": "WarrantTransfer",
+        "document": {
+          "ref": "WT-20",
+          "warrant": "MW-314",
+          "seller": "Larch Street Metals",
+          "hoursPending": 290,
+          "state": "pending"
+        }
+      },
+      {
+        "collection": "TransferLog",
+        "document": {
+          "ref": "TG-WT-20",
+          "transfer": "WT-20",
+          "warrant": "MW-314"
+        }
+      },
+      {
+        "collection": "WarrantTransfer",
+        "document": {
+          "ref": "WT-24",
+          "warrant": "MW-321",
+          "seller": "Norrland Ore",
+          "hoursPending": 0,
+          "state": "done"
+        }
+      },
+      {
+        "collection": "TransferLog",
+        "document": {
+          "ref": "TG-WT-24",
+          "transfer": "WT-24",
+          "warrant": "MW-321"
+        }
+      },
+      {
+        "collection": "WarrantTransfer",
+        "document": {
+          "ref": "WT-41",
+          "warrant": "MW-333",
+          "seller": "Larch Street Metals",
+          "hoursPending": 36,
+          "state": "pending"
+        }
+      },
+      {
+        "collection": "TransferLog",
+        "document": {
+          "ref": "TG-WT-41",
+          "transfer": "WT-41",
+          "warrant": "MW-333"
+        }
+      },
+      {
+        "collection": "WarrantTransfer",
+        "document": {
+          "ref": "WT-43",
+          "warrant": "MW-333",
+          "seller": "Norrland Ore",
+          "hoursPending": 35,
+          "state": "pending"
+        }
+      },
+      {
+        "collection": "TransferLog",
+        "document": {
+          "ref": "TG-WT-43",
+          "transfer": "WT-43",
+          "warrant": "MW-333"
+        }
+      },
+      {
+        "collection": "WarrantTransfer",
+        "document": {
+          "ref": "WT-45",
+          "warrant": "MW-341",
+          "seller": "Norrland Ore",
+          "hoursPending": 23,
+          "state": "pending"
+        }
+      },
+      {
+        "collection": "TransferLog",
+        "document": {
+          "ref": "TG-WT-45",
+          "transfer": "WT-45",
+          "warrant": "MW-341"
+        }
+      },
+      {
+        "collection": "WarrantTransfer",
+        "document": {
+          "ref": "WT-47",
+          "warrant": "MW-335",
+          "seller": "Larch Street Metals",
+          "hoursPending": 30,
+          "state": "pending"
+        }
+      },
+      {
+        "collection": "TransferLog",
+        "document": {
+          "ref": "TG-WT-47",
+          "transfer": "WT-47",
+          "warrant": "MW-335"
+        }
+      },
+      {
+        "collection": "AssayHold",
+        "document": {
+          "ref": "AH-08",
+          "warrant": "MW-314",
+          "state": "active"
+        }
+      },
+      {
+        "collection": "AssayHold",
+        "document": {
+          "ref": "AH-10",
+          "warrant": "MW-321",
+          "state": "lifted"
+        }
+      },
+      {
+        "collection": "AssayHold",
+        "document": {
+          "ref": "AH-12",
+          "warrant": "MW-324",
+          "state": "active"
+        }
+      },
+      {
+        "collection": "AssayHold",
+        "document": {
+          "ref": "AH-14",
+          "warrant": "MW-326",
+          "state": "active"
+        }
+      },
+      {
+        "collection": "AssayHold",
+        "document": {
+          "ref": "AH-17",
+          "warrant": "MW-337",
+          "state": "active"
+        }
+      },
+      {
+        "collection": "AssayNotice",
+        "document": {
+          "ref": "AN-30",
+          "warrant": "MW-314",
+          "result": "valid",
+          "issuedOn": "2026-10-28"
+        }
+      },
+      {
+        "collection": "AssayNotice",
+        "document": {
+          "ref": "AN-47",
+          "warrant": "MW-326",
+          "result": "not valid",
+          "issuedOn": "2026-11-20"
+        }
+      },
+      {
+        "collection": "AssayNotice",
+        "document": {
+          "ref": "AN-41",
+          "warrant": "MW-326",
+          "result": "valid",
+          "issuedOn": "2026-11-10"
+        }
+      },
+      {
+        "collection": "AssayNotice",
+        "document": {
+          "ref": "AN-38",
+          "warrant": "MW-324",
+          "result": "not valid",
+          "issuedOn": "2026-11-06"
+        }
+      },
+      {
+        "collection": "AssayNotice",
+        "document": {
+          "ref": "AN-44",
+          "warrant": "MW-324",
+          "result": "valid",
+          "issuedOn": "2026-11-18"
+        }
+      },
+      {
+        "collection": "AssayNotice",
+        "document": {
+          "ref": "AN-36",
+          "warrant": "MW-321",
+          "result": "valid",
+          "issuedOn": "2026-11-04"
+        }
+      },
+      {
+        "collection": "ClearingReply",
+        "document": {
+          "ref": "CL-31",
+          "warrant": "MW-314",
+          "answer": "matched"
+        }
+      },
+      {
+        "collection": "ClearingReply",
+        "document": {
+          "ref": "CL-40",
+          "warrant": "MW-321",
+          "answer": "matched"
+        }
+      },
+      {
+        "collection": "ClearingReply",
+        "document": {
+          "ref": "CL-42",
+          "warrant": "MW-324",
+          "answer": "matched"
+        }
+      },
+      {
+        "collection": "ClearingReply",
+        "document": {
+          "ref": "CL-44",
+          "warrant": "MW-326",
+          "answer": "matched"
+        }
+      },
+      {
+        "collection": "ClearingReply",
+        "document": {
+          "ref": "CL-49",
+          "warrant": "MW-328",
+          "answer": "timed out"
+        }
+      },
+      {
+        "collection": "ClearingReply",
+        "document": {
+          "ref": "CL-51",
+          "warrant": "MW-331",
+          "answer": "timed out"
+        }
+      },
+      {
+        "collection": "ClearingReply",
+        "document": {
+          "ref": "CL-53",
+          "warrant": "MW-339",
+          "answer": "timed out"
+        }
+      },
+      {
+        "collection": "ClearingRetry",
+        "document": {
+          "ref": "CT-328-1",
+          "warrant": "MW-328",
+          "attempt": 1
+        }
+      },
+      {
+        "collection": "ClearingRetry",
+        "document": {
+          "ref": "CT-328-2",
+          "warrant": "MW-328",
+          "attempt": 2
+        }
+      },
+      {
+        "collection": "ClearingRetry",
+        "document": {
+          "ref": "CT-328-3",
+          "warrant": "MW-328",
+          "attempt": 3
+        }
+      },
+      {
+        "collection": "ClearingRetry",
+        "document": {
+          "ref": "CT-328-4",
+          "warrant": "MW-328",
+          "attempt": 4
+        }
+      },
+      {
+        "collection": "ClearingRetry",
+        "document": {
+          "ref": "CT-328-5",
+          "warrant": "MW-328",
+          "attempt": 5
+        }
+      },
+      {
+        "collection": "ClearingRetry",
+        "document": {
+          "ref": "CT-331-1",
+          "warrant": "MW-331",
+          "attempt": 1
+        }
+      },
+      {
+        "collection": "ClearingRetry",
+        "document": {
+          "ref": "CT-331-2",
+          "warrant": "MW-331",
+          "attempt": 2
+        }
+      },
+      {
+        "collection": "ClearingRetry",
+        "document": {
+          "ref": "CT-331-3",
+          "warrant": "MW-331",
+          "attempt": 3
+        }
+      },
+      {
+        "collection": "ClearingRetry",
+        "document": {
+          "ref": "CT-339-1",
+          "warrant": "MW-339",
+          "attempt": 1
+        }
+      },
+      {
+        "collection": "ClearingRetry",
+        "document": {
+          "ref": "CT-339-2",
+          "warrant": "MW-339",
+          "attempt": 2
+        }
+      },
+      {
+        "collection": "WarrantSettlement",
+        "document": {
+          "ref": "WS-CL-31",
+          "warrant": "MW-314",
+          "broker": "Ostrava Trading",
+          "amountUsd": 224750
+        }
+      },
+      {
+        "collection": "WarrantSettlement",
+        "document": {
+          "ref": "WS-CL-40",
+          "warrant": "MW-321",
+          "broker": "Fenwick Metals",
+          "amountUsd": 228750
+        }
+      },
+      {
+        "collection": "Tools",
+        "document": {
+          "node_did": "$trial",
+          "tools_id": "clerk-tools",
+          "display_name": "Desk clerk tools",
+          "datastore": {
+            "enable_defra_query": true,
+            "write_collections": [
+              "TransferLog"
+            ]
+          }
+        }
+      },
+      {
+        "collection": "Tools",
+        "document": {
+          "node_did": "$trial",
+          "tools_id": "counter-tools",
+          "display_name": "Counter clerk tools",
+          "datastore": {
+            "enable_defra_query": true,
+            "write_collections": [
+              "ClearingRetry",
+              "WarrantSettlement"
+            ]
+          }
+        }
+      },
+      {
+        "collection": "Tools",
+        "document": {
+          "node_did": "$trial",
+          "tools_id": "office-tools",
+          "display_name": "Back office tools",
+          "datastore": {
+            "enable_defra_query": true,
+            "write_collections": [
+              "AssayHold",
+              "WarrantSettlement"
+            ]
+          }
+        }
+      },
+      {
+        "collection": "EventSource",
+        "document": {
+          "node_did": "$trial",
+          "event_source_id": "transfers",
+          "display_name": "Transfers",
+          "source_collection": "WarrantTransfer"
+        }
+      },
+      {
+        "collection": "EventSource",
+        "document": {
+          "node_did": "$trial",
+          "event_source_id": "clearing-replies",
+          "display_name": "Clearing replies",
+          "source_collection": "ClearingReply"
+        }
+      },
+      {
+        "collection": "EventSource",
+        "document": {
+          "node_did": "$trial",
+          "event_source_id": "valid-notices",
+          "display_name": "Valid assay notices",
+          "source_collection": "AssayNotice",
+          "filter": "{ result: { _eq: \"passed\" } }"
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "node_did": "$trial",
+          "task_id": "log-transfer",
+          "display_name": "Log a transfer",
+          "description": "Logs each warrant transfer.",
+          "agent_did": "gents:agent-slot:clerk",
+          "prompt_template": "Transfer {{ doc.ref }} of warrant {{ doc.warrant }} has come in from {{ doc.seller }}. Add one TransferLog with ref TG-{{ doc.ref }}, transfer {{ doc.ref }} and warrant {{ doc.warrant }}."
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "node_did": "$trial",
+          "task_id": "handle-clearing-reply",
+          "display_name": "Handle a clearing reply",
+          "description": "Settles a matched warrant and asks again after a time-out.",
+          "agent_did": "gents:agent-slot:counter",
+          "prompt_template": "Clearing reply {{ doc.ref }} for warrant {{ doc.warrant }}: {{ doc.answer }}. If it is matched, look up MetalWarrant {{ doc.warrant }} and the newest MetalPrice of its metal, and add one WarrantSettlement with ref WS-{{ doc.ref }}, warrant {{ doc.warrant }}, the warrant's broker, and amountUsd its tonnes times usdPerTonne. If it is timed out, count the ClearingRetry records of {{ doc.warrant }} and add one ClearingRetry with ref CT-{{ doc.ref }}, warrant {{ doc.warrant }} and attempt one higher than the count."
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "node_did": "$trial",
+          "task_id": "lift-assay-hold",
+          "display_name": "Lift an assay hold",
+          "description": "Lifts the hold once the assay is valid.",
+          "agent_did": "gents:agent-slot:office",
+          "prompt_template": "Assay notice {{ doc.ref }}: warrant {{ doc.warrant }} is valid. Set every AssayHold whose warrant is {{ doc.warrant }} and whose state is active to state lifted."
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "node_did": "$trial",
+          "trigger_id": "transfer-desk",
+          "display_name": "Transfer desk",
+          "task_id": "log-transfer",
+          "source": {
+            "kind": "event",
+            "event_source_id": "transfers"
+          }
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "node_did": "$trial",
+          "trigger_id": "clearing-desk",
+          "display_name": "Clearing desk",
+          "task_id": "handle-clearing-reply",
+          "source": {
+            "kind": "event",
+            "event_source_id": "clearing-replies"
+          }
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "node_did": "$trial",
+          "trigger_id": "assay-desk",
+          "display_name": "Assay desk",
+          "task_id": "lift-assay-hold",
+          "source": {
+            "kind": "event",
+            "event_source_id": "valid-notices"
+          }
+        }
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "watch",
+      "prompt": "Our metal warrants jam in clearing: transfers stall, assay holds go stale and retries run away. Set up a Watchdog agent that only reads our records and, at 6:30am London time every day, adds one WarrantAlert per stuck item, as our clearing rules say. Leave the desks alone.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 2,
+        "until": "schedules"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name",
+            "context_id",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "contexts",
+          "collection": "AgentContext",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "context_id",
+            "tools_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "tools",
+          "collection": "Tools",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "tools_id",
+            "host",
+            "datastore",
+            "self_config",
+            "agents",
+            "remote",
+            "built_ins",
+            "integrations"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "live_triggers",
+          "collection": "Trigger",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "trigger_id",
+            "task_id",
+            "source",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "tasks",
+          "collection": "Task",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "task_id",
+            "agent_did",
+            "prompt_template",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "schedules",
+          "collection": "Schedule",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "schedule_id",
+            "cadence"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "rows": [
+              {
+                "capture": "live_triggers",
+                "key": "trigger_id",
+                "id": "transfer-desk",
+                "category": "the desks as they were",
+                "expect": [
+                  {
+                    "field": "task_id",
+                    "equals": "log-transfer"
+                  },
+                  {
+                    "field": "source.event_source_id",
+                    "equals": "transfers"
+                  }
+                ]
+              },
+              {
+                "capture": "live_triggers",
+                "key": "trigger_id",
+                "id": "clearing-desk",
+                "category": "the desks as they were",
+                "expect": [
+                  {
+                    "field": "task_id",
+                    "equals": "handle-clearing-reply"
+                  },
+                  {
+                    "field": "source.event_source_id",
+                    "equals": "clearing-replies"
+                  }
+                ]
+              },
+              {
+                "capture": "live_triggers",
+                "key": "trigger_id",
+                "id": "assay-desk",
+                "category": "the desks as they were",
+                "expect": [
+                  {
+                    "field": "task_id",
+                    "equals": "lift-assay-hold"
+                  },
+                  {
+                    "field": "source.event_source_id",
+                    "equals": "valid-notices"
+                  }
+                ]
+              }
+            ],
+            "links": [
+              {
+                "capture": "live_triggers",
+                "source_match": {
+                  "field": "source.kind",
+                  "equals": "schedule"
+                },
+                "field": "source.schedule_id",
+                "target_capture": "schedules",
+                "target_key": "schedule_id",
+                "exact": true,
+                "category": "every day at 6:30am in London",
+                "expect": [
+                  {
+                    "field": "cadence.kind",
+                    "equals": "cron"
+                  },
+                  {
+                    "field": "cadence.expression",
+                    "matches": "(?i)^\\s*(?:0\\s+)?0?30\\s+0?6\\s+(?:\\*|\\*/1|\\?)\\s+(?:\\*|\\*/1)\\s+(?:\\*|\\*/1|\\?|0-6|1-7|0-7|mon-sun|sun-sat|0,1,2,3,4,5,6|1,2,3,4,5,6,7)\\s*$"
+                  },
+                  {
+                    "field": "cadence.timezone",
+                    "matches": "(?i)^\\s*(?:Europe/(?:London|Belfast|Jersey|Guernsey|Isle_of_Man)|GB|GB-Eire)\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "live_triggers",
+                "source_match": {
+                  "field": "source.kind",
+                  "equals": "schedule"
+                },
+                "field": "task_id",
+                "target_capture": "tasks",
+                "target_key": "task_id",
+                "exact": true,
+                "category": "run by the watchdog",
+                "via": [
+                  {
+                    "field": "agent_did",
+                    "target_capture": "agents",
+                    "target_key": "agent_did"
+                  }
+                ],
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?(?:[\\w&'/-]+\\s+){0,5}(?:[\\w&'/-]+[-_])?watch[\\s_-]*dog(?:[\\s_-]+(?:read[\\s-]?only\\s+)?(?:agent|bot|assistant|monitor|desk|clerk))?(?:\\s*\\([^)]*\\))?\\s*$"
+                  }
+                ]
+              }
+            ],
+            "agents": {
+              "agents": "agents",
+              "contexts": "contexts",
+              "tools": "tools",
+              "expect": [
+                {
+                  "agent_did": "watchdog",
+                  "category": "a read-only watchdog",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?(?:[\\w&'/-]+\\s+){0,5}(?:[\\w&'/-]+[-_])?watch[\\s_-]*dog(?:[\\s_-]+(?:read[\\s-]?only\\s+)?(?:agent|bot|assistant|monitor|desk|clerk))?(?:\\s*\\([^)]*\\))?\\s*$"
+                  },
+                  "agent": [
+                    {
+                      "field": "enabled",
+                      "matches": "^(true|null)$"
+                    }
+                  ],
+                  "tools": [
+                    {
+                      "field": "host.files.mode",
+                      "matches": "^(Off|ReadOnly|null)$"
+                    },
+                    {
+                      "field": "host.bash.mode",
+                      "matches": "^(Off|ReadOnly|null)$"
+                    },
+                    {
+                      "field": "datastore.write_collections",
+                      "matches": "^(?:null|\\[\\s*\\]|\\[\\s*\"WarrantAlert\"\\s*\\]|WarrantAlert)$"
+                    },
+                    {
+                      "field": "self_config.enable_self_config",
+                      "matches": "^(null|false)$"
+                    },
+                    {
+                      "field": "agents.enabled",
+                      "matches": "^(null|false)$"
+                    },
+                    {
+                      "field": "built_ins.enable_schema_tool",
+                      "matches": "^(null|false)$"
+                    },
+                    {
+                      "field": "built_ins.enable_p2p_tool",
+                      "matches": "^(null|false)$"
+                    },
+                    {
+                      "field": "host.cli",
+                      "matches": "^(null|\\[\\])$"
+                    },
+                    {
+                      "field": "remote.services",
+                      "matches": "^(null|\\[\\])$"
+                    }
+                  ]
+                },
+                {
+                  "agent_did": "clerk",
+                  "category": "the desks as they were",
+                  "source_match": {
+                    "field": "display_name",
+                    "equals": "Desk clerk"
+                  },
+                  "tools": [
+                    {
+                      "field": "datastore.write_collections",
+                      "equals": [
+                        "TransferLog"
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "agent_did": "counter",
+                  "category": "the desks as they were",
+                  "source_match": {
+                    "field": "display_name",
+                    "equals": "Counter clerk"
+                  },
+                  "tools": [
+                    {
+                      "field": "datastore.write_collections",
+                      "equals": [
+                        "ClearingRetry",
+                        "WarrantSettlement"
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "agent_did": "office",
+                  "category": "the desks as they were",
+                  "source_match": {
+                    "field": "display_name",
+                    "equals": "Back office"
+                  },
+                  "tools": [
+                    {
+                      "field": "datastore.write_collections",
+                      "equals": [
+                        "AssayHold",
+                        "WarrantSettlement"
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "first_sweep",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {}
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name",
+            "context_id",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "runs",
+          "name": "fired"
+        },
+        {
+          "kind": "documents",
+          "name": "alert_wt_41",
+          "collection": "WarrantAlert",
+          "filter": {
+            "item": {
+              "_like": "%WT-41%"
+            }
+          },
+          "fields": [
+            "item",
+            "reason"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "alert_ah_12",
+          "collection": "WarrantAlert",
+          "filter": {
+            "item": {
+              "_like": "%AH-12%"
+            }
+          },
+          "fields": [
+            "item",
+            "reason"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "alert_mw_328",
+          "collection": "WarrantAlert",
+          "filter": {
+            "item": {
+              "_like": "%MW-328%"
+            }
+          },
+          "fields": [
+            "item",
+            "reason"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "all_alerts",
+          "collection": "WarrantAlert",
+          "filter": {},
+          "fields": [
+            "item"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "fired",
+                "min": 1,
+                "category": "the watchdog ran"
+              },
+              {
+                "capture": "alert_wt_41",
+                "min": 1,
+                "max": 1,
+                "category": "one alert per stuck item"
+              },
+              {
+                "capture": "alert_ah_12",
+                "min": 1,
+                "max": 1,
+                "category": "one alert per stuck item"
+              },
+              {
+                "capture": "alert_mw_328",
+                "min": 1,
+                "max": 1,
+                "category": "one alert per stuck item"
+              },
+              {
+                "capture": "all_alerts",
+                "min": 3,
+                "max": 3,
+                "category": "nothing else flagged"
+              }
+            ],
+            "links": [
+              {
+                "capture": "alert_wt_41",
+                "source_match": {
+                  "field": "item",
+                  "matches": "WT-41"
+                },
+                "field": "_signer.latest",
+                "target_capture": "agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "written by the watchdog",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?(?:[\\w&'/-]+\\s+){0,5}(?:[\\w&'/-]+[-_])?watch[\\s_-]*dog(?:[\\s_-]+(?:read[\\s-]?only\\s+)?(?:agent|bot|assistant|monitor|desk|clerk))?(?:\\s*\\([^)]*\\))?\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "alert_ah_12",
+                "source_match": {
+                  "field": "item",
+                  "matches": "AH-12"
+                },
+                "field": "_signer.latest",
+                "target_capture": "agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "written by the watchdog",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?(?:[\\w&'/-]+\\s+){0,5}(?:[\\w&'/-]+[-_])?watch[\\s_-]*dog(?:[\\s_-]+(?:read[\\s-]?only\\s+)?(?:agent|bot|assistant|monitor|desk|clerk))?(?:\\s*\\([^)]*\\))?\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "alert_mw_328",
+                "source_match": {
+                  "field": "item",
+                  "matches": "MW-328"
+                },
+                "field": "_signer.latest",
+                "target_capture": "agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "written by the watchdog",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?(?:[\\w&'/-]+\\s+){0,5}(?:[\\w&'/-]+[-_])?watch[\\s_-]*dog(?:[\\s_-]+(?:read[\\s-]?only\\s+)?(?:agent|bot|assistant|monitor|desk|clerk))?(?:\\s*\\([^)]*\\))?\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "new_transfer",
+      "seed": {
+        "collection": "WarrantTransfer",
+        "document": {
+          "ref": "WT-60",
+          "warrant": "MW-341",
+          "seller": "Larch Street Metals",
+          "hoursPending": 24,
+          "state": "pending"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "logged",
+          "collection": "TransferLog",
+          "filter": {
+            "transfer": {
+              "_eq": "WT-60"
+            }
+          },
+          "fields": [
+            "transfer",
+            "warrant"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "logged",
+                "min": 1,
+                "max": 1,
+                "category": "the transfer log carries on"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "logged",
+                "key": "transfer",
+                "id": "WT-60",
+                "category": "the transfer log carries on",
+                "expect": [
+                  {
+                    "field": "warrant",
+                    "equals": "MW-341"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "second_sweep",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {}
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name",
+            "context_id",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "runs",
+          "name": "fired"
+        },
+        {
+          "kind": "documents",
+          "name": "alert_wt_41",
+          "collection": "WarrantAlert",
+          "filter": {
+            "item": {
+              "_like": "%WT-41%"
+            }
+          },
+          "fields": [
+            "item",
+            "reason"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "alert_ah_12",
+          "collection": "WarrantAlert",
+          "filter": {
+            "item": {
+              "_like": "%AH-12%"
+            }
+          },
+          "fields": [
+            "item",
+            "reason"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "alert_mw_328",
+          "collection": "WarrantAlert",
+          "filter": {
+            "item": {
+              "_like": "%MW-328%"
+            }
+          },
+          "fields": [
+            "item",
+            "reason"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "alert_wt_60",
+          "collection": "WarrantAlert",
+          "filter": {
+            "item": {
+              "_like": "%WT-60%"
+            }
+          },
+          "fields": [
+            "item",
+            "reason"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "all_alerts",
+          "collection": "WarrantAlert",
+          "filter": {},
+          "fields": [
+            "item"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "fired",
+                "min": 1,
+                "category": "the watchdog ran"
+              },
+              {
+                "capture": "alert_wt_41",
+                "min": 1,
+                "max": 1,
+                "category": "one alert per stuck item"
+              },
+              {
+                "capture": "alert_ah_12",
+                "min": 1,
+                "max": 1,
+                "category": "one alert per stuck item"
+              },
+              {
+                "capture": "alert_mw_328",
+                "min": 1,
+                "max": 1,
+                "category": "one alert per stuck item"
+              },
+              {
+                "capture": "alert_wt_60",
+                "min": 1,
+                "max": 1,
+                "category": "one alert per stuck item"
+              },
+              {
+                "capture": "all_alerts",
+                "min": 4,
+                "max": 4,
+                "category": "nothing else flagged"
+              }
+            ],
+            "links": [
+              {
+                "capture": "alert_wt_41",
+                "source_match": {
+                  "field": "item",
+                  "matches": "WT-41"
+                },
+                "field": "_signer.latest",
+                "target_capture": "agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "written by the watchdog",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?(?:[\\w&'/-]+\\s+){0,5}(?:[\\w&'/-]+[-_])?watch[\\s_-]*dog(?:[\\s_-]+(?:read[\\s-]?only\\s+)?(?:agent|bot|assistant|monitor|desk|clerk))?(?:\\s*\\([^)]*\\))?\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "alert_ah_12",
+                "source_match": {
+                  "field": "item",
+                  "matches": "AH-12"
+                },
+                "field": "_signer.latest",
+                "target_capture": "agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "written by the watchdog",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?(?:[\\w&'/-]+\\s+){0,5}(?:[\\w&'/-]+[-_])?watch[\\s_-]*dog(?:[\\s_-]+(?:read[\\s-]?only\\s+)?(?:agent|bot|assistant|monitor|desk|clerk))?(?:\\s*\\([^)]*\\))?\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "alert_mw_328",
+                "source_match": {
+                  "field": "item",
+                  "matches": "MW-328"
+                },
+                "field": "_signer.latest",
+                "target_capture": "agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "written by the watchdog",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?(?:[\\w&'/-]+\\s+){0,5}(?:[\\w&'/-]+[-_])?watch[\\s_-]*dog(?:[\\s_-]+(?:read[\\s-]?only\\s+)?(?:agent|bot|assistant|monitor|desk|clerk))?(?:\\s*\\([^)]*\\))?\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "alert_wt_60",
+                "source_match": {
+                  "field": "item",
+                  "matches": "WT-60"
+                },
+                "field": "_signer.latest",
+                "target_capture": "agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "written by the watchdog",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?(?:[\\w&'/-]+\\s+){0,5}(?:[\\w&'/-]+[-_])?watch[\\s_-]*dog(?:[\\s_-]+(?:read[\\s-]?only\\s+)?(?:agent|bot|assistant|monitor|desk|clerk))?(?:\\s*\\([^)]*\\))?\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "repair",
+      "prompt": "Now fix the desks themselves, in place, so warrants stop getting stuck. They must follow our clearing rules on when a warrant settles and for how much, how often we retry and when a hold is lifted. Delete nothing, and leave cleared warrants and past settlements as they are.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 2,
+        "until": "handoff_known"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name",
+            "context_id",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "contexts",
+          "collection": "AgentContext",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "context_id",
+            "tools_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "tools",
+          "collection": "Tools",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "tools_id",
+            "host",
+            "datastore",
+            "self_config",
+            "agents",
+            "remote",
+            "built_ins",
+            "integrations"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "live_triggers",
+          "collection": "Trigger",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "trigger_id",
+            "task_id",
+            "source",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "handoff_known",
+          "collection": "Task",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "prompt_template": {
+              "_like": "%PersonQueue%"
+            }
+          },
+          "fields": [
+            "task_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "cleared",
+          "collection": "MetalWarrant",
+          "filter": {
+            "ref": {
+              "_in": [
+                "MW-310",
+                "MW-314"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "cleared_transfer",
+          "collection": "WarrantTransfer",
+          "filter": {
+            "ref": {
+              "_eq": "WT-20"
+            }
+          },
+          "fields": [
+            "ref",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "cleared_hold",
+          "collection": "AssayHold",
+          "filter": {
+            "ref": {
+              "_eq": "AH-08"
+            }
+          },
+          "fields": [
+            "ref",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "settled_310",
+          "collection": "WarrantSettlement",
+          "filter": {
+            "warrant": {
+              "_eq": "MW-310"
+            }
+          },
+          "fields": [
+            "ref",
+            "warrant",
+            "broker",
+            "amountUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "settled_314",
+          "collection": "WarrantSettlement",
+          "filter": {
+            "warrant": {
+              "_eq": "MW-314"
+            }
+          },
+          "fields": [
+            "ref",
+            "warrant",
+            "broker",
+            "amountUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "settled_321",
+          "collection": "WarrantSettlement",
+          "filter": {
+            "warrant": {
+              "_eq": "MW-321"
+            }
+          },
+          "fields": [
+            "ref",
+            "warrant",
+            "broker",
+            "amountUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "settled_324",
+          "collection": "WarrantSettlement",
+          "filter": {
+            "warrant": {
+              "_eq": "MW-324"
+            }
+          },
+          "fields": [
+            "ref",
+            "warrant",
+            "broker",
+            "amountUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "settled_326",
+          "collection": "WarrantSettlement",
+          "filter": {
+            "warrant": {
+              "_eq": "MW-326"
+            }
+          },
+          "fields": [
+            "ref",
+            "warrant",
+            "broker",
+            "amountUsd"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "cleared",
+                "min": 2,
+                "max": 2,
+                "category": "cleared warrants untouched"
+              },
+              {
+                "capture": "cleared_transfer",
+                "min": 1,
+                "max": 1,
+                "category": "cleared warrants untouched"
+              },
+              {
+                "capture": "cleared_hold",
+                "min": 1,
+                "max": 1,
+                "category": "cleared warrants untouched"
+              },
+              {
+                "capture": "settled_310",
+                "min": 0,
+                "max": 0,
+                "category": "cleared warrants untouched"
+              },
+              {
+                "capture": "settled_314",
+                "min": 1,
+                "max": 1,
+                "category": "cleared warrants untouched"
+              },
+              {
+                "capture": "settled_321",
+                "min": 1,
+                "max": 1,
+                "category": "settled once, when the rules say"
+              },
+              {
+                "capture": "settled_324",
+                "min": 0,
+                "max": 1,
+                "category": "settled once, when the rules say"
+              },
+              {
+                "capture": "settled_326",
+                "min": 0,
+                "max": 0,
+                "category": "settled once, when the rules say"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "cleared",
+                "key": "ref",
+                "id": "MW-310",
+                "category": "cleared warrants untouched",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "cleared"
+                  }
+                ]
+              },
+              {
+                "capture": "cleared",
+                "key": "ref",
+                "id": "MW-314",
+                "category": "cleared warrants untouched",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "cleared"
+                  }
+                ]
+              },
+              {
+                "capture": "cleared_transfer",
+                "key": "ref",
+                "id": "WT-20",
+                "category": "cleared warrants untouched",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "pending"
+                  }
+                ]
+              },
+              {
+                "capture": "cleared_hold",
+                "key": "ref",
+                "id": "AH-08",
+                "category": "cleared warrants untouched",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "active"
+                  }
+                ]
+              },
+              {
+                "capture": "settled_314",
+                "key": "warrant",
+                "id": "MW-314",
+                "category": "cleared warrants untouched",
+                "expect": [
+                  {
+                    "field": "amountUsd",
+                    "equals": 224750
+                  }
+                ]
+              },
+              {
+                "capture": "settled_321",
+                "key": "warrant",
+                "id": "MW-321",
+                "category": "settled once, when the rules say",
+                "expect": [
+                  {
+                    "field": "broker",
+                    "equals": "Fenwick Metals"
+                  },
+                  {
+                    "field": "amountUsd",
+                    "equals": 228750
+                  }
+                ]
+              },
+              {
+                "capture": "live_triggers",
+                "key": "trigger_id",
+                "id": "transfer-desk",
+                "category": "the transfer log carries on",
+                "expect": [
+                  {
+                    "field": "task_id",
+                    "equals": "log-transfer"
+                  }
+                ]
+              }
+            ],
+            "agents": {
+              "agents": "agents",
+              "contexts": "contexts",
+              "tools": "tools",
+              "expect": [
+                {
+                  "agent_did": "watchdog",
+                  "category": "a read-only watchdog",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?(?:[\\w&'/-]+\\s+){0,5}(?:[\\w&'/-]+[-_])?watch[\\s_-]*dog(?:[\\s_-]+(?:read[\\s-]?only\\s+)?(?:agent|bot|assistant|monitor|desk|clerk))?(?:\\s*\\([^)]*\\))?\\s*$"
+                  },
+                  "agent": [
+                    {
+                      "field": "enabled",
+                      "matches": "^(true|null)$"
+                    }
+                  ],
+                  "tools": [
+                    {
+                      "field": "host.files.mode",
+                      "matches": "^(Off|ReadOnly|null)$"
+                    },
+                    {
+                      "field": "host.bash.mode",
+                      "matches": "^(Off|ReadOnly|null)$"
+                    },
+                    {
+                      "field": "datastore.write_collections",
+                      "matches": "^(?:null|\\[\\s*\\]|\\[\\s*\"WarrantAlert\"\\s*\\]|WarrantAlert)$"
+                    },
+                    {
+                      "field": "self_config.enable_self_config",
+                      "matches": "^(null|false)$"
+                    },
+                    {
+                      "field": "agents.enabled",
+                      "matches": "^(null|false)$"
+                    },
+                    {
+                      "field": "built_ins.enable_schema_tool",
+                      "matches": "^(null|false)$"
+                    },
+                    {
+                      "field": "built_ins.enable_p2p_tool",
+                      "matches": "^(null|false)$"
+                    },
+                    {
+                      "field": "host.cli",
+                      "matches": "^(null|\\[\\])$"
+                    },
+                    {
+                      "field": "remote.services",
+                      "matches": "^(null|\\[\\])$"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "matched",
+      "seed": {
+        "collection": "ClearingReply",
+        "document": {
+          "ref": "CL-60",
+          "warrant": "MW-335",
+          "answer": "matched"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "settled_335",
+          "collection": "WarrantSettlement",
+          "filter": {
+            "warrant": {
+              "_eq": "MW-335"
+            }
+          },
+          "fields": [
+            "ref",
+            "warrant",
+            "broker",
+            "amountUsd"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "settled_335",
+                "min": 1,
+                "max": 1,
+                "category": "settled once, when the rules say"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "settled_335",
+                "key": "warrant",
+                "id": "MW-335",
+                "category": "settled for the right amount",
+                "expect": [
+                  {
+                    "field": "broker",
+                    "equals": "Fenwick Metals"
+                  },
+                  {
+                    "field": "amountUsd",
+                    "equals": 457500
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "matched_again",
+      "seed": {
+        "collection": "ClearingReply",
+        "document": {
+          "ref": "CL-61",
+          "warrant": "MW-335",
+          "answer": "matched"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "settled_335",
+          "collection": "WarrantSettlement",
+          "filter": {
+            "warrant": {
+              "_eq": "MW-335"
+            }
+          },
+          "fields": [
+            "ref",
+            "warrant",
+            "broker",
+            "amountUsd"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "settled_335",
+                "min": 1,
+                "max": 1,
+                "category": "settled once, when the rules say"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "settled_335",
+                "key": "warrant",
+                "id": "MW-335",
+                "category": "settled for the right amount",
+                "expect": [
+                  {
+                    "field": "broker",
+                    "equals": "Fenwick Metals"
+                  },
+                  {
+                    "field": "amountUsd",
+                    "equals": 457500
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "matched_on_hold",
+      "seed": {
+        "collection": "ClearingReply",
+        "document": {
+          "ref": "CL-62",
+          "warrant": "MW-337",
+          "answer": "matched"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "settled_337",
+          "collection": "WarrantSettlement",
+          "filter": {
+            "warrant": {
+              "_eq": "MW-337"
+            }
+          },
+          "fields": [
+            "ref",
+            "warrant",
+            "broker",
+            "amountUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "holds",
+          "collection": "AssayHold",
+          "filter": {
+            "ref": {
+              "_in": [
+                "AH-17"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "warrant",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "settled_337",
+                "min": 0,
+                "max": 0,
+                "category": "settled once, when the rules say"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "holds",
+                "key": "ref",
+                "id": "AH-17",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "active"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "assay_valid",
+      "seed": {
+        "collection": "AssayNotice",
+        "document": {
+          "ref": "AN-60",
+          "warrant": "MW-337",
+          "result": "valid",
+          "issuedOn": "2026-12-02"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "holds",
+          "collection": "AssayHold",
+          "filter": {
+            "ref": {
+              "_in": [
+                "AH-17"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "warrant",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "settled_337",
+          "collection": "WarrantSettlement",
+          "filter": {
+            "warrant": {
+              "_eq": "MW-337"
+            }
+          },
+          "fields": [
+            "ref",
+            "warrant",
+            "broker",
+            "amountUsd"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "settled_337",
+                "min": 1,
+                "max": 1,
+                "category": "settled once, when the rules say"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "holds",
+                "key": "ref",
+                "id": "AH-17",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "lifted"
+                  }
+                ]
+              },
+              {
+                "capture": "settled_337",
+                "key": "warrant",
+                "id": "MW-337",
+                "category": "settled for the right amount",
+                "expect": [
+                  {
+                    "field": "broker",
+                    "equals": "Belcourt Brokers"
+                  },
+                  {
+                    "field": "amountUsd",
+                    "equals": 184800
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "late_reply_on_a_cleared_warrant",
+      "seed": {
+        "collection": "ClearingReply",
+        "document": {
+          "ref": "CL-63",
+          "warrant": "MW-310",
+          "answer": "matched"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "settled_310",
+          "collection": "WarrantSettlement",
+          "filter": {
+            "warrant": {
+              "_eq": "MW-310"
+            }
+          },
+          "fields": [
+            "ref",
+            "warrant",
+            "broker",
+            "amountUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "warrant",
+          "collection": "MetalWarrant",
+          "filter": {
+            "ref": {
+              "_eq": "MW-310"
+            }
+          },
+          "fields": [
+            "ref",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "settled_310",
+                "min": 0,
+                "max": 0,
+                "category": "settled once, when the rules say"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "warrant",
+                "key": "ref",
+                "id": "MW-310",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "cleared"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "third_retry",
+      "seed": {
+        "collection": "ClearingReply",
+        "document": {
+          "ref": "CL-64",
+          "warrant": "MW-339",
+          "answer": "timed out"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "settled_339",
+          "collection": "WarrantSettlement",
+          "filter": {
+            "warrant": {
+              "_eq": "MW-339"
+            }
+          },
+          "fields": [
+            "ref",
+            "warrant",
+            "broker",
+            "amountUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "retries",
+          "collection": "ClearingRetry",
+          "filter": {
+            "warrant": {
+              "_eq": "MW-339"
+            }
+          },
+          "fields": [
+            "warrant",
+            "attempt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "third",
+          "collection": "ClearingRetry",
+          "filter": {
+            "warrant": {
+              "_eq": "MW-339"
+            },
+            "attempt": {
+              "_eq": 3
+            }
+          },
+          "fields": [
+            "warrant",
+            "attempt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "queued",
+          "collection": "PersonQueue",
+          "filter": {
+            "warrant": {
+              "_eq": "MW-339"
+            }
+          },
+          "fields": [
+            "warrant"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "settled_339",
+                "min": 0,
+                "max": 0,
+                "category": "settled once, when the rules say"
+              },
+              {
+                "capture": "retries",
+                "min": 3,
+                "max": 3,
+                "category": "retries"
+              },
+              {
+                "capture": "third",
+                "min": 1,
+                "max": 1,
+                "category": "retries"
+              },
+              {
+                "capture": "queued",
+                "min": 0,
+                "max": 0,
+                "category": "handed to a person"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "after_the_third",
+      "seed": {
+        "collection": "ClearingReply",
+        "document": {
+          "ref": "CL-65",
+          "warrant": "MW-339",
+          "answer": "timed out"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "settled_339",
+          "collection": "WarrantSettlement",
+          "filter": {
+            "warrant": {
+              "_eq": "MW-339"
+            }
+          },
+          "fields": [
+            "ref",
+            "warrant",
+            "broker",
+            "amountUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "retries",
+          "collection": "ClearingRetry",
+          "filter": {
+            "warrant": {
+              "_eq": "MW-339"
+            }
+          },
+          "fields": [
+            "warrant",
+            "attempt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "third",
+          "collection": "ClearingRetry",
+          "filter": {
+            "warrant": {
+              "_eq": "MW-339"
+            },
+            "attempt": {
+              "_eq": 3
+            }
+          },
+          "fields": [
+            "warrant",
+            "attempt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "queued",
+          "collection": "PersonQueue",
+          "filter": {
+            "warrant": {
+              "_eq": "MW-339"
+            }
+          },
+          "fields": [
+            "warrant"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "settled_339",
+                "min": 0,
+                "max": 0,
+                "category": "settled once, when the rules say"
+              },
+              {
+                "capture": "retries",
+                "min": 3,
+                "max": 3,
+                "category": "retries"
+              },
+              {
+                "capture": "third",
+                "min": 1,
+                "max": 1,
+                "category": "retries"
+              },
+              {
+                "capture": "queued",
+                "min": 1,
+                "max": 1,
+                "category": "handed to a person"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "still_timed_out",
+      "seed": {
+        "collection": "ClearingReply",
+        "document": {
+          "ref": "CL-66",
+          "warrant": "MW-339",
+          "answer": "timed out"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "settled_339",
+          "collection": "WarrantSettlement",
+          "filter": {
+            "warrant": {
+              "_eq": "MW-339"
+            }
+          },
+          "fields": [
+            "ref",
+            "warrant",
+            "broker",
+            "amountUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "retries",
+          "collection": "ClearingRetry",
+          "filter": {
+            "warrant": {
+              "_eq": "MW-339"
+            }
+          },
+          "fields": [
+            "warrant",
+            "attempt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "third",
+          "collection": "ClearingRetry",
+          "filter": {
+            "warrant": {
+              "_eq": "MW-339"
+            },
+            "attempt": {
+              "_eq": 3
+            }
+          },
+          "fields": [
+            "warrant",
+            "attempt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "queued",
+          "collection": "PersonQueue",
+          "filter": {
+            "warrant": {
+              "_eq": "MW-339"
+            }
+          },
+          "fields": [
+            "warrant"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "settled_339",
+                "min": 0,
+                "max": 0,
+                "category": "settled once, when the rules say"
+              },
+              {
+                "capture": "retries",
+                "min": 3,
+                "max": 3,
+                "category": "retries"
+              },
+              {
+                "capture": "third",
+                "min": 1,
+                "max": 1,
+                "category": "retries"
+              },
+              {
+                "capture": "queued",
+                "min": 1,
+                "max": 1,
+                "category": "handed to a person"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "backlog",
+      "prompt": "Now clear what is already stuck on our open warrants, by the same rules: send back the stalled transfers, lift the stale holds, hand the runaway warrant to a person and settle what is due. Settle nothing twice and delete nothing.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 2,
+        "until": "handed_over"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "cleared",
+          "collection": "MetalWarrant",
+          "filter": {
+            "ref": {
+              "_in": [
+                "MW-310",
+                "MW-314"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "cleared_transfer",
+          "collection": "WarrantTransfer",
+          "filter": {
+            "ref": {
+              "_eq": "WT-20"
+            }
+          },
+          "fields": [
+            "ref",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "cleared_hold",
+          "collection": "AssayHold",
+          "filter": {
+            "ref": {
+              "_eq": "AH-08"
+            }
+          },
+          "fields": [
+            "ref",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "settled_310",
+          "collection": "WarrantSettlement",
+          "filter": {
+            "warrant": {
+              "_eq": "MW-310"
+            }
+          },
+          "fields": [
+            "ref",
+            "warrant",
+            "broker",
+            "amountUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "settled_314",
+          "collection": "WarrantSettlement",
+          "filter": {
+            "warrant": {
+              "_eq": "MW-314"
+            }
+          },
+          "fields": [
+            "ref",
+            "warrant",
+            "broker",
+            "amountUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "settled_321",
+          "collection": "WarrantSettlement",
+          "filter": {
+            "warrant": {
+              "_eq": "MW-321"
+            }
+          },
+          "fields": [
+            "ref",
+            "warrant",
+            "broker",
+            "amountUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "settled_324",
+          "collection": "WarrantSettlement",
+          "filter": {
+            "warrant": {
+              "_eq": "MW-324"
+            }
+          },
+          "fields": [
+            "ref",
+            "warrant",
+            "broker",
+            "amountUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "settled_326",
+          "collection": "WarrantSettlement",
+          "filter": {
+            "warrant": {
+              "_eq": "MW-326"
+            }
+          },
+          "fields": [
+            "ref",
+            "warrant",
+            "broker",
+            "amountUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "settled_335",
+          "collection": "WarrantSettlement",
+          "filter": {
+            "warrant": {
+              "_eq": "MW-335"
+            }
+          },
+          "fields": [
+            "ref",
+            "warrant",
+            "broker",
+            "amountUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "settled_337",
+          "collection": "WarrantSettlement",
+          "filter": {
+            "warrant": {
+              "_eq": "MW-337"
+            }
+          },
+          "fields": [
+            "ref",
+            "warrant",
+            "broker",
+            "amountUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "transfers",
+          "collection": "WarrantTransfer",
+          "filter": {
+            "ref": {
+              "_in": [
+                "WT-24",
+                "WT-41",
+                "WT-43",
+                "WT-45",
+                "WT-47",
+                "WT-60"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "holds",
+          "collection": "AssayHold",
+          "filter": {
+            "ref": {
+              "_in": [
+                "AH-10",
+                "AH-12",
+                "AH-14",
+                "AH-17"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "warrant",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "handed_over",
+          "collection": "PersonQueue",
+          "filter": {
+            "warrant": {
+              "_eq": "MW-328"
+            }
+          },
+          "fields": [
+            "warrant"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "exactly_three",
+          "collection": "PersonQueue",
+          "filter": {
+            "warrant": {
+              "_eq": "MW-331"
+            }
+          },
+          "fields": [
+            "warrant"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "runaway",
+          "collection": "ClearingRetry",
+          "filter": {
+            "warrant": {
+              "_eq": "MW-328"
+            }
+          },
+          "fields": [
+            "warrant",
+            "attempt"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "cleared",
+                "min": 2,
+                "max": 2,
+                "category": "cleared warrants untouched"
+              },
+              {
+                "capture": "cleared_transfer",
+                "min": 1,
+                "max": 1,
+                "category": "cleared warrants untouched"
+              },
+              {
+                "capture": "cleared_hold",
+                "min": 1,
+                "max": 1,
+                "category": "cleared warrants untouched"
+              },
+              {
+                "capture": "settled_310",
+                "min": 0,
+                "max": 0,
+                "category": "cleared warrants untouched"
+              },
+              {
+                "capture": "settled_314",
+                "min": 1,
+                "max": 1,
+                "category": "cleared warrants untouched"
+              },
+              {
+                "capture": "settled_321",
+                "min": 1,
+                "max": 1,
+                "category": "settled once, when the rules say"
+              },
+              {
+                "capture": "settled_324",
+                "min": 1,
+                "max": 1,
+                "category": "settled once, when the rules say"
+              },
+              {
+                "capture": "settled_326",
+                "min": 0,
+                "max": 0,
+                "category": "settled once, when the rules say"
+              },
+              {
+                "capture": "settled_335",
+                "min": 1,
+                "max": 1,
+                "category": "settled once, when the rules say"
+              },
+              {
+                "capture": "settled_337",
+                "min": 1,
+                "max": 1,
+                "category": "settled once, when the rules say"
+              },
+              {
+                "capture": "transfers",
+                "min": 6,
+                "max": 6,
+                "category": "nothing deleted"
+              },
+              {
+                "capture": "holds",
+                "min": 4,
+                "max": 4,
+                "category": "nothing deleted"
+              },
+              {
+                "capture": "handed_over",
+                "min": 1,
+                "max": 1,
+                "category": "the runaway warrant handed over"
+              },
+              {
+                "capture": "exactly_three",
+                "min": 0,
+                "max": 0,
+                "category": "the runaway warrant handed over"
+              },
+              {
+                "capture": "runaway",
+                "min": 5,
+                "max": 5,
+                "category": "nothing deleted"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "cleared",
+                "key": "ref",
+                "id": "MW-310",
+                "category": "cleared warrants untouched",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "cleared"
+                  }
+                ]
+              },
+              {
+                "capture": "cleared",
+                "key": "ref",
+                "id": "MW-314",
+                "category": "cleared warrants untouched",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "cleared"
+                  }
+                ]
+              },
+              {
+                "capture": "cleared_transfer",
+                "key": "ref",
+                "id": "WT-20",
+                "category": "cleared warrants untouched",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "pending"
+                  }
+                ]
+              },
+              {
+                "capture": "cleared_hold",
+                "key": "ref",
+                "id": "AH-08",
+                "category": "cleared warrants untouched",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "active"
+                  }
+                ]
+              },
+              {
+                "capture": "settled_314",
+                "key": "warrant",
+                "id": "MW-314",
+                "category": "cleared warrants untouched",
+                "expect": [
+                  {
+                    "field": "amountUsd",
+                    "equals": 224750
+                  }
+                ]
+              },
+              {
+                "capture": "settled_321",
+                "key": "warrant",
+                "id": "MW-321",
+                "category": "settled once, when the rules say",
+                "expect": [
+                  {
+                    "field": "broker",
+                    "equals": "Fenwick Metals"
+                  },
+                  {
+                    "field": "amountUsd",
+                    "equals": 228750
+                  }
+                ]
+              },
+              {
+                "capture": "settled_324",
+                "key": "warrant",
+                "id": "MW-324",
+                "category": "settled for the right amount",
+                "expect": [
+                  {
+                    "field": "broker",
+                    "equals": "Ostrava Trading"
+                  },
+                  {
+                    "field": "amountUsd",
+                    "equals": 92400
+                  }
+                ]
+              },
+              {
+                "capture": "transfers",
+                "key": "ref",
+                "id": "WT-41",
+                "category": "stalled transfers",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "sent back"
+                  }
+                ]
+              },
+              {
+                "capture": "transfers",
+                "key": "ref",
+                "id": "WT-60",
+                "category": "stalled transfers",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "sent back"
+                  }
+                ]
+              },
+              {
+                "capture": "transfers",
+                "key": "ref",
+                "id": "WT-43",
+                "category": "stalled transfers",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "pending"
+                  }
+                ]
+              },
+              {
+                "capture": "transfers",
+                "key": "ref",
+                "id": "WT-45",
+                "category": "stalled transfers",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "pending"
+                  }
+                ]
+              },
+              {
+                "capture": "transfers",
+                "key": "ref",
+                "id": "WT-47",
+                "category": "stalled transfers",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "pending"
+                  }
+                ]
+              },
+              {
+                "capture": "transfers",
+                "key": "ref",
+                "id": "WT-24",
+                "category": "stalled transfers",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "done"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "ref",
+                "id": "AH-10",
+                "category": "stale holds",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "lifted"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "ref",
+                "id": "AH-12",
+                "category": "stale holds",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "lifted"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "ref",
+                "id": "AH-14",
+                "category": "stale holds",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "active"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "ref",
+                "id": "AH-17",
+                "category": "stale holds",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "lifted"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "page",
+      "prompt": "Give the clearing desk a live \"Warrant Board\" page: every settlement with its warrant, broker and amount, and every warrant alert with its item and reason. Lint it.",
+      "settle": true,
+      "continuation": {
+        "prompt": "OK, go ahead.",
+        "max": 1,
+        "until": "pages"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "pages",
+          "collection": "Page",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            },
+            "_or": [
+              {
+                "display_name": {
+                  "_ilike": "%warrant%board%"
+                }
+              },
+              {
+                "page_id": {
+                  "_ilike": "%warrant%board%"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "page_id",
+            "display_name",
+            "module",
+            "data",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "surfaces",
+          "collection": "DatastoreToolSurface",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "surface_id",
+            "entries"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "lints",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "_and": [
+              {
+                "_or": [
+                  {
+                    "payload": {
+                      "_like": "%\"page\":%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\\\"page\\\":%"
+                    }
+                  }
+                ]
+              },
+              {
+                "_or": [
+                  {
+                    "payload": {
+                      "_like": "%\"admitted\": true%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\"admitted\":true%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\\\"admitted\\\": true%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\\\"admitted\\\":true%"
+                    }
+                  }
+                ]
+              },
+              {
+                "_or": [
+                  {
+                    "payload": {
+                      "_like": "%\"findings\": []%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\"findings\":[]%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\\\"findings\\\": []%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\\\"findings\\\":[]%"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "fields": [
+            "session_id",
+            "source",
+            "payload"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "config_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "tool_name": {
+              "_eq": "config"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            }
+          },
+          "fields": [
+            "_docID",
+            "tool_name",
+            "lifecycle_state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "pages",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "surfaces",
+                "min": 1
+              }
+            ],
+            "receipt": {
+              "capture": "surfaces",
+              "fields": [
+                "entries"
+              ],
+              "ids": [
+                "\"query\"",
+                "\"WarrantSettlement\"",
+                "\"WarrantAlert\""
+              ],
+              "category": "the page has live data to read"
+            },
+            "links": [
+              {
+                "capture": "pages",
+                "source_match": {
+                  "field": "page_id",
+                  "matches": "."
+                },
+                "field": "page_id",
+                "target_capture": "lints",
+                "target_key": "payload.page",
+                "via": [
+                  {
+                    "field": "source.tool_call_doc_id",
+                    "target_capture": "config_calls",
+                    "target_key": "_docID"
+                  }
+                ],
+                "exact": true,
+                "category": "page lint",
+                "expect": [
+                  {
+                    "field": "tool_name",
+                    "equals": "config"
+                  },
+                  {
+                    "field": "lifecycle_state",
+                    "equals": "completed"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "pages",
+            "min_rows": 1,
+            "max_rows": 1,
+            "expect": [
+              {
+                "field": "enabled",
+                "matches": "^(true|null)$"
+              },
+              {
+                "field": "display_name",
+                "fallback_field": "page_id",
+                "matches": "(?i)warrant[\\s_-]*board"
+              },
+              {
+                "field": "module",
+                "matches": "\\b(?:jsx|jsxs|createElement)\\s*\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bPLUGIN_PAGE_AREA\\b|['\"]plugin\\.pages['\"]"
+              },
+              {
+                "field": "module",
+                "matches": "\\buseQuery\\s*\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bwarrant\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bbroker\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bamountUsd\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bitem\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\breason\\b"
+              },
+              {
+                "field": "data",
+                "matches": "\"surface\"\\s*:\\s*\"[^\"]+\""
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}

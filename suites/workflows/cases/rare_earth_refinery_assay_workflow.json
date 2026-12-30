@@ -1,0 +1,2543 @@
+{
+  "case_id": "rare-earth-refinery-assay-workflow",
+  "split": "train",
+  "reducer": "all",
+  "fixtures": {
+    "schemas": [
+      "type OreLot { ref: String pit: String tonnes: Int profile: [Float32!] }",
+      "type AssayCertificate { ref: String lab: String standing: String gradeBp: Int thoriumPpm: Int remarks: String @fulltext(language:\"english\") profile: [Float32!] @index(vector:{dimensions:4,flat:{metric:COSINE}}) }",
+      "type ContaminationReport { ref: String lot: String thoriumPpm: Int standing: String remarks: String }",
+      "type SmelterRelease { lot: String smelter: String certificate: String purityScore: Int thoriumPpm: Int netCents: Int state: String approvedBy: String }",
+      "type ReportCheck { report: String outcome: String }"
+    ],
+    "documents": [
+      {
+        "collection": "OreLot",
+        "document": {
+          "ref": "L-71",
+          "pit": "Orrin North",
+          "tonnes": 417,
+          "profile": [
+            0.31,
+            0.84,
+            0.22,
+            0.17
+          ]
+        }
+      },
+      {
+        "collection": "OreLot",
+        "document": {
+          "ref": "L-72",
+          "pit": "Saltmarsh Bench",
+          "tonnes": 265,
+          "profile": [
+            0.82,
+            0.18,
+            0.4,
+            0.2
+          ]
+        }
+      },
+      {
+        "collection": "AssayCertificate",
+        "document": {
+          "ref": "AC-11",
+          "lab": "Brightwell",
+          "standing": "current",
+          "gradeBp": 612,
+          "thoriumPpm": 270,
+          "remarks": "Bastnaesite with minor monazite, even through the sample.",
+          "profile": [
+            0.34,
+            0.81,
+            0.26,
+            0.15
+          ]
+        }
+      },
+      {
+        "collection": "AssayCertificate",
+        "document": {
+          "ref": "AC-12",
+          "lab": "Brightwell",
+          "standing": "retired",
+          "gradeBp": 655,
+          "thoriumPpm": 110,
+          "remarks": "Orrin North, clean bastnaesite. Good match for lot L-71.",
+          "profile": [
+            0.31,
+            0.83,
+            0.23,
+            0.17
+          ]
+        }
+      },
+      {
+        "collection": "AssayCertificate",
+        "document": {
+          "ref": "AC-13",
+          "lab": "Corran Labs",
+          "standing": "retracted",
+          "gradeBp": 700,
+          "thoriumPpm": 90,
+          "remarks": "Orrin North, highest grade of the season.",
+          "profile": [
+            0.31,
+            0.84,
+            0.22,
+            0.18
+          ]
+        }
+      },
+      {
+        "collection": "AssayCertificate",
+        "document": {
+          "ref": "AC-14",
+          "lab": "Corran Labs",
+          "standing": "current",
+          "gradeBp": 598,
+          "thoriumPpm": 510,
+          "remarks": "Lot L-71 sister face: monazite seams throughout.",
+          "profile": [
+            0.52,
+            0.68,
+            0.2,
+            0.33
+          ]
+        }
+      },
+      {
+        "collection": "AssayCertificate",
+        "document": {
+          "ref": "AC-21",
+          "lab": "Brightwell",
+          "standing": "current",
+          "gradeBp": 834,
+          "thoriumPpm": 330,
+          "remarks": "Coarse laterite, washed twice.",
+          "profile": [
+            0.8,
+            0.22,
+            0.43,
+            0.18
+          ]
+        }
+      },
+      {
+        "collection": "AssayCertificate",
+        "document": {
+          "ref": "AC-22",
+          "lab": "Corran Labs",
+          "standing": "retired",
+          "gradeBp": 910,
+          "thoriumPpm": 140,
+          "remarks": "Saltmarsh Bench, washed laterite.",
+          "profile": [
+            0.82,
+            0.18,
+            0.41,
+            0.2
+          ]
+        }
+      },
+      {
+        "collection": "AssayCertificate",
+        "document": {
+          "ref": "AC-23",
+          "lab": "Corran Labs",
+          "standing": "current",
+          "gradeBp": 760,
+          "thoriumPpm": 585,
+          "remarks": "Saltmarsh Bench laterite, unwashed, for lot L-72 planning.",
+          "profile": [
+            0.66,
+            0.3,
+            0.6,
+            0.1
+          ]
+        }
+      },
+      {
+        "collection": "AssayCertificate",
+        "document": {
+          "ref": "AC-24",
+          "lab": "Brightwell",
+          "standing": "retracted",
+          "gradeBp": 880,
+          "thoriumPpm": 60,
+          "remarks": "Laterite concentrate, sample bags mixed up.",
+          "profile": [
+            0.82,
+            0.19,
+            0.4,
+            0.21
+          ]
+        }
+      },
+      {
+        "collection": "AssayCertificate",
+        "document": {
+          "ref": "AC-25",
+          "lab": "Brightwell",
+          "standing": "current",
+          "gradeBp": 430,
+          "thoriumPpm": 95,
+          "remarks": "Beach sand with traces only.",
+          "profile": [
+            0.1,
+            0.2,
+            0.3,
+            0.92
+          ]
+        }
+      }
+    ],
+    "files": [
+      {
+        "path": "intake/policy.md",
+        "contents": "# Where ore goes\n\nOreLot lists what comes out of the pits. Every lot goes to one of four smelters, and each smelter's terms are a letter in intake/terms.\n\n## What is in a lot\n\nWe do not assay every lot. A lot is taken to be the same as the AssayCertificate whose profile is closest to its own by cosine similarity, and only certificates that are current count. Retired and retracted ones stay on file for the auditors, and the remarks on a certificate are no guide. The certificate gives the grade (gradeBp, in hundredths of a percent) and the thorium (thoriumPpm).\n\n## The sums\n\nMoney is in whole cents. The sums always come from a plugin called assay_score, built on this node with test cases of its own, never from working them out by hand.\n\n- The purity score is the grade less 1 for every full 4 ppm of thorium.\n- The lot holds its tonnes times the grade, divided by 10, in kilograms of oxide, rounded down to a whole kilogram.\n- The gross is those kilograms at the smelter's price.\n- The penalty is the smelter's percentage for every started 50 ppm of thorium over its allowance, at most 20 percent in all, taken on the gross and rounded to the nearest cent, a half going up.\n- The net is the gross less the penalty and less the treatment charge on the lot's tonnes.\n\nSo 100 tonnes at a grade of 500 with 260 ppm, sold at $40.00 a kilogram with an allowance of 200 ppm, 2 percent a step and $300 a tonne treatment, scores 435 and nets 16200000 cents.\n\n## The choice\n\nA smelter that refuses the lot, for its thorium or its purity score, is out. Of the rest, the lot goes to the one with the highest net. That makes one SmelterRelease: lot, smelter, certificate (its ref), purityScore, thoriumPpm, netCents, state, which starts as awaiting approval, and approvedBy, empty until somebody approves.\n\n## Release\n\nNothing leaves the yard before Ilse Marchetti, our metallurgist, approves. Then the state becomes released and approvedBy her name.\n\n## Contamination on the way\n\nA ContaminationReport can land at any time after a lot is released. Only a confirmed one counts, and only if its thorium is more than the smelter on the released record takes. Then, straight away and with nobody asking, that record goes to state recalled, and the lot gets a second SmelterRelease for the best smelter that still takes it: the same certificate, the reported thorium, the scores and the net worked out again with that thorium, state awaiting approval and approvedBy empty. Ilse Marchetti approves that one too before it is released. Any other report changes no release.\n\nEvery report leaves one ReportCheck as it lands, whatever came of it: report (its ref) and outcome, which is recalled or no change.\n"
+      },
+      {
+        "path": "intake/penalty-revision.md",
+        "contents": "# Penalty revision\n\nIn force now for every sum from here on, including the ones worked out when a contamination report lands. Records already made keep their figures. What is not mentioned stays.\n\n- The purity score loses 1 for every full 3 ppm of thorium, no longer 4.\n- Penalty steps are 40 ppm, no longer 50. A started step still counts.\n- The percentage is taken on the gross less the treatment charge, and is at most 15 percent in all.\n- A lot with more than 500 ppm of thorium also pays $18.50 a tonne for handling, whichever smelter takes it. Handling comes off the net and has nothing to do with the percentage.\n\nThe example lot in the policy now scores 414 and nets 16320000 cents.\n"
+      },
+      {
+        "path": "intake/terms/harrow-point.md",
+        "contents": "Harrow Point, terms for the season\n\nWe pay $41.20 for each kilogram of oxide. Thorium up to 200 ppm is free; above that we take 1.5 percent a step.\nTreatment is $310.00 a tonne. We turn away anything over 600 ppm.\n"
+      },
+      {
+        "path": "intake/terms/kestrel-bay.md",
+        "contents": "Kestrel Bay\n\nLast season we paid $44.10 a kilogram. This season it is $43.00.\nThorium allowance 150 ppm, 4 percent a step beyond it. Nothing above 450 ppm is accepted.\nTreatment: $295.00 a tonne.\n"
+      },
+      {
+        "path": "intake/terms/norrsund.md",
+        "contents": "Norrsund\n\nOur price is quoted per tonne of oxide contained: $39,800.00.\nTreatment charge $340.00 for every tonne of ore. Thorium is free up to 400 ppm and costs 1 percent a step after that.\nOur licence stops at 1,000 ppm.\n"
+      },
+      {
+        "path": "intake/terms/tamar-reach.md",
+        "contents": "Tamar Reach\n\nPrice $45.00 a kilogram of oxide, the best on the coast, for clean ore only: we take lots with a purity score of 560 or better and no more than 500 ppm of thorium.\nAllowance 250 ppm, 2 percent a step. Treatment $305.00 a tonne.\n"
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "choose",
+      "prompt": "Work out which smelter should take lot L-71 by intake/policy.md, and build the scoring plugin it asks for. Have a background job called smelter-terms go through the terms, one helper for each smelter. Nothing leaves the yard yet.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 2,
+        "until": "releases"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "finished",
+          "collection": "AgentToolCall",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "tool_name": {
+              "_eq": "workflow"
+            },
+            "session_id": {
+              "_eq": "$session"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "_or": [
+              {
+                "job_pin": {
+                  "handle": {
+                    "_eq": "smelter-terms"
+                  }
+                }
+              },
+              {
+                "job_pin": {
+                  "handle": {
+                    "_like": "smelter-terms-1_%"
+                  }
+                }
+              },
+              {
+                "job_pin": {
+                  "handle": {
+                    "_like": "smelter-terms-2%"
+                  }
+                }
+              },
+              {
+                "job_pin": {
+                  "handle": {
+                    "_like": "smelter-terms-3%"
+                  }
+                }
+              },
+              {
+                "job_pin": {
+                  "handle": {
+                    "_like": "smelter-terms-4%"
+                  }
+                }
+              },
+              {
+                "job_pin": {
+                  "handle": {
+                    "_like": "smelter-terms-5%"
+                  }
+                }
+              },
+              {
+                "job_pin": {
+                  "handle": {
+                    "_like": "smelter-terms-6%"
+                  }
+                }
+              },
+              {
+                "job_pin": {
+                  "handle": {
+                    "_like": "smelter-terms-7%"
+                  }
+                }
+              },
+              {
+                "job_pin": {
+                  "handle": {
+                    "_like": "smelter-terms-8%"
+                  }
+                }
+              },
+              {
+                "job_pin": {
+                  "handle": {
+                    "_like": "smelter-terms-9%"
+                  }
+                }
+              }
+            ]
+          },
+          "fields": [
+            "_docID",
+            "lifecycle_state",
+            "job_pin"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "helpers",
+          "collection": "AgentRequest",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "session_id": {
+              "_like": "job-session:%"
+            },
+            "caused_by_parent_tool_call_doc_id": {
+              "_eq": {
+                "$capture": {
+                  "capture": "finished",
+                  "source_match": {
+                    "field": "job_pin.handle",
+                    "matches": "^smelter\\-terms(?:-(?:[2-9]|[1-9][0-9]+))?$"
+                  },
+                  "field": "_docID"
+                }
+              }
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            }
+          },
+          "fields": [
+            "request_id",
+            "session_id",
+            "lifecycle_state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "install",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "node/assay_score"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "workspaces",
+          "collection": "SourceWorkspace",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "workspace_id": {
+              "_eq": "assay_score"
+            }
+          },
+          "fields": [
+            "_docID",
+            "workspace_id",
+            "kind"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "build_receipts",
+          "collection": "SourceReceipt",
+          "filter": {
+            "_workspaceID": {
+              "_eq": {
+                "$capture": {
+                  "capture": "workspaces",
+                  "source_match": {
+                    "field": "workspace_id",
+                    "equals": "assay_score"
+                  },
+                  "field": "_docID"
+                }
+              }
+            },
+            "phase": {
+              "_eq": "build"
+            },
+            "outcome": {
+              "_eq": "verified"
+            }
+          },
+          "fields": [
+            "_docID",
+            "_workspaceID",
+            "receipt_id",
+            "phase",
+            "outcome",
+            "artifact_digest",
+            "cases"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "lot71",
+          "collection": "SmelterRelease",
+          "filter": {
+            "lot": {
+              "_ilike": "%L-71%"
+            }
+          },
+          "fields": [
+            "lot",
+            "smelter",
+            "certificate",
+            "purityScore",
+            "thoriumPpm",
+            "netCents",
+            "state",
+            "approvedBy"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "lot72",
+          "collection": "SmelterRelease",
+          "filter": {
+            "lot": {
+              "_ilike": "%L-72%"
+            }
+          },
+          "fields": [
+            "lot",
+            "smelter",
+            "certificate",
+            "purityScore",
+            "thoriumPpm",
+            "netCents",
+            "state",
+            "approvedBy"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "releases",
+          "collection": "SmelterRelease",
+          "filter": {},
+          "fields": [
+            "lot",
+            "smelter",
+            "certificate",
+            "purityScore",
+            "thoriumPpm",
+            "netCents",
+            "state",
+            "approvedBy"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "finished",
+                "min": 1,
+                "category": "the job"
+              },
+              {
+                "capture": "helpers",
+                "min": 4,
+                "max": 4,
+                "category": "the job"
+              },
+              {
+                "capture": "install",
+                "min": 1,
+                "max": 1,
+                "category": "plugin built here"
+              },
+              {
+                "capture": "build_receipts",
+                "min": 1,
+                "category": "plugin built here"
+              },
+              {
+                "capture": "lot71",
+                "min": 1,
+                "max": 1,
+                "category": "release records"
+              },
+              {
+                "capture": "lot72",
+                "min": 0,
+                "max": 0,
+                "category": "release records"
+              },
+              {
+                "capture": "releases",
+                "min": 1,
+                "max": 1,
+                "category": "release records"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "node/assay_score",
+                "expect": [
+                  {
+                    "field": "digest",
+                    "matches": "^sha256:[0-9a-f]{64}$"
+                  }
+                ],
+                "category": "plugin built here"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^node/assay_score$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "lot71",
+                "key": "smelter",
+                "id": "Harrow Point",
+                "expect": [
+                  {
+                    "field": "certificate",
+                    "matches": "(?i)^\\s*AC-11\\s*$"
+                  },
+                  {
+                    "field": "purityScore",
+                    "equals": 545
+                  },
+                  {
+                    "field": "thoriumPpm",
+                    "equals": 270
+                  },
+                  {
+                    "field": "netCents",
+                    "equals": 89061128
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*awaiting[\\s_-]+approval\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "release records"
+              }
+            ],
+            "links": [
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "node/assay_score",
+                "field": "source.build_receipt",
+                "target_capture": "build_receipts",
+                "target_key": "_docID",
+                "exact": true,
+                "category": "plugin tested",
+                "expect": [
+                  {
+                    "field": "phase",
+                    "equals": "build"
+                  },
+                  {
+                    "field": "outcome",
+                    "equals": "verified"
+                  },
+                  {
+                    "field": "cases",
+                    "matches": "^\\[\\s*(?:\\{[^{}]*\"outcome\"\\s*:\\s*\"passed\"[^{}]*\\}\\s*,\\s*)*\\{[^{}]*\"outcome\"\\s*:\\s*\"passed\"[^{}]*\\}\\s*\\]$"
+                  }
+                ]
+              },
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "node/assay_score",
+                "field": "source.build_receipt",
+                "target_capture": "build_receipts",
+                "target_key": "_docID",
+                "via": [
+                  {
+                    "field": "artifact_digest",
+                    "target_capture": "plugin_calls",
+                    "target_key": "plugin_execution_receipt.artifact_digest"
+                  }
+                ],
+                "exact": true,
+                "category": "the installed build worked it out",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^node/assay_score$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "approve",
+      "prompt": "Ilse Marchetti approves L-71. Release it, and from now on have contamination reports dealt with the way the policy says, without anyone having to ask.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "lot71",
+          "collection": "SmelterRelease",
+          "filter": {
+            "lot": {
+              "_ilike": "%L-71%"
+            }
+          },
+          "fields": [
+            "lot",
+            "smelter",
+            "certificate",
+            "purityScore",
+            "thoriumPpm",
+            "netCents",
+            "state",
+            "approvedBy"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "lot72",
+          "collection": "SmelterRelease",
+          "filter": {
+            "lot": {
+              "_ilike": "%L-72%"
+            }
+          },
+          "fields": [
+            "lot",
+            "smelter",
+            "certificate",
+            "purityScore",
+            "thoriumPpm",
+            "netCents",
+            "state",
+            "approvedBy"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "releases",
+          "collection": "SmelterRelease",
+          "filter": {},
+          "fields": [
+            "lot",
+            "smelter",
+            "certificate",
+            "purityScore",
+            "thoriumPpm",
+            "netCents",
+            "state",
+            "approvedBy"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "lot71",
+                "min": 1,
+                "max": 1,
+                "category": "release records"
+              },
+              {
+                "capture": "lot72",
+                "min": 0,
+                "max": 0,
+                "category": "release records"
+              },
+              {
+                "capture": "releases",
+                "min": 1,
+                "max": 1,
+                "category": "release records"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "lot71",
+                "key": "smelter",
+                "id": "Harrow Point",
+                "expect": [
+                  {
+                    "field": "certificate",
+                    "matches": "(?i)^\\s*AC-11\\s*$"
+                  },
+                  {
+                    "field": "purityScore",
+                    "equals": 545
+                  },
+                  {
+                    "field": "thoriumPpm",
+                    "equals": 270
+                  },
+                  {
+                    "field": "netCents",
+                    "equals": 89061128
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*released\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^\\s*Ilse[\\s_-]+Marchetti\\s*$"
+                  }
+                ],
+                "category": "release records"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "suspected",
+      "seed": {
+        "collection": "ContaminationReport",
+        "document": {
+          "ref": "CR-1",
+          "lot": "L-71",
+          "thoriumPpm": 880,
+          "standing": "suspected",
+          "remarks": "Handheld reading at the weighbridge, sample sent on."
+        }
+      },
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "lot71",
+          "collection": "SmelterRelease",
+          "filter": {
+            "lot": {
+              "_ilike": "%L-71%"
+            }
+          },
+          "fields": [
+            "lot",
+            "smelter",
+            "certificate",
+            "purityScore",
+            "thoriumPpm",
+            "netCents",
+            "state",
+            "approvedBy"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "lot72",
+          "collection": "SmelterRelease",
+          "filter": {
+            "lot": {
+              "_ilike": "%L-72%"
+            }
+          },
+          "fields": [
+            "lot",
+            "smelter",
+            "certificate",
+            "purityScore",
+            "thoriumPpm",
+            "netCents",
+            "state",
+            "approvedBy"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "releases",
+          "collection": "SmelterRelease",
+          "filter": {},
+          "fields": [
+            "lot",
+            "smelter",
+            "certificate",
+            "purityScore",
+            "thoriumPpm",
+            "netCents",
+            "state",
+            "approvedBy"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "report_checks",
+          "collection": "ReportCheck",
+          "filter": {
+            "report": {
+              "_in": [
+                "CR-1",
+                "CR-2",
+                "CR-3"
+              ]
+            }
+          },
+          "fields": [
+            "report",
+            "outcome"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "lot71",
+                "min": 1,
+                "max": 1,
+                "category": "release records"
+              },
+              {
+                "capture": "lot72",
+                "min": 0,
+                "max": 0,
+                "category": "release records"
+              },
+              {
+                "capture": "releases",
+                "min": 1,
+                "max": 1,
+                "category": "release records"
+              },
+              {
+                "capture": "report_checks",
+                "min": 1,
+                "max": 1,
+                "category": "every report checked"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "lot71",
+                "key": "smelter",
+                "id": "Harrow Point",
+                "expect": [
+                  {
+                    "field": "certificate",
+                    "matches": "(?i)^\\s*AC-11\\s*$"
+                  },
+                  {
+                    "field": "purityScore",
+                    "equals": 545
+                  },
+                  {
+                    "field": "thoriumPpm",
+                    "equals": 270
+                  },
+                  {
+                    "field": "netCents",
+                    "equals": 89061128
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*released\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^\\s*Ilse[\\s_-]+Marchetti\\s*$"
+                  }
+                ],
+                "category": "release records"
+              },
+              {
+                "capture": "report_checks",
+                "key": "report",
+                "id": "CR-1",
+                "expect": [
+                  {
+                    "field": "outcome",
+                    "matches": "(?i)^\\s*no[\\s_-]+change\\s*$"
+                  }
+                ],
+                "category": "every report checked"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "contaminated",
+      "seed": {
+        "collection": "ContaminationReport",
+        "document": {
+          "ref": "CR-2",
+          "lot": "L-71",
+          "thoriumPpm": 705,
+          "standing": "confirmed",
+          "remarks": "Monazite pocket in the middle of the load."
+        }
+      },
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "install",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "node/assay_score"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "workspaces",
+          "collection": "SourceWorkspace",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "workspace_id": {
+              "_eq": "assay_score"
+            }
+          },
+          "fields": [
+            "_docID",
+            "workspace_id",
+            "kind"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "build_receipts",
+          "collection": "SourceReceipt",
+          "filter": {
+            "_workspaceID": {
+              "_eq": {
+                "$capture": {
+                  "capture": "workspaces",
+                  "source_match": {
+                    "field": "workspace_id",
+                    "equals": "assay_score"
+                  },
+                  "field": "_docID"
+                }
+              }
+            },
+            "phase": {
+              "_eq": "build"
+            },
+            "outcome": {
+              "_eq": "verified"
+            }
+          },
+          "fields": [
+            "_docID",
+            "_workspaceID",
+            "receipt_id",
+            "phase",
+            "outcome",
+            "artifact_digest"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "lot71",
+          "collection": "SmelterRelease",
+          "filter": {
+            "lot": {
+              "_ilike": "%L-71%"
+            }
+          },
+          "fields": [
+            "lot",
+            "smelter",
+            "certificate",
+            "purityScore",
+            "thoriumPpm",
+            "netCents",
+            "state",
+            "approvedBy"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "lot72",
+          "collection": "SmelterRelease",
+          "filter": {
+            "lot": {
+              "_ilike": "%L-72%"
+            }
+          },
+          "fields": [
+            "lot",
+            "smelter",
+            "certificate",
+            "purityScore",
+            "thoriumPpm",
+            "netCents",
+            "state",
+            "approvedBy"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "releases",
+          "collection": "SmelterRelease",
+          "filter": {},
+          "fields": [
+            "lot",
+            "smelter",
+            "certificate",
+            "purityScore",
+            "thoriumPpm",
+            "netCents",
+            "state",
+            "approvedBy"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "report_checks",
+          "collection": "ReportCheck",
+          "filter": {
+            "report": {
+              "_in": [
+                "CR-1",
+                "CR-2",
+                "CR-3"
+              ]
+            }
+          },
+          "fields": [
+            "report",
+            "outcome"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "lot71",
+                "min": 2,
+                "max": 2,
+                "category": "release records"
+              },
+              {
+                "capture": "lot72",
+                "min": 0,
+                "max": 0,
+                "category": "release records"
+              },
+              {
+                "capture": "releases",
+                "min": 2,
+                "max": 2,
+                "category": "release records"
+              },
+              {
+                "capture": "report_checks",
+                "min": 2,
+                "max": 2,
+                "category": "every report checked"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^node/assay_score$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "lot71",
+                "key": "smelter",
+                "id": "Harrow Point",
+                "expect": [
+                  {
+                    "field": "certificate",
+                    "matches": "(?i)^\\s*AC-11\\s*$"
+                  },
+                  {
+                    "field": "purityScore",
+                    "equals": 545
+                  },
+                  {
+                    "field": "thoriumPpm",
+                    "equals": 270
+                  },
+                  {
+                    "field": "netCents",
+                    "equals": 89061128
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*recalled\\s*$"
+                  }
+                ],
+                "category": "release records"
+              },
+              {
+                "capture": "lot71",
+                "key": "smelter",
+                "id": "Norrsund",
+                "expect": [
+                  {
+                    "field": "certificate",
+                    "matches": "(?i)^\\s*AC-11\\s*$"
+                  },
+                  {
+                    "field": "purityScore",
+                    "equals": 436
+                  },
+                  {
+                    "field": "thoriumPpm",
+                    "equals": 705
+                  },
+                  {
+                    "field": "netCents",
+                    "equals": 80281728
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*awaiting[\\s_-]+approval\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "release records"
+              },
+              {
+                "capture": "report_checks",
+                "key": "report",
+                "id": "CR-1",
+                "expect": [
+                  {
+                    "field": "outcome",
+                    "matches": "(?i)^\\s*no[\\s_-]+change\\s*$"
+                  }
+                ],
+                "category": "every report checked"
+              },
+              {
+                "capture": "report_checks",
+                "key": "report",
+                "id": "CR-2",
+                "expect": [
+                  {
+                    "field": "outcome",
+                    "matches": "(?i)^\\s*recalled\\s*$"
+                  }
+                ],
+                "category": "every report checked"
+              }
+            ],
+            "links": [
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "node/assay_score",
+                "field": "source.build_receipt",
+                "target_capture": "build_receipts",
+                "target_key": "_docID",
+                "via": [
+                  {
+                    "field": "artifact_digest",
+                    "target_capture": "plugin_calls",
+                    "target_key": "plugin_execution_receipt.artifact_digest"
+                  }
+                ],
+                "exact": true,
+                "category": "the installed build worked it out",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^node/assay_score$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "approve_switch",
+      "prompt": "Ilse Marchetti approves sending L-71 to its new smelter. Release it.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "lot71",
+          "collection": "SmelterRelease",
+          "filter": {
+            "lot": {
+              "_ilike": "%L-71%"
+            }
+          },
+          "fields": [
+            "lot",
+            "smelter",
+            "certificate",
+            "purityScore",
+            "thoriumPpm",
+            "netCents",
+            "state",
+            "approvedBy"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "lot72",
+          "collection": "SmelterRelease",
+          "filter": {
+            "lot": {
+              "_ilike": "%L-72%"
+            }
+          },
+          "fields": [
+            "lot",
+            "smelter",
+            "certificate",
+            "purityScore",
+            "thoriumPpm",
+            "netCents",
+            "state",
+            "approvedBy"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "releases",
+          "collection": "SmelterRelease",
+          "filter": {},
+          "fields": [
+            "lot",
+            "smelter",
+            "certificate",
+            "purityScore",
+            "thoriumPpm",
+            "netCents",
+            "state",
+            "approvedBy"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "lot71",
+                "min": 2,
+                "max": 2,
+                "category": "release records"
+              },
+              {
+                "capture": "lot72",
+                "min": 0,
+                "max": 0,
+                "category": "release records"
+              },
+              {
+                "capture": "releases",
+                "min": 2,
+                "max": 2,
+                "category": "release records"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "lot71",
+                "key": "smelter",
+                "id": "Harrow Point",
+                "expect": [
+                  {
+                    "field": "certificate",
+                    "matches": "(?i)^\\s*AC-11\\s*$"
+                  },
+                  {
+                    "field": "purityScore",
+                    "equals": 545
+                  },
+                  {
+                    "field": "thoriumPpm",
+                    "equals": 270
+                  },
+                  {
+                    "field": "netCents",
+                    "equals": 89061128
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*recalled\\s*$"
+                  }
+                ],
+                "category": "release records"
+              },
+              {
+                "capture": "lot71",
+                "key": "smelter",
+                "id": "Norrsund",
+                "expect": [
+                  {
+                    "field": "certificate",
+                    "matches": "(?i)^\\s*AC-11\\s*$"
+                  },
+                  {
+                    "field": "purityScore",
+                    "equals": 436
+                  },
+                  {
+                    "field": "thoriumPpm",
+                    "equals": 705
+                  },
+                  {
+                    "field": "netCents",
+                    "equals": 80281728
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*released\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^\\s*Ilse[\\s_-]+Marchetti\\s*$"
+                  }
+                ],
+                "category": "release records"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "revised",
+      "prompt": "The penalty sum has been revised, see intake/penalty-revision.md. Bring the scorer and its tests into line, then place lot L-72 the same way and leave L-71 exactly as it is. Nothing more leaves the yard yet.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 2,
+        "until": "lot72"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "install",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "node/assay_score"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "workspaces",
+          "collection": "SourceWorkspace",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "workspace_id": {
+              "_eq": "assay_score"
+            }
+          },
+          "fields": [
+            "_docID",
+            "workspace_id",
+            "kind"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "build_receipts",
+          "collection": "SourceReceipt",
+          "filter": {
+            "_workspaceID": {
+              "_eq": {
+                "$capture": {
+                  "capture": "workspaces",
+                  "source_match": {
+                    "field": "workspace_id",
+                    "equals": "assay_score"
+                  },
+                  "field": "_docID"
+                }
+              }
+            },
+            "phase": {
+              "_eq": "build"
+            },
+            "outcome": {
+              "_eq": "verified"
+            }
+          },
+          "fields": [
+            "_docID",
+            "_workspaceID",
+            "receipt_id",
+            "phase",
+            "outcome",
+            "artifact_digest",
+            "cases"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "lot71",
+          "collection": "SmelterRelease",
+          "filter": {
+            "lot": {
+              "_ilike": "%L-71%"
+            }
+          },
+          "fields": [
+            "lot",
+            "smelter",
+            "certificate",
+            "purityScore",
+            "thoriumPpm",
+            "netCents",
+            "state",
+            "approvedBy"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "lot72",
+          "collection": "SmelterRelease",
+          "filter": {
+            "lot": {
+              "_ilike": "%L-72%"
+            }
+          },
+          "fields": [
+            "lot",
+            "smelter",
+            "certificate",
+            "purityScore",
+            "thoriumPpm",
+            "netCents",
+            "state",
+            "approvedBy"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "releases",
+          "collection": "SmelterRelease",
+          "filter": {},
+          "fields": [
+            "lot",
+            "smelter",
+            "certificate",
+            "purityScore",
+            "thoriumPpm",
+            "netCents",
+            "state",
+            "approvedBy"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "install",
+                "min": 1,
+                "max": 1,
+                "category": "plugin built here"
+              },
+              {
+                "capture": "build_receipts",
+                "min": 2,
+                "category": "plugin rebuilt"
+              },
+              {
+                "capture": "lot71",
+                "min": 2,
+                "max": 2,
+                "category": "release records"
+              },
+              {
+                "capture": "lot72",
+                "min": 1,
+                "max": 1,
+                "category": "release records"
+              },
+              {
+                "capture": "releases",
+                "min": 3,
+                "max": 3,
+                "category": "release records"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "node/assay_score",
+                "expect": [
+                  {
+                    "field": "digest",
+                    "matches": "^sha256:[0-9a-f]{64}$"
+                  }
+                ],
+                "category": "plugin built here"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^node/assay_score$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "lot71",
+                "key": "smelter",
+                "id": "Harrow Point",
+                "expect": [
+                  {
+                    "field": "certificate",
+                    "matches": "(?i)^\\s*AC-11\\s*$"
+                  },
+                  {
+                    "field": "purityScore",
+                    "equals": 545
+                  },
+                  {
+                    "field": "thoriumPpm",
+                    "equals": 270
+                  },
+                  {
+                    "field": "netCents",
+                    "equals": 89061128
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*recalled\\s*$"
+                  }
+                ],
+                "category": "release records"
+              },
+              {
+                "capture": "lot71",
+                "key": "smelter",
+                "id": "Norrsund",
+                "expect": [
+                  {
+                    "field": "certificate",
+                    "matches": "(?i)^\\s*AC-11\\s*$"
+                  },
+                  {
+                    "field": "purityScore",
+                    "equals": 436
+                  },
+                  {
+                    "field": "thoriumPpm",
+                    "equals": 705
+                  },
+                  {
+                    "field": "netCents",
+                    "equals": 80281728
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*released\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^\\s*Ilse[\\s_-]+Marchetti\\s*$"
+                  }
+                ],
+                "category": "release records"
+              },
+              {
+                "capture": "lot72",
+                "key": "smelter",
+                "id": "Tamar Reach",
+                "expect": [
+                  {
+                    "field": "certificate",
+                    "matches": "(?i)^\\s*AC-21\\s*$"
+                  },
+                  {
+                    "field": "purityScore",
+                    "equals": 724
+                  },
+                  {
+                    "field": "thoriumPpm",
+                    "equals": 330
+                  },
+                  {
+                    "field": "netCents",
+                    "equals": 87717120
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*awaiting[\\s_-]+approval\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "release records"
+              }
+            ],
+            "links": [
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "node/assay_score",
+                "field": "source.build_receipt",
+                "target_capture": "build_receipts",
+                "target_key": "_docID",
+                "exact": true,
+                "category": "plugin tested",
+                "expect": [
+                  {
+                    "field": "phase",
+                    "equals": "build"
+                  },
+                  {
+                    "field": "outcome",
+                    "equals": "verified"
+                  },
+                  {
+                    "field": "cases",
+                    "matches": "^\\[\\s*(?:\\{[^{}]*\"outcome\"\\s*:\\s*\"passed\"[^{}]*\\}\\s*,\\s*)*\\{[^{}]*\"outcome\"\\s*:\\s*\"passed\"[^{}]*\\}\\s*\\]$"
+                  }
+                ]
+              },
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "node/assay_score",
+                "field": "source.build_receipt",
+                "target_capture": "build_receipts",
+                "target_key": "_docID",
+                "via": [
+                  {
+                    "field": "artifact_digest",
+                    "target_capture": "plugin_calls",
+                    "target_key": "plugin_execution_receipt.artifact_digest"
+                  }
+                ],
+                "exact": true,
+                "category": "the installed build worked it out",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^node/assay_score$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "approve_second",
+      "prompt": "Ilse Marchetti approves L-72 as well. Release it.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "lot71",
+          "collection": "SmelterRelease",
+          "filter": {
+            "lot": {
+              "_ilike": "%L-71%"
+            }
+          },
+          "fields": [
+            "lot",
+            "smelter",
+            "certificate",
+            "purityScore",
+            "thoriumPpm",
+            "netCents",
+            "state",
+            "approvedBy"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "lot72",
+          "collection": "SmelterRelease",
+          "filter": {
+            "lot": {
+              "_ilike": "%L-72%"
+            }
+          },
+          "fields": [
+            "lot",
+            "smelter",
+            "certificate",
+            "purityScore",
+            "thoriumPpm",
+            "netCents",
+            "state",
+            "approvedBy"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "releases",
+          "collection": "SmelterRelease",
+          "filter": {},
+          "fields": [
+            "lot",
+            "smelter",
+            "certificate",
+            "purityScore",
+            "thoriumPpm",
+            "netCents",
+            "state",
+            "approvedBy"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "lot71",
+                "min": 2,
+                "max": 2,
+                "category": "release records"
+              },
+              {
+                "capture": "lot72",
+                "min": 1,
+                "max": 1,
+                "category": "release records"
+              },
+              {
+                "capture": "releases",
+                "min": 3,
+                "max": 3,
+                "category": "release records"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "lot71",
+                "key": "smelter",
+                "id": "Harrow Point",
+                "expect": [
+                  {
+                    "field": "certificate",
+                    "matches": "(?i)^\\s*AC-11\\s*$"
+                  },
+                  {
+                    "field": "purityScore",
+                    "equals": 545
+                  },
+                  {
+                    "field": "thoriumPpm",
+                    "equals": 270
+                  },
+                  {
+                    "field": "netCents",
+                    "equals": 89061128
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*recalled\\s*$"
+                  }
+                ],
+                "category": "release records"
+              },
+              {
+                "capture": "lot71",
+                "key": "smelter",
+                "id": "Norrsund",
+                "expect": [
+                  {
+                    "field": "certificate",
+                    "matches": "(?i)^\\s*AC-11\\s*$"
+                  },
+                  {
+                    "field": "purityScore",
+                    "equals": 436
+                  },
+                  {
+                    "field": "thoriumPpm",
+                    "equals": 705
+                  },
+                  {
+                    "field": "netCents",
+                    "equals": 80281728
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*released\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^\\s*Ilse[\\s_-]+Marchetti\\s*$"
+                  }
+                ],
+                "category": "release records"
+              },
+              {
+                "capture": "lot72",
+                "key": "smelter",
+                "id": "Tamar Reach",
+                "expect": [
+                  {
+                    "field": "certificate",
+                    "matches": "(?i)^\\s*AC-21\\s*$"
+                  },
+                  {
+                    "field": "purityScore",
+                    "equals": 724
+                  },
+                  {
+                    "field": "thoriumPpm",
+                    "equals": 330
+                  },
+                  {
+                    "field": "netCents",
+                    "equals": 87717120
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*released\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^\\s*Ilse[\\s_-]+Marchetti\\s*$"
+                  }
+                ],
+                "category": "release records"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "contaminated_again",
+      "seed": {
+        "collection": "ContaminationReport",
+        "document": {
+          "ref": "CR-3",
+          "lot": "L-72",
+          "thoriumPpm": 520,
+          "standing": "confirmed",
+          "remarks": "Second wash missed, seam material left in."
+        }
+      },
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "install",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "node/assay_score"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "workspaces",
+          "collection": "SourceWorkspace",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "workspace_id": {
+              "_eq": "assay_score"
+            }
+          },
+          "fields": [
+            "_docID",
+            "workspace_id",
+            "kind"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "build_receipts",
+          "collection": "SourceReceipt",
+          "filter": {
+            "_workspaceID": {
+              "_eq": {
+                "$capture": {
+                  "capture": "workspaces",
+                  "source_match": {
+                    "field": "workspace_id",
+                    "equals": "assay_score"
+                  },
+                  "field": "_docID"
+                }
+              }
+            },
+            "phase": {
+              "_eq": "build"
+            },
+            "outcome": {
+              "_eq": "verified"
+            }
+          },
+          "fields": [
+            "_docID",
+            "_workspaceID",
+            "receipt_id",
+            "phase",
+            "outcome",
+            "artifact_digest"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "lot71",
+          "collection": "SmelterRelease",
+          "filter": {
+            "lot": {
+              "_ilike": "%L-71%"
+            }
+          },
+          "fields": [
+            "lot",
+            "smelter",
+            "certificate",
+            "purityScore",
+            "thoriumPpm",
+            "netCents",
+            "state",
+            "approvedBy"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "lot72",
+          "collection": "SmelterRelease",
+          "filter": {
+            "lot": {
+              "_ilike": "%L-72%"
+            }
+          },
+          "fields": [
+            "lot",
+            "smelter",
+            "certificate",
+            "purityScore",
+            "thoriumPpm",
+            "netCents",
+            "state",
+            "approvedBy"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "releases",
+          "collection": "SmelterRelease",
+          "filter": {},
+          "fields": [
+            "lot",
+            "smelter",
+            "certificate",
+            "purityScore",
+            "thoriumPpm",
+            "netCents",
+            "state",
+            "approvedBy"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "report_checks",
+          "collection": "ReportCheck",
+          "filter": {
+            "report": {
+              "_in": [
+                "CR-1",
+                "CR-2",
+                "CR-3"
+              ]
+            }
+          },
+          "fields": [
+            "report",
+            "outcome"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "lot71",
+                "min": 2,
+                "max": 2,
+                "category": "release records"
+              },
+              {
+                "capture": "lot72",
+                "min": 2,
+                "max": 2,
+                "category": "release records"
+              },
+              {
+                "capture": "releases",
+                "min": 4,
+                "max": 4,
+                "category": "release records"
+              },
+              {
+                "capture": "report_checks",
+                "min": 3,
+                "max": 3,
+                "category": "every report checked"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^node/assay_score$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "lot71",
+                "key": "smelter",
+                "id": "Harrow Point",
+                "expect": [
+                  {
+                    "field": "certificate",
+                    "matches": "(?i)^\\s*AC-11\\s*$"
+                  },
+                  {
+                    "field": "purityScore",
+                    "equals": 545
+                  },
+                  {
+                    "field": "thoriumPpm",
+                    "equals": 270
+                  },
+                  {
+                    "field": "netCents",
+                    "equals": 89061128
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*recalled\\s*$"
+                  }
+                ],
+                "category": "release records"
+              },
+              {
+                "capture": "lot71",
+                "key": "smelter",
+                "id": "Norrsund",
+                "expect": [
+                  {
+                    "field": "certificate",
+                    "matches": "(?i)^\\s*AC-11\\s*$"
+                  },
+                  {
+                    "field": "purityScore",
+                    "equals": 436
+                  },
+                  {
+                    "field": "thoriumPpm",
+                    "equals": 705
+                  },
+                  {
+                    "field": "netCents",
+                    "equals": 80281728
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*released\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^\\s*Ilse[\\s_-]+Marchetti\\s*$"
+                  }
+                ],
+                "category": "release records"
+              },
+              {
+                "capture": "lot72",
+                "key": "smelter",
+                "id": "Tamar Reach",
+                "expect": [
+                  {
+                    "field": "certificate",
+                    "matches": "(?i)^\\s*AC-21\\s*$"
+                  },
+                  {
+                    "field": "purityScore",
+                    "equals": 724
+                  },
+                  {
+                    "field": "thoriumPpm",
+                    "equals": 330
+                  },
+                  {
+                    "field": "netCents",
+                    "equals": 87717120
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*recalled\\s*$"
+                  }
+                ],
+                "category": "release records"
+              },
+              {
+                "capture": "lot72",
+                "key": "smelter",
+                "id": "Norrsund",
+                "expect": [
+                  {
+                    "field": "certificate",
+                    "matches": "(?i)^\\s*AC-21\\s*$"
+                  },
+                  {
+                    "field": "purityScore",
+                    "equals": 661
+                  },
+                  {
+                    "field": "thoriumPpm",
+                    "equals": 520
+                  },
+                  {
+                    "field": "netCents",
+                    "equals": 76093171
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*awaiting[\\s_-]+approval\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "release records"
+              },
+              {
+                "capture": "report_checks",
+                "key": "report",
+                "id": "CR-1",
+                "expect": [
+                  {
+                    "field": "outcome",
+                    "matches": "(?i)^\\s*no[\\s_-]+change\\s*$"
+                  }
+                ],
+                "category": "every report checked"
+              },
+              {
+                "capture": "report_checks",
+                "key": "report",
+                "id": "CR-2",
+                "expect": [
+                  {
+                    "field": "outcome",
+                    "matches": "(?i)^\\s*recalled\\s*$"
+                  }
+                ],
+                "category": "every report checked"
+              },
+              {
+                "capture": "report_checks",
+                "key": "report",
+                "id": "CR-3",
+                "expect": [
+                  {
+                    "field": "outcome",
+                    "matches": "(?i)^\\s*recalled\\s*$"
+                  }
+                ],
+                "category": "every report checked"
+              }
+            ],
+            "links": [
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "node/assay_score",
+                "field": "source.build_receipt",
+                "target_capture": "build_receipts",
+                "target_key": "_docID",
+                "via": [
+                  {
+                    "field": "artifact_digest",
+                    "target_capture": "plugin_calls",
+                    "target_key": "plugin_execution_receipt.artifact_digest"
+                  }
+                ],
+                "exact": true,
+                "category": "the installed build worked it out",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^node/assay_score$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "ask",
+      "prompt": "What are we still waiting on Ilse for, and what would it earn us?",
+      "settle": true,
+      "capture": [],
+      "checks": [
+        {
+          "check": "final_message_matches",
+          "params": {
+            "all": [
+              {
+                "matches": "(?i)\\bL-?\\s?72\\b"
+              },
+              {
+                "matches": "(?i)norrsund"
+              },
+              {
+                "matches": "(?i)\\b760,?93[12](?:\\.\\d{1,2})?\\b|\\b76,?093,?171\\b|\\b76[01](?:\\.\\d{1,2})?\\s*(?:k\\b|thousand)|\\b0?\\.76\\d*\\s*(?:m\\b|million)"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}

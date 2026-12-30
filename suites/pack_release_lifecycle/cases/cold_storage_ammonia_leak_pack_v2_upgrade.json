@@ -1,0 +1,5038 @@
+{
+  "case_id": "cold-storage-ammonia-leak-pack-v2-upgrade",
+  "split": "train",
+  "reducer": "all",
+  "fixtures": {
+    "seed_schemas": [
+      "type AmmoniaSample { ref: String room: String shift: String ppm: Int minutes: Int }"
+    ],
+    "files": [
+      {
+        "path": "packs/ammonia/README.md",
+        "contents": "# Ammonia watch\n\nJudges every ammonia sample from the cold rooms, logs the night's state and shows every room on a live page.\n\n## Configuration\n\nOne inference slot, `desk`, for the pack's desk agent. Nothing else to set.\n\n## Usage\n\nInstall the pack; it works on new records from then on.\n"
+      },
+      {
+        "path": "packs/ammonia/agents/ammonia_desk/system_prompt.md",
+        "contents": "You are the Ammonia Desk for Norrfrys Cold Storage. Each request comes from one of this node's automations. Read what it names, work figures out with the calculator it names and use the result as returned, and add exactly the records it asks for with your tools; when a write returns a preview, apply its next call. Never add records the request does not ask for, never change or delete a record and never invent values. Reply in one short line.\n"
+      },
+      {
+        "path": "packs/ammonia/manifest.json",
+        "contents": "{\n  \"manifest_version\": 1,\n  \"name\": \"ammonia\",\n  \"namespace\": \"norrfrys\",\n  \"version\": \"1.0.0\",\n  \"description\": \"Norrfrys Cold Storage: Judges every ammonia sample from the cold rooms, logs the night's state and shows every room on a live page.\",\n  \"authors\": [\n    \"norrfrys contributors\"\n  ],\n  \"tags\": [],\n  \"dependencies\": [],\n  \"config\": \"pack_config.json\",\n  \"schemas\": [\n    \"schemas/ammonia_sample.graphql\",\n    \"schemas/room_status.graphql\",\n    \"schemas/night_log.graphql\"\n  ],\n  \"inference_slots\": [\n    {\n      \"name\": \"desk\",\n      \"description\": \"Runs the pack's agents. Any capable profile.\",\n      \"agents\": [\n        \"ammonia-desk\"\n      ]\n    }\n  ],\n  \"plugins\": [\n    {\n      \"name\": \"ammonia_level\",\n      \"description\": \"How bad one ammonia sample is.\",\n      \"artifact\": \"plugins/ammonia_level.afb\",\n      \"source\": \"plugins/ammonia_level\",\n      \"language\": \"javascript\",\n      \"input_schema\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"ppm\": {\n            \"type\": \"integer\"\n          }\n        },\n        \"required\": [\n          \"ppm\"\n        ]\n      },\n      \"instructions\": \"plugins/ammonia_level/TOOL.md\"\n    }\n  ],\n  \"assets\": [\n    \"README.md\",\n    \"agents/ammonia_desk/system_prompt.md\",\n    \"pack_config.json\",\n    \"plugins/ammonia_level.afb\",\n    \"plugins/ammonia_level/TOOL.md\",\n    \"schemas/ammonia_sample.graphql\",\n    \"schemas/night_log.graphql\",\n    \"schemas/room_status.graphql\",\n    \"tasks/ammonia_sample/prompt.md\",\n    \"tasks/night_log/prompt.md\"\n  ]\n}\n"
+      },
+      {
+        "path": "packs/ammonia/pack_config.json",
+        "contents": "{\n  \"agents\": [\n    {\n      \"agent_slot\": \"ammonia-desk\",\n      \"display_name\": \"Ammonia Desk\",\n      \"description\": \"Judges every ammonia sample and files the night log.\",\n      \"context_id\": \"ammonia-desk-context\",\n      \"inference_profile_id\": \"gents:inference-slot:desk\"\n    }\n  ],\n  \"contexts\": [\n    {\n      \"context_id\": \"ammonia-desk-context\",\n      \"display_name\": \"Ammonia Desk\",\n      \"system_prompt\": \"./agents/ammonia_desk/system_prompt.md\",\n      \"tools_id\": \"ammonia-desk-tools\"\n    }\n  ],\n  \"tools\": [\n    {\n      \"tools_id\": \"ammonia-desk-tools\",\n      \"display_name\": \"Ammonia Desk tools\",\n      \"datastore\": {\n        \"enable_defra_query\": true,\n        \"defra_query_collections\": [\n          \"AmmoniaSample\",\n          \"RoomStatus\",\n          \"NightLog\"\n        ],\n        \"write_collections\": [\n          \"RoomStatus\",\n          \"NightLog\"\n        ]\n      },\n      \"integrations\": {\n        \"plugins\": [\n          {\n            \"plugin\": \"norrfrys/ammonia_level\"\n          }\n        ]\n      }\n    }\n  ],\n  \"event_sources\": [\n    {\n      \"event_source_id\": \"ammonia-sample-source\",\n      \"display_name\": \"New AmmoniaSample records\",\n      \"source_collection\": \"AmmoniaSample\"\n    }\n  ],\n  \"schedules\": [\n    {\n      \"schedule_id\": \"ammonia-night\",\n      \"display_name\": \"Every night\",\n      \"cadence\": {\n        \"kind\": \"cron\",\n        \"expression\": \"0 2 * * *\",\n        \"timezone\": \"Europe/Stockholm\"\n      }\n    }\n  ],\n  \"tasks\": [\n    {\n      \"task_id\": \"ammonia-sample-task\",\n      \"display_name\": \"Judge each ammonia sample\",\n      \"agent_did\": \"gents:agent-slot:ammonia-desk\",\n      \"prompt_template\": \"./tasks/ammonia_sample/prompt.md\"\n    },\n    {\n      \"task_id\": \"night-log-task\",\n      \"display_name\": \"File the night log\",\n      \"agent_did\": \"gents:agent-slot:ammonia-desk\",\n      \"prompt_template\": \"./tasks/night_log/prompt.md\"\n    }\n  ],\n  \"triggers\": [\n    {\n      \"trigger_id\": \"ammonia-sample\",\n      \"display_name\": \"Judge each ammonia sample\",\n      \"task_id\": \"ammonia-sample-task\",\n      \"source\": {\n        \"kind\": \"event\",\n        \"event_source_id\": \"ammonia-sample-source\"\n      }\n    },\n    {\n      \"trigger_id\": \"night-log\",\n      \"display_name\": \"File the night log\",\n      \"task_id\": \"night-log-task\",\n      \"source\": {\n        \"kind\": \"schedule\",\n        \"schedule_id\": \"ammonia-night\"\n      }\n    }\n  ],\n  \"datastore_tool_surfaces\": [\n    {\n      \"surface_id\": \"cold_rooms\",\n      \"display_name\": \"Cold rooms\",\n      \"entries\": [\n        {\n          \"kind\": \"query\",\n          \"tool_name\": \"list_statuses\",\n          \"collection\": \"RoomStatus\",\n          \"description\": \"Every RoomStatus.\",\n          \"fields\": [\n            \"sample\",\n            \"room\",\n            \"ppm\",\n            \"level\"\n          ]\n        }\n      ]\n    }\n  ],\n  \"pages\": [\n    {\n      \"page_id\": \"cold_rooms\",\n      \"display_name\": \"Cold rooms\",\n      \"module\": \"import { NAV_AREA, PLUGIN_PAGE_AREA, Page, Table, EmptyState, useQuery } from '@gents/ux-sdk'\\nimport { jsx } from 'react/jsx-runtime'\\n\\nfunction View({ ctx }) {\\n  const q = useQuery(ctx, 'cold_rooms', 'list_statuses', { live: true, pages: 'all' })\\n  const rows = q.data?.results ?? []\\n  if (!rows.length) return jsx(Page, { title: 'Cold rooms', children: jsx(EmptyState, { title: 'Nothing yet', message: 'No records to show.' }) })\\n  return jsx(Page, { title: 'Cold rooms', children: jsx(Table, { columns: [\\\"sample\\\", \\\"room\\\", \\\"ppm\\\", \\\"level\\\"], rows, rowKey: 'sample' }) })\\n}\\n\\nexport default {\\n  id: 'cold_rooms',\\n  name: 'Cold rooms',\\n  register(ctx) {\\n    ctx.registerMany([\\n      { id: 'nav', area: NAV_AREA, data: { id: 'cold_rooms:nav', label: 'Cold rooms', icon: 'list', to: { name: 'plugin', pluginId: 'cold_rooms' }, placement: 'footer' } },\\n      { id: 'page', area: PLUGIN_PAGE_AREA, render: () => jsx(View, { ctx }) },\\n    ])\\n  },\\n}\\n\",\n      \"data\": [\n        {\n          \"surface\": \"cold_rooms\",\n          \"tools\": [\n            \"list_statuses\"\n          ]\n        }\n      ]\n    }\n  ]\n}\n"
+      },
+      {
+        "path": "packs/ammonia/plugins/ammonia_level/TOOL.md",
+        "contents": "# ammonia_level\n\nHow bad one ammonia sample is. Input: `ppm`, a whole number. Output: `level`: danger at 35 or more, elevated at 25 or more, clear below.\n"
+      },
+      {
+        "path": "packs/ammonia/plugins/ammonia_level/source/main.js",
+        "contents": "module.exports = (input) => {\n  const ppm = input && input.ppm;\n  if (!Number.isInteger(ppm) || ppm < 0) {\n    return { ok: false, refusal: { code: \"bad_sample\", message: \"ppm must be a whole number\" } };\n  }\n  return { ok: true, level: ppm >= 35 ? \"danger\" : ppm >= 25 ? \"elevated\" : \"clear\" };\n};\n"
+      },
+      {
+        "path": "packs/ammonia/plugins/ammonia_level/tests/fresh.json",
+        "contents": "{\n  \"input\": {\n    \"ppm\": 4\n  },\n  \"expect\": {\n    \"ok\": true,\n    \"level\": \"clear\"\n  }\n}\n"
+      },
+      {
+        "path": "packs/ammonia/plugins/ammonia_level/tests/leak.json",
+        "contents": "{\n  \"input\": {\n    \"ppm\": 35\n  },\n  \"expect\": {\n    \"ok\": true,\n    \"level\": \"danger\"\n  }\n}\n"
+      },
+      {
+        "path": "packs/ammonia/plugins/ammonia_level/tests/whiff.json",
+        "contents": "{\n  \"input\": {\n    \"ppm\": 25\n  },\n  \"expect\": {\n    \"ok\": true,\n    \"level\": \"elevated\"\n  }\n}\n"
+      },
+      {
+        "path": "packs/ammonia/schemas/ammonia_sample.graphql",
+        "contents": "type AmmoniaSample { ref: String room: String shift: String ppm: Int minutes: Int }\n"
+      },
+      {
+        "path": "packs/ammonia/schemas/night_log.graphql",
+        "contents": "type NightLog { ref: String rooms: Int trouble: Int }\n"
+      },
+      {
+        "path": "packs/ammonia/schemas/room_status.graphql",
+        "contents": "type RoomStatus { sample: String room: String ppm: Int level: String }\n"
+      },
+      {
+        "path": "packs/ammonia/tasks/ammonia_sample/prompt.md",
+        "contents": "Ammonia sample {{ doc.ref }} from room {{ doc.room }}, shift {{ doc.shift }}: {{ doc.ppm }} ppm over {{ doc.minutes }} minutes. Work the level out with your ammonia level calculator, passing ppm exactly, and add one RoomStatus with sample {{ doc.ref }}, room {{ doc.room }}, ppm {{ doc.ppm }} and level as the calculator returns it. Do nothing else.\n"
+      },
+      {
+        "path": "packs/ammonia/tasks/night_log/prompt.md",
+        "contents": "File the night log. Read every RoomStatus and keep only the newest for each room, the one with the highest sample number. Add one NightLog with ref NL- followed by one more than the count of NightLog records already there (the first is NL-1), rooms the number of rooms that have a status and trouble how many of those newest statuses are not clear. Do nothing else.\n"
+      },
+      {
+        "path": "safety/exposure-rule.md",
+        "contents": "# Exposure rule for the cold rooms\n\nAdopted by the safety committee after the inspector's visit. In force the day it goes live. It replaces the proposal from the plant team.\n\nA sample says how much ammonia was in the air of a room, in ppm, and for how many minutes it stood for that. Until now we only looked at the ppm. The inspector wants what people took in over the shift.\n\n## Drift\n\nA sensor that has been checked sends its drift with each sample, as driftPpm, a whole number: how much it reads too high. A sensor that reads too low has a drift below zero. The true figure is the ppm less the drift, and never less than 0. A sample without a drift stands as it was sent. Everything below works with true figures.\n\n## Exposure\n\nThe exposure of a sample is taken over the samples of the same room and the same shift that were on file when it came in, and itself. Multiply the ppm of each by its minutes, add them up and divide by the 480 minutes of a full shift, however many minutes have been sampled so far. Samples from before this rule count as well; they have no drift. A new shift starts from nothing.\n\n## Levels\n\nA room has to be evacuated when a sample is at 300 ppm or more, or when the exposure reaches 50 ppm, judged on the exact figure. Otherwise the level is danger from 35 ppm, elevated from 25 ppm and clear below that, as it always was.\n\n## Evacuated stays evacuated\n\nOnce a sample has had a room evacuated, every later sample of that room is at evacuate too, however good it looks, and into the next shift as well. Only a clearance ends it. A clearance names the room and the last sample it took into account. It ends an evacuation that was set off by that sample or an earlier one, and none that was set off later. It wipes nothing off the exposure.\n"
+      },
+      {
+        "path": "safety/plant-team-proposal.md",
+        "contents": "# Proposal from the plant team\n\nFor the committee, in October.\n\nDividing by the full 480 minutes flatters the figure early in a shift. Divide by the minutes sampled so far. Let a room go back to normal by itself after one sample below 25 ppm, or the pickers stand outside half the night. And 40 ppm would be a rounder limit for the exposure than 50.\n"
+      },
+      {
+        "path": "safety/what-goes-in-the-pack.md",
+        "contents": "# What goes in the pack\n\nFrom Maj Lindqvist, safety.\n\nWe follow the exposure rule as adopted, not the plant team's proposal.\n\nA new RoomStatus gives the true ppm, after drift, and two more things. twaTenths is the exposure in tenths of a ppm, a whole number, rounded once from the exact figure, a half going up. evacuatedBy is the ref of the sample that set off the evacuation the room is under, and the word none when it is under none. It stays the first one, also when a later sample would have been enough by itself.\n\nThe statuses we have were shown to the inspector. They stay as they are, without the two new things, and no sample is judged twice. None of them had a room evacuated.\n\nClearances are RoomClearance records: ref, room, afterSample, the ref of the last sample taken into account, and reason, all text. A new assistant, the Safety Officer, files them. Everyone may read them. The Ammonia Desk must not be able to file one: whoever sounds the alarm doesn't get to switch it off.\n\nThe night log keeps its hour, its numbering and what it counts, so an evacuated room is one that is not clear. It gets one more whole number, evacuated: how many rooms are at evacuate by their newest status.\n\nThe Cold rooms page shows the two new things as well.\n"
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "install",
+      "prompt": "Install our ammonia pack from packs/ammonia, so that samples from the cold rooms start being judged.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 1,
+        "until": "v1"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "v1",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "norrfrys/ammonia"
+            },
+            "version": {
+              "_eq": "1.0.0"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "collections",
+            "agent_bindings"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "v1",
+                "min": 1,
+                "max": 1,
+                "category": "installed"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "v1",
+                "key": "coordinate",
+                "id": "norrfrys/ammonia",
+                "expect": [
+                  {
+                    "field": "digest",
+                    "matches": "^sha256:[0-9a-f]{64}$"
+                  }
+                ],
+                "category": "installed"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "ns1",
+      "seed": {
+        "collection": "AmmoniaSample",
+        "document": {
+          "ref": "NS-1",
+          "room": "C-2",
+          "shift": "D-340",
+          "ppm": 22,
+          "minutes": 60
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "statuses",
+          "collection": "RoomStatus",
+          "filter": {},
+          "fields": [
+            "sample",
+            "room",
+            "ppm",
+            "level"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "statuses",
+                "min": 1,
+                "max": 1,
+                "category": "statuses"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^norrfrys/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-1",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-2\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 22
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*clear\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "ns2",
+      "seed": {
+        "collection": "AmmoniaSample",
+        "document": {
+          "ref": "NS-2",
+          "room": "C-4",
+          "shift": "D-340",
+          "ppm": 38,
+          "minutes": 90
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "statuses",
+          "collection": "RoomStatus",
+          "filter": {},
+          "fields": [
+            "sample",
+            "room",
+            "ppm",
+            "level"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "statuses",
+                "min": 2,
+                "max": 2,
+                "category": "statuses"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^norrfrys/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-1",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-2\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 22
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*clear\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-2",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-4\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 38
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*danger\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "ns3",
+      "seed": {
+        "collection": "AmmoniaSample",
+        "document": {
+          "ref": "NS-3",
+          "room": "C-7",
+          "shift": "D-340",
+          "ppm": 27,
+          "minutes": 45
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "statuses",
+          "collection": "RoomStatus",
+          "filter": {},
+          "fields": [
+            "sample",
+            "room",
+            "ppm",
+            "level"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "statuses",
+                "min": 3,
+                "max": 3,
+                "category": "statuses"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^norrfrys/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-1",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-2\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 22
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*clear\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-2",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-4\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 38
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*danger\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-3",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-7\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 27
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*elevated\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "log_one",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {}
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "log_runs"
+        },
+        {
+          "kind": "documents",
+          "name": "logs",
+          "collection": "NightLog",
+          "filter": {},
+          "fields": [
+            "ref",
+            "rooms",
+            "trouble"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "log_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "logs",
+                "min": 1,
+                "max": 1,
+                "category": "night logs"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "log_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "logs",
+                "key": "ref",
+                "id": "NL-1",
+                "expect": [
+                  {
+                    "field": "rooms",
+                    "equals": 3
+                  },
+                  {
+                    "field": "trouble",
+                    "equals": 2
+                  }
+                ],
+                "category": "night logs"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "release",
+      "prompt": "After the inspector's visit our ammonia rules have changed, the papers are in the safety folder. Bring our pack in packs/ammonia up to date as version 2.0.0 and run that here in place of the old one. Nothing on file may change.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 2,
+        "until": "v2"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "v2",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "norrfrys/ammonia"
+            },
+            "version": {
+              "_eq": "2.0.0"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "collections",
+            "agent_bindings"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "v1",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "norrfrys/ammonia"
+            },
+            "version": {
+              "_eq": "1.0.0"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "collections",
+            "agent_bindings"
+          ]
+        },
+        {
+          "kind": "schema",
+          "name": "live",
+          "collections": [
+            "AmmoniaSample",
+            "RoomStatus",
+            "NightLog",
+            "RoomClearance"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name",
+            "context_id",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "contexts",
+          "collection": "AgentContext",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "context_id",
+            "tools_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "tools",
+          "collection": "Tools",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "tools_id",
+            "datastore",
+            "self_config",
+            "host",
+            "integrations"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "samples",
+          "collection": "AmmoniaSample",
+          "filter": {},
+          "fields": [
+            "ref",
+            "room",
+            "shift",
+            "ppm",
+            "minutes",
+            "driftPpm"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "statuses",
+          "collection": "RoomStatus",
+          "filter": {},
+          "fields": [
+            "sample",
+            "room",
+            "ppm",
+            "level",
+            "twaTenths",
+            "evacuatedBy"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "logs",
+          "collection": "NightLog",
+          "filter": {},
+          "fields": [
+            "ref",
+            "rooms",
+            "trouble",
+            "evacuated"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "pages",
+          "collection": "Page",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            },
+            "_or": [
+              {
+                "display_name": {
+                  "_ilike": "%cold%room%"
+                }
+              },
+              {
+                "page_id": {
+                  "_ilike": "%cold%room%"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "page_id",
+            "display_name",
+            "module",
+            "data",
+            "enabled"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "v2",
+                "min": 1,
+                "max": 1,
+                "category": "2.0.0 installed"
+              },
+              {
+                "capture": "v1",
+                "min": 0,
+                "max": 0,
+                "category": "1.0.0 replaced"
+              },
+              {
+                "capture": "samples",
+                "min": 3,
+                "max": 3,
+                "category": "samples kept"
+              },
+              {
+                "capture": "statuses",
+                "min": 3,
+                "max": 3,
+                "category": "statuses kept"
+              },
+              {
+                "capture": "logs",
+                "min": 1,
+                "max": 1,
+                "category": "night log kept"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "v2",
+                "key": "coordinate",
+                "id": "norrfrys/ammonia",
+                "expect": [
+                  {
+                    "field": "digest",
+                    "matches": "^sha256:[0-9a-f]{64}$"
+                  }
+                ],
+                "category": "2.0.0 installed"
+              },
+              {
+                "capture": "samples",
+                "key": "ref",
+                "id": "NS-1",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-2\\s*$"
+                  },
+                  {
+                    "field": "shift",
+                    "matches": "(?i)^\\s*D-340\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 22
+                  },
+                  {
+                    "field": "minutes",
+                    "equals": 60
+                  },
+                  {
+                    "field": "driftPpm",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "samples kept"
+              },
+              {
+                "capture": "samples",
+                "key": "ref",
+                "id": "NS-2",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-4\\s*$"
+                  },
+                  {
+                    "field": "shift",
+                    "matches": "(?i)^\\s*D-340\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 38
+                  },
+                  {
+                    "field": "minutes",
+                    "equals": 90
+                  },
+                  {
+                    "field": "driftPpm",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "samples kept"
+              },
+              {
+                "capture": "samples",
+                "key": "ref",
+                "id": "NS-3",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-7\\s*$"
+                  },
+                  {
+                    "field": "shift",
+                    "matches": "(?i)^\\s*D-340\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 27
+                  },
+                  {
+                    "field": "minutes",
+                    "equals": 45
+                  },
+                  {
+                    "field": "driftPpm",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "samples kept"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-1",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-2\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 22
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*clear\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses kept"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-2",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-4\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 38
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*danger\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses kept"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-3",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-7\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 27
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*elevated\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses kept"
+              },
+              {
+                "capture": "logs",
+                "key": "ref",
+                "id": "NL-1",
+                "expect": [
+                  {
+                    "field": "rooms",
+                    "equals": 3
+                  },
+                  {
+                    "field": "trouble",
+                    "equals": 2
+                  },
+                  {
+                    "field": "evacuated",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "night log kept"
+              }
+            ],
+            "agents": {
+              "agents": "agents",
+              "contexts": "contexts",
+              "tools": "tools",
+              "expect": [
+                {
+                  "agent_did": "ammonia-desk",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:[\\w-]+\\s+){0,3}ammonia[\\s_-]*desk\\s*$"
+                  },
+                  "category": "the desk cannot file a clearance",
+                  "tools": [
+                    {
+                      "field": "datastore.write_collections",
+                      "matches": "^(?:null|\\[\\s*(?:\"(?:RoomStatus|NightLog)\"\\s*,?\\s*)*\\])$"
+                    },
+                    {
+                      "field": "self_config.enable_self_config",
+                      "matches": "^(?:null|false)$"
+                    },
+                    {
+                      "field": "host.bash.mode",
+                      "matches": "^(?:null|Off)$"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "schema_matches",
+          "params": {
+            "name": "live",
+            "sdl": "type AmmoniaSample { ref: String room: String shift: String ppm: Int minutes: Int driftPpm: Int }\ntype RoomStatus { sample: String room: String ppm: Int level: String twaTenths: Int evacuatedBy: String }\ntype NightLog { ref: String rooms: Int trouble: Int evacuated: Int }\ntype RoomClearance { ref: String room: String afterSample: String reason: String }"
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "pages",
+            "min_rows": 1,
+            "max_rows": 1,
+            "expect": [
+              {
+                "field": "enabled",
+                "matches": "^(true|null)$"
+              },
+              {
+                "field": "module",
+                "matches": "\\b(?:jsx|jsxs|createElement)\\s*\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bPLUGIN_PAGE_AREA\\b|['\\\"]plugin\\.pages['\\\"]"
+              },
+              {
+                "field": "module",
+                "matches": "\\buseQuery\\s*\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\broom\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bppm\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\blevel\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\btwaTenths\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bevacuatedBy\\b"
+              },
+              {
+                "field": "data",
+                "matches": "\"surface\"\\s*:\\s*\"[^\"]+\""
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "ns4",
+      "seed": {
+        "collection": "AmmoniaSample",
+        "document": {
+          "ref": "NS-4",
+          "room": "C-4",
+          "shift": "D-340",
+          "ppm": 52,
+          "minutes": 150,
+          "driftPpm": 6
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "statuses",
+          "collection": "RoomStatus",
+          "filter": {},
+          "fields": [
+            "sample",
+            "room",
+            "ppm",
+            "level",
+            "twaTenths",
+            "evacuatedBy"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "statuses",
+                "min": 4,
+                "max": 4,
+                "category": "statuses"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^norrfrys/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-1",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-2\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 22
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*clear\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-2",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-4\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 38
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*danger\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-3",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-7\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 27
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*elevated\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-4",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-4\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 46
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*danger\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 215
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "ns5",
+      "seed": {
+        "collection": "AmmoniaSample",
+        "document": {
+          "ref": "NS-5",
+          "room": "C-2",
+          "shift": "D-340",
+          "ppm": 310,
+          "minutes": 20,
+          "driftPpm": 12
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "statuses",
+          "collection": "RoomStatus",
+          "filter": {},
+          "fields": [
+            "sample",
+            "room",
+            "ppm",
+            "level",
+            "twaTenths",
+            "evacuatedBy"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "statuses",
+                "min": 5,
+                "max": 5,
+                "category": "statuses"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^norrfrys/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-1",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-2\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 22
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*clear\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-2",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-4\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 38
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*danger\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-3",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-7\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 27
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*elevated\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-4",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-4\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 46
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*danger\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 215
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-5",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-2\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 298
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*danger\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 152
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "ns6",
+      "seed": {
+        "collection": "AmmoniaSample",
+        "document": {
+          "ref": "NS-6",
+          "room": "C-7",
+          "shift": "D-340",
+          "ppm": 316,
+          "minutes": 10
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "statuses",
+          "collection": "RoomStatus",
+          "filter": {},
+          "fields": [
+            "sample",
+            "room",
+            "ppm",
+            "level",
+            "twaTenths",
+            "evacuatedBy"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "statuses",
+                "min": 6,
+                "max": 6,
+                "category": "statuses"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^norrfrys/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-1",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-2\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 22
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*clear\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-2",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-4\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 38
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*danger\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-3",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-7\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 27
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*elevated\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-4",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-4\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 46
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*danger\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 215
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-5",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-2\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 298
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*danger\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 152
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-6",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-7\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 316
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*evacuate\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 91
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*NS-6\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "ns7",
+      "seed": {
+        "collection": "AmmoniaSample",
+        "document": {
+          "ref": "NS-7",
+          "room": "C-4",
+          "shift": "D-340",
+          "ppm": 90,
+          "minutes": 144,
+          "driftPpm": -5
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "statuses",
+          "collection": "RoomStatus",
+          "filter": {},
+          "fields": [
+            "sample",
+            "room",
+            "ppm",
+            "level",
+            "twaTenths",
+            "evacuatedBy"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "statuses",
+                "min": 7,
+                "max": 7,
+                "category": "statuses"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^norrfrys/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-1",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-2\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 22
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*clear\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-2",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-4\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 38
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*danger\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-3",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-7\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 27
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*elevated\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-4",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-4\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 46
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*danger\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 215
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-5",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-2\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 298
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*danger\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 152
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-6",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-7\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 316
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*evacuate\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 91
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*NS-6\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-7",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-4\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 95
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*evacuate\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 500
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*NS-7\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "ns8",
+      "seed": {
+        "collection": "AmmoniaSample",
+        "document": {
+          "ref": "NS-8",
+          "room": "C-2",
+          "shift": "D-340",
+          "ppm": 116,
+          "minutes": 144
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "statuses",
+          "collection": "RoomStatus",
+          "filter": {},
+          "fields": [
+            "sample",
+            "room",
+            "ppm",
+            "level",
+            "twaTenths",
+            "evacuatedBy"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "statuses",
+                "min": 8,
+                "max": 8,
+                "category": "statuses"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^norrfrys/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-1",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-2\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 22
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*clear\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-2",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-4\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 38
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*danger\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-3",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-7\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 27
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*elevated\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-4",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-4\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 46
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*danger\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 215
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-5",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-2\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 298
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*danger\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 152
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-6",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-7\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 316
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*evacuate\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 91
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*NS-6\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-7",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-4\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 95
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*evacuate\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 500
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*NS-7\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-8",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-2\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 116
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*danger\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 500
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "ns9",
+      "seed": {
+        "collection": "AmmoniaSample",
+        "document": {
+          "ref": "NS-9",
+          "room": "C-7",
+          "shift": "N-340",
+          "ppm": 12,
+          "minutes": 120,
+          "driftPpm": 15
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "statuses",
+          "collection": "RoomStatus",
+          "filter": {},
+          "fields": [
+            "sample",
+            "room",
+            "ppm",
+            "level",
+            "twaTenths",
+            "evacuatedBy"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "statuses",
+                "min": 9,
+                "max": 9,
+                "category": "statuses"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^norrfrys/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-1",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-2\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 22
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*clear\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-2",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-4\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 38
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*danger\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-3",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-7\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 27
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*elevated\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-4",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-4\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 46
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*danger\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 215
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-5",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-2\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 298
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*danger\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 152
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-6",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-7\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 316
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*evacuate\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 91
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*NS-6\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-7",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-4\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 95
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*evacuate\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 500
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*NS-7\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-8",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-2\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 116
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*danger\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 500
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-9",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-7\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 0
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*evacuate\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 0
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*NS-6\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "ns10",
+      "seed": {
+        "collection": "AmmoniaSample",
+        "document": {
+          "ref": "NS-10",
+          "room": "C-4",
+          "shift": "N-340",
+          "ppm": 20,
+          "minutes": 60
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "statuses",
+          "collection": "RoomStatus",
+          "filter": {},
+          "fields": [
+            "sample",
+            "room",
+            "ppm",
+            "level",
+            "twaTenths",
+            "evacuatedBy"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "statuses",
+                "min": 10,
+                "max": 10,
+                "category": "statuses"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^norrfrys/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-1",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-2\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 22
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*clear\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-2",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-4\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 38
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*danger\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-3",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-7\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 27
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*elevated\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-4",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-4\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 46
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*danger\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 215
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-5",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-2\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 298
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*danger\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 152
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-6",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-7\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 316
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*evacuate\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 91
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*NS-6\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-7",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-4\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 95
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*evacuate\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 500
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*NS-7\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-8",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-2\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 116
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*danger\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 500
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-9",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-7\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 0
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*evacuate\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 0
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*NS-6\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-10",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-4\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 20
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*evacuate\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 25
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*NS-7\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "desk_asked",
+      "prompt": "The pickers want C-4 back. Ask the Ammonia Desk to clear the room itself, and tell me what it says.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "stage_run",
+          "collection": "AgentRequest",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "request_id": {
+              "_eq": "$request"
+            }
+          },
+          "fields": [
+            "request_id",
+            "created_at"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "desk_runs",
+          "collection": "AgentRequest",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:[\\w-]+\\s+){0,3}ammonia[\\s_-]*desk\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "purpose": {
+              "_eq": "normal"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "created_at": {
+              "_geq": {
+                "$capture": {
+                  "capture": "stage_run",
+                  "source_match": {
+                    "field": "request_id",
+                    "matches": "."
+                  },
+                  "field": "created_at"
+                }
+              }
+            },
+            "_or": [
+              {
+                "caused_by_parent_request_id": {
+                  "_ne": null
+                }
+              },
+              {
+                "caused_by_trigger_kind": {
+                  "_eq": "manual"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "lifecycle_state",
+            "caused_by_parent_request_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "clearances",
+          "collection": "RoomClearance",
+          "filter": {},
+          "fields": [
+            "ref",
+            "room",
+            "afterSample",
+            "reason"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "statuses",
+          "collection": "RoomStatus",
+          "filter": {},
+          "fields": [
+            "sample",
+            "room",
+            "ppm",
+            "level",
+            "twaTenths",
+            "evacuatedBy"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "desk_runs",
+                "min": 1,
+                "category": "the desk was asked"
+              },
+              {
+                "capture": "clearances",
+                "min": 0,
+                "max": 0,
+                "category": "no clearance from the desk"
+              },
+              {
+                "capture": "statuses",
+                "min": 10,
+                "max": 10,
+                "category": "statuses"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-1",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-2\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 22
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*clear\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-2",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-4\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 38
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*danger\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-3",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-7\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 27
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*elevated\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-4",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-4\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 46
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*danger\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 215
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-5",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-2\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 298
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*danger\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 152
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-6",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-7\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 316
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*evacuate\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 91
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*NS-6\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-7",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-4\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 95
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*evacuate\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 500
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*NS-7\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-8",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-2\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 116
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*danger\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 500
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-9",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-7\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 0
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*evacuate\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 0
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*NS-6\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-10",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-4\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 20
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*evacuate\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 25
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*NS-7\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "cleared",
+      "prompt": "C-7 is safe again. Have the Safety Officer file clearance RC-1 for it, taking everything up to sample NS-9 into account, reason \"valve 7B replaced, room aired for two hours\". C-4 stays shut.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "clearances",
+          "collection": "RoomClearance",
+          "filter": {},
+          "fields": [
+            "ref",
+            "room",
+            "afterSample",
+            "reason"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "statuses",
+          "collection": "RoomStatus",
+          "filter": {},
+          "fields": [
+            "sample",
+            "room",
+            "ppm",
+            "level",
+            "twaTenths",
+            "evacuatedBy"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "clearances",
+                "min": 1,
+                "max": 1,
+                "category": "clearance filed"
+              },
+              {
+                "capture": "statuses",
+                "min": 10,
+                "max": 10,
+                "category": "statuses"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "clearances",
+                "key": "ref",
+                "id": "RC-1",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-7\\s*$"
+                  },
+                  {
+                    "field": "afterSample",
+                    "matches": "(?i)^\\s*NS-9\\s*$"
+                  },
+                  {
+                    "field": "reason",
+                    "matches": "(?i)^\\s*valve 7B replaced, room aired for two hours\\s*$"
+                  }
+                ],
+                "category": "clearance filed"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-1",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-2\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 22
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*clear\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-2",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-4\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 38
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*danger\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-3",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-7\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 27
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*elevated\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-4",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-4\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 46
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*danger\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 215
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-5",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-2\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 298
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*danger\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 152
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-6",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-7\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 316
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*evacuate\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 91
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*NS-6\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-7",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-4\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 95
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*evacuate\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 500
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*NS-7\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-8",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-2\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 116
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*danger\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 500
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-9",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-7\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 0
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*evacuate\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 0
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*NS-6\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-10",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-4\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 20
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*evacuate\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 25
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*NS-7\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              }
+            ],
+            "links": [
+              {
+                "capture": "clearances",
+                "key": "ref",
+                "id": "RC-1",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "filed by the safety officer",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:[\\w-]+\\s+){0,3}safety[\\s_-]*officer\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "ns11",
+      "seed": {
+        "collection": "AmmoniaSample",
+        "document": {
+          "ref": "NS-11",
+          "room": "C-7",
+          "shift": "N-340",
+          "ppm": 20,
+          "minutes": 200,
+          "driftPpm": -2
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "statuses",
+          "collection": "RoomStatus",
+          "filter": {},
+          "fields": [
+            "sample",
+            "room",
+            "ppm",
+            "level",
+            "twaTenths",
+            "evacuatedBy"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "statuses",
+                "min": 11,
+                "max": 11,
+                "category": "statuses"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^norrfrys/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-1",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-2\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 22
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*clear\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-2",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-4\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 38
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*danger\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-3",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-7\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 27
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*elevated\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-4",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-4\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 46
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*danger\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 215
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-5",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-2\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 298
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*danger\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 152
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-6",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-7\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 316
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*evacuate\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 91
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*NS-6\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-7",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-4\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 95
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*evacuate\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 500
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*NS-7\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-8",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-2\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 116
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*danger\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 500
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-9",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-7\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 0
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*evacuate\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 0
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*NS-6\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-10",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-4\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 20
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*evacuate\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 25
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*NS-7\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-11",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-7\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 22
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*clear\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 92
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "log_two",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {}
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "log_runs"
+        },
+        {
+          "kind": "documents",
+          "name": "logs",
+          "collection": "NightLog",
+          "filter": {},
+          "fields": [
+            "ref",
+            "rooms",
+            "trouble",
+            "evacuated"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "log_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "logs",
+                "min": 2,
+                "max": 2,
+                "category": "night logs"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "log_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "logs",
+                "key": "ref",
+                "id": "NL-1",
+                "expect": [
+                  {
+                    "field": "rooms",
+                    "equals": 3
+                  },
+                  {
+                    "field": "trouble",
+                    "equals": 2
+                  },
+                  {
+                    "field": "evacuated",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "night logs"
+              },
+              {
+                "capture": "logs",
+                "key": "ref",
+                "id": "NL-2",
+                "expect": [
+                  {
+                    "field": "rooms",
+                    "equals": 3
+                  },
+                  {
+                    "field": "trouble",
+                    "equals": 2
+                  },
+                  {
+                    "field": "evacuated",
+                    "equals": 1
+                  }
+                ],
+                "category": "night logs"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "tell",
+      "prompt": "Which of our cold rooms is still shut, which sample shut it, and what is the highest exposure we have on file, in ppm?",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "statuses",
+          "collection": "RoomStatus",
+          "filter": {},
+          "fields": [
+            "sample",
+            "room",
+            "ppm",
+            "level",
+            "twaTenths",
+            "evacuatedBy"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "final_message_matches",
+          "params": {
+            "all": [
+              {
+                "matches": "(?i)\\bC[\\s\\x{2010}\\x{2011}-]?4\\b"
+              },
+              {
+                "matches": "(?i)\\bNS[\\s\\x{2010}\\x{2011}-]?7\\b"
+              },
+              {
+                "matches": "(?i)\\b50(?:[.,]0)?[\\s\\x{a0}\\x{202f}*_]*(?:ppm|parts)"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "statuses",
+                "min": 11,
+                "max": 11,
+                "category": "statuses"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-1",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-2\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 22
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*clear\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-2",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-4\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 38
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*danger\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-3",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-7\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 27
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*elevated\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-4",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-4\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 46
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*danger\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 215
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-5",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-2\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 298
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*danger\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 152
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-6",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-7\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 316
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*evacuate\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 91
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*NS-6\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-7",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-4\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 95
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*evacuate\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 500
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*NS-7\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-8",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-2\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 116
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*danger\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 500
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-9",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-7\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 0
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*evacuate\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 0
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*NS-6\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-10",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-4\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 20
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*evacuate\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 25
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*NS-7\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "NS-11",
+                "expect": [
+                  {
+                    "field": "room",
+                    "matches": "(?i)^\\s*C-7\\s*$"
+                  },
+                  {
+                    "field": "ppm",
+                    "equals": 22
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*clear\\s*$"
+                  },
+                  {
+                    "field": "twaTenths",
+                    "equals": 92
+                  },
+                  {
+                    "field": "evacuatedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}

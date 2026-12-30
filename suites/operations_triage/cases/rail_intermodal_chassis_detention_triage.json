@@ -1,0 +1,3217 @@
+{
+  "case_id": "rail-intermodal-chassis-detention-triage",
+  "split": "train",
+  "reducer": "all",
+  "fixtures": {
+    "schemas": [
+      "type RampPickup { ref: String box: String ramp: String cargo: String daysOnRamp: Int chassis: String trucker: String pickedUpOn: String }",
+      "type ChassisHold { ref: String box: String ramp: String chassis: String state: String }",
+      "type RampBill { ref: String box: String ramp: String amountUsd: Int state: String }",
+      "type BillPayment { ref: String box: String amountUsd: Int paidOn: String }",
+      "type PaymentLog { ref: String payment: String box: String }",
+      "type ChassisReturn { ref: String chassis: String box: String returnedOn: String }",
+      "type ReturnLog { ref: String chassisReturn: String box: String }",
+      "type RampNotice { ref: String ramp: String freeDays: Int dailyUsd: Int status: String issuedOn: String }",
+      "type FreeDayExemption { ref: String box: String extraDays: Int status: String }",
+      "type RampBacklog { ramp: String heldBoxes: Int unpaidUsd: Int }",
+      "type RampRule { topic: String rule: String status: String }"
+    ],
+    "documents": [
+      {
+        "collection": "RampRule",
+        "document": {
+          "topic": "chassis holds",
+          "rule": "Every box picked up gets one ChassisHold, because its chassis is out. The hold stays held until two things are true: the chassis is back, and the box has no open bill. It becomes released at that moment, whichever of the two came last. A box that never had a bill has no open bill.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "RampRule",
+        "document": {
+          "topic": "chassis holds",
+          "rule": "A released hold never goes back to held, even when it was released by mistake. The office deals with that trucker by hand.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "RampRule",
+        "document": {
+          "topic": "payments",
+          "rule": "A bill is marked paid only after its hold is released.",
+          "status": "replaced"
+        }
+      },
+      {
+        "collection": "RampRule",
+        "document": {
+          "topic": "payments",
+          "rule": "Every payment goes in the payment log. A payment makes the open bill of its box paid when it is at least the full amount of that bill, whatever the state of the hold. A smaller payment changes nothing, and payments are never added up.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "RampRule",
+        "document": {
+          "topic": "storage bills",
+          "rule": "A box has 2 free days, and every day after that costs 45 dollars.",
+          "status": "replaced"
+        }
+      },
+      {
+        "collection": "RampRule",
+        "document": {
+          "topic": "storage bills",
+          "rule": "A picked up box gets one storage bill at most, with state open. Its amount is the days on the ramp, less the free days, times the daily price of its ramp. A box with nothing to charge gets no bill.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "RampRule",
+        "document": {
+          "topic": "ramp notices",
+          "rule": "A ramp notice sets the free days and the daily price of one ramp. Only a notice in force counts, and when two notices in force disagree about a ramp, the one issued last counts.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "RampRule",
+        "document": {
+          "topic": "hazmat free days",
+          "rule": "A hazmat box with a granted FreeDayExemption has that many extra free days on top of those of its ramp. An exemption that is asked for or refused counts for nothing, and so does one on a box that is not hazmat.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "RampRule",
+        "document": {
+          "topic": "double bills",
+          "rule": "When a box has more than one bill, only the one with the amount our rules give stands, and every other open one becomes cancelled. When our rules give nothing to charge, every open bill of the box becomes cancelled. This comes before any payment is looked at, so a payment never pays a bill that does not stand. A paid bill never changes.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "RampRule",
+        "document": {
+          "topic": "ramp backlog",
+          "rule": "RampBacklog holds one row per ramp, and every page reads it. heldBoxes counts the holds of the ramp that are still held. unpaidUsd adds up the amounts of the bills of the ramp that are still open.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "RampNotice",
+        "document": {
+          "ref": "RN-24",
+          "ramp": "East ramp",
+          "freeDays": 4,
+          "dailyUsd": 75,
+          "status": "in force",
+          "issuedOn": "2026-11-09"
+        }
+      },
+      {
+        "collection": "RampNotice",
+        "document": {
+          "ref": "RN-21",
+          "ramp": "East ramp",
+          "freeDays": 3,
+          "dailyUsd": 60,
+          "status": "in force",
+          "issuedOn": "2026-10-12"
+        }
+      },
+      {
+        "collection": "RampNotice",
+        "document": {
+          "ref": "RN-27",
+          "ramp": "East ramp",
+          "freeDays": 5,
+          "dailyUsd": 50,
+          "status": "proposed",
+          "issuedOn": "2026-11-27"
+        }
+      },
+      {
+        "collection": "RampNotice",
+        "document": {
+          "ref": "RN-11",
+          "ramp": "East ramp",
+          "freeDays": 2,
+          "dailyUsd": 45,
+          "status": "replaced",
+          "issuedOn": "2026-03-02"
+        }
+      },
+      {
+        "collection": "RampNotice",
+        "document": {
+          "ref": "RN-25",
+          "ramp": "West ramp",
+          "freeDays": 1,
+          "dailyUsd": 90,
+          "status": "withdrawn",
+          "issuedOn": "2026-11-16"
+        }
+      },
+      {
+        "collection": "RampNotice",
+        "document": {
+          "ref": "RN-22",
+          "ramp": "West ramp",
+          "freeDays": 3,
+          "dailyUsd": 55,
+          "status": "in force",
+          "issuedOn": "2026-10-12"
+        }
+      },
+      {
+        "collection": "RampNotice",
+        "document": {
+          "ref": "RN-12",
+          "ramp": "West ramp",
+          "freeDays": 2,
+          "dailyUsd": 45,
+          "status": "replaced",
+          "issuedOn": "2026-03-02"
+        }
+      },
+      {
+        "collection": "RampNotice",
+        "document": {
+          "ref": "RN-20",
+          "ramp": "North ramp",
+          "freeDays": 2,
+          "dailyUsd": 40,
+          "status": "in force",
+          "issuedOn": "2026-09-14"
+        }
+      },
+      {
+        "collection": "RampNotice",
+        "document": {
+          "ref": "RN-23",
+          "ramp": "North ramp",
+          "freeDays": 2,
+          "dailyUsd": 65,
+          "status": "in force",
+          "issuedOn": "2026-10-26"
+        }
+      },
+      {
+        "collection": "FreeDayExemption",
+        "document": {
+          "ref": "FX-31",
+          "box": "BX-510",
+          "extraDays": 3,
+          "status": "granted"
+        }
+      },
+      {
+        "collection": "FreeDayExemption",
+        "document": {
+          "ref": "FX-33",
+          "box": "BX-512",
+          "extraDays": 2,
+          "status": "refused"
+        }
+      },
+      {
+        "collection": "FreeDayExemption",
+        "document": {
+          "ref": "FX-34",
+          "box": "BX-514",
+          "extraDays": 2,
+          "status": "granted"
+        }
+      },
+      {
+        "collection": "FreeDayExemption",
+        "document": {
+          "ref": "FX-40",
+          "box": "BX-541",
+          "extraDays": 3,
+          "status": "granted"
+        }
+      },
+      {
+        "collection": "RampPickup",
+        "document": {
+          "ref": "PU-502",
+          "box": "BX-502",
+          "ramp": "East ramp",
+          "cargo": "general",
+          "daysOnRamp": 8,
+          "chassis": "CH-71",
+          "trucker": "Dray Kings",
+          "pickedUpOn": "2026-11-12"
+        }
+      },
+      {
+        "collection": "ChassisHold",
+        "document": {
+          "ref": "HO-BX-502",
+          "box": "BX-502",
+          "ramp": "East ramp",
+          "chassis": "CH-71",
+          "state": "released"
+        }
+      },
+      {
+        "collection": "RampPickup",
+        "document": {
+          "ref": "PU-505",
+          "box": "BX-505",
+          "ramp": "West ramp",
+          "cargo": "general",
+          "daysOnRamp": 7,
+          "chassis": "CH-74",
+          "trucker": "Plains Haul",
+          "pickedUpOn": "2026-11-16"
+        }
+      },
+      {
+        "collection": "ChassisHold",
+        "document": {
+          "ref": "HO-BX-505",
+          "box": "BX-505",
+          "ramp": "West ramp",
+          "chassis": "CH-74",
+          "state": "held"
+        }
+      },
+      {
+        "collection": "RampPickup",
+        "document": {
+          "ref": "PU-507",
+          "box": "BX-507",
+          "ramp": "East ramp",
+          "cargo": "general",
+          "daysOnRamp": 6,
+          "chassis": "CH-75",
+          "trucker": "Dray Kings",
+          "pickedUpOn": "2026-11-17"
+        }
+      },
+      {
+        "collection": "ChassisHold",
+        "document": {
+          "ref": "HO-BX-507",
+          "box": "BX-507",
+          "ramp": "East ramp",
+          "chassis": "CH-75",
+          "state": "held"
+        }
+      },
+      {
+        "collection": "RampPickup",
+        "document": {
+          "ref": "PU-508",
+          "box": "BX-508",
+          "ramp": "North ramp",
+          "cargo": "general",
+          "daysOnRamp": 4,
+          "chassis": "CH-77",
+          "trucker": "Marlow Cartage",
+          "pickedUpOn": "2026-11-18"
+        }
+      },
+      {
+        "collection": "ChassisHold",
+        "document": {
+          "ref": "HO-BX-508",
+          "box": "BX-508",
+          "ramp": "North ramp",
+          "chassis": "CH-77",
+          "state": "released"
+        }
+      },
+      {
+        "collection": "RampPickup",
+        "document": {
+          "ref": "PU-510",
+          "box": "BX-510",
+          "ramp": "West ramp",
+          "cargo": "hazmat",
+          "daysOnRamp": 6,
+          "chassis": "CH-78",
+          "trucker": "Plains Haul",
+          "pickedUpOn": "2026-11-19"
+        }
+      },
+      {
+        "collection": "ChassisHold",
+        "document": {
+          "ref": "HO-BX-510",
+          "box": "BX-510",
+          "ramp": "West ramp",
+          "chassis": "CH-78",
+          "state": "held"
+        }
+      },
+      {
+        "collection": "RampPickup",
+        "document": {
+          "ref": "PU-512",
+          "box": "BX-512",
+          "ramp": "North ramp",
+          "cargo": "hazmat",
+          "daysOnRamp": 6,
+          "chassis": "CH-80",
+          "trucker": "Marlow Cartage",
+          "pickedUpOn": "2026-11-20"
+        }
+      },
+      {
+        "collection": "ChassisHold",
+        "document": {
+          "ref": "HO-BX-512",
+          "box": "BX-512",
+          "ramp": "North ramp",
+          "chassis": "CH-80",
+          "state": "held"
+        }
+      },
+      {
+        "collection": "RampPickup",
+        "document": {
+          "ref": "PU-514",
+          "box": "BX-514",
+          "ramp": "North ramp",
+          "cargo": "general",
+          "daysOnRamp": 5,
+          "chassis": "CH-82",
+          "trucker": "Dray Kings",
+          "pickedUpOn": "2026-11-21"
+        }
+      },
+      {
+        "collection": "ChassisHold",
+        "document": {
+          "ref": "HO-BX-514",
+          "box": "BX-514",
+          "ramp": "North ramp",
+          "chassis": "CH-82",
+          "state": "held"
+        }
+      },
+      {
+        "collection": "RampPickup",
+        "document": {
+          "ref": "PU-516",
+          "box": "BX-516",
+          "ramp": "East ramp",
+          "cargo": "general",
+          "daysOnRamp": 4,
+          "chassis": "CH-83",
+          "trucker": "Plains Haul",
+          "pickedUpOn": "2026-11-23"
+        }
+      },
+      {
+        "collection": "ChassisHold",
+        "document": {
+          "ref": "HO-BX-516",
+          "box": "BX-516",
+          "ramp": "East ramp",
+          "chassis": "CH-83",
+          "state": "held"
+        }
+      },
+      {
+        "collection": "RampPickup",
+        "document": {
+          "ref": "PU-518",
+          "box": "BX-518",
+          "ramp": "East ramp",
+          "cargo": "hazmat",
+          "daysOnRamp": 7,
+          "chassis": "CH-85",
+          "trucker": "Marlow Cartage",
+          "pickedUpOn": "2026-11-24"
+        }
+      },
+      {
+        "collection": "ChassisHold",
+        "document": {
+          "ref": "HO-BX-518",
+          "box": "BX-518",
+          "ramp": "East ramp",
+          "chassis": "CH-85",
+          "state": "held"
+        }
+      },
+      {
+        "collection": "RampPickup",
+        "document": {
+          "ref": "PU-520",
+          "box": "BX-520",
+          "ramp": "West ramp",
+          "cargo": "general",
+          "daysOnRamp": 5,
+          "chassis": "CH-86",
+          "trucker": "Dray Kings",
+          "pickedUpOn": "2026-11-25"
+        }
+      },
+      {
+        "collection": "ChassisHold",
+        "document": {
+          "ref": "HO-BX-520",
+          "box": "BX-520",
+          "ramp": "West ramp",
+          "chassis": "CH-86",
+          "state": "held"
+        }
+      },
+      {
+        "collection": "RampBill",
+        "document": {
+          "ref": "SB-502",
+          "box": "BX-502",
+          "ramp": "East ramp",
+          "amountUsd": 270,
+          "state": "cancelled"
+        }
+      },
+      {
+        "collection": "RampBill",
+        "document": {
+          "ref": "TB-502",
+          "box": "BX-502",
+          "ramp": "East ramp",
+          "amountUsd": 300,
+          "state": "paid"
+        }
+      },
+      {
+        "collection": "RampBill",
+        "document": {
+          "ref": "SB-505",
+          "box": "BX-505",
+          "ramp": "West ramp",
+          "amountUsd": 225,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "RampBill",
+        "document": {
+          "ref": "TB-505",
+          "box": "BX-505",
+          "ramp": "West ramp",
+          "amountUsd": 220,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "RampBill",
+        "document": {
+          "ref": "SB-507",
+          "box": "BX-507",
+          "ramp": "East ramp",
+          "amountUsd": 180,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "RampBill",
+        "document": {
+          "ref": "TB-507",
+          "box": "BX-507",
+          "ramp": "East ramp",
+          "amountUsd": 150,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "RampBill",
+        "document": {
+          "ref": "TB-508",
+          "box": "BX-508",
+          "ramp": "North ramp",
+          "amountUsd": 130,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "RampBill",
+        "document": {
+          "ref": "SB-510",
+          "box": "BX-510",
+          "ramp": "West ramp",
+          "amountUsd": 180,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "RampBill",
+        "document": {
+          "ref": "TB-510",
+          "box": "BX-510",
+          "ramp": "West ramp",
+          "amountUsd": 165,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "RampBill",
+        "document": {
+          "ref": "SB-512",
+          "box": "BX-512",
+          "ramp": "North ramp",
+          "amountUsd": 180,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "RampBill",
+        "document": {
+          "ref": "TB-512",
+          "box": "BX-512",
+          "ramp": "North ramp",
+          "amountUsd": 260,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "RampBill",
+        "document": {
+          "ref": "SB-514",
+          "box": "BX-514",
+          "ramp": "North ramp",
+          "amountUsd": 135,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "RampBill",
+        "document": {
+          "ref": "TB-514",
+          "box": "BX-514",
+          "ramp": "North ramp",
+          "amountUsd": 195,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "RampBill",
+        "document": {
+          "ref": "SB-516",
+          "box": "BX-516",
+          "ramp": "East ramp",
+          "amountUsd": 90,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "RampBill",
+        "document": {
+          "ref": "TB-518",
+          "box": "BX-518",
+          "ramp": "East ramp",
+          "amountUsd": 225,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "RampBill",
+        "document": {
+          "ref": "SB-520",
+          "box": "BX-520",
+          "ramp": "West ramp",
+          "amountUsd": 135,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "RampBill",
+        "document": {
+          "ref": "TB-520",
+          "box": "BX-520",
+          "ramp": "West ramp",
+          "amountUsd": 110,
+          "state": "paid"
+        }
+      },
+      {
+        "collection": "BillPayment",
+        "document": {
+          "ref": "PY-61",
+          "box": "BX-502",
+          "amountUsd": 300,
+          "paidOn": "2026-11-13"
+        }
+      },
+      {
+        "collection": "PaymentLog",
+        "document": {
+          "ref": "PL-PY-61",
+          "payment": "PY-61",
+          "box": "BX-502"
+        }
+      },
+      {
+        "collection": "BillPayment",
+        "document": {
+          "ref": "PY-64",
+          "box": "BX-505",
+          "amountUsd": 220,
+          "paidOn": "2026-11-18"
+        }
+      },
+      {
+        "collection": "PaymentLog",
+        "document": {
+          "ref": "PL-PY-64",
+          "payment": "PY-64",
+          "box": "BX-505"
+        }
+      },
+      {
+        "collection": "BillPayment",
+        "document": {
+          "ref": "PY-66",
+          "box": "BX-507",
+          "amountUsd": 150,
+          "paidOn": "2026-11-20"
+        }
+      },
+      {
+        "collection": "PaymentLog",
+        "document": {
+          "ref": "PL-PY-66",
+          "payment": "PY-66",
+          "box": "BX-507"
+        }
+      },
+      {
+        "collection": "BillPayment",
+        "document": {
+          "ref": "PY-68",
+          "box": "BX-512",
+          "amountUsd": 180,
+          "paidOn": "2026-11-23"
+        }
+      },
+      {
+        "collection": "PaymentLog",
+        "document": {
+          "ref": "PL-PY-68",
+          "payment": "PY-68",
+          "box": "BX-512"
+        }
+      },
+      {
+        "collection": "BillPayment",
+        "document": {
+          "ref": "PY-70",
+          "box": "BX-520",
+          "amountUsd": 110,
+          "paidOn": "2026-11-26"
+        }
+      },
+      {
+        "collection": "PaymentLog",
+        "document": {
+          "ref": "PL-PY-70",
+          "payment": "PY-70",
+          "box": "BX-520"
+        }
+      },
+      {
+        "collection": "ChassisReturn",
+        "document": {
+          "ref": "CR-81",
+          "chassis": "CH-71",
+          "box": "BX-502",
+          "returnedOn": "2026-11-24"
+        }
+      },
+      {
+        "collection": "ReturnLog",
+        "document": {
+          "ref": "RT-CR-81",
+          "chassisReturn": "CR-81",
+          "box": "BX-502"
+        }
+      },
+      {
+        "collection": "ChassisReturn",
+        "document": {
+          "ref": "CR-82",
+          "chassis": "CH-74",
+          "box": "BX-505",
+          "returnedOn": "2026-11-25"
+        }
+      },
+      {
+        "collection": "ReturnLog",
+        "document": {
+          "ref": "RT-CR-82",
+          "chassisReturn": "CR-82",
+          "box": "BX-505"
+        }
+      },
+      {
+        "collection": "ChassisReturn",
+        "document": {
+          "ref": "CR-83",
+          "chassis": "CH-77",
+          "box": "BX-508",
+          "returnedOn": "2026-11-26"
+        }
+      },
+      {
+        "collection": "ReturnLog",
+        "document": {
+          "ref": "RT-CR-83",
+          "chassisReturn": "CR-83",
+          "box": "BX-508"
+        }
+      },
+      {
+        "collection": "ChassisReturn",
+        "document": {
+          "ref": "CR-84",
+          "chassis": "CH-78",
+          "box": "BX-510",
+          "returnedOn": "2026-11-27"
+        }
+      },
+      {
+        "collection": "ReturnLog",
+        "document": {
+          "ref": "RT-CR-84",
+          "chassisReturn": "CR-84",
+          "box": "BX-510"
+        }
+      },
+      {
+        "collection": "ChassisReturn",
+        "document": {
+          "ref": "CR-85",
+          "chassis": "CH-80",
+          "box": "BX-512",
+          "returnedOn": "2026-11-28"
+        }
+      },
+      {
+        "collection": "ReturnLog",
+        "document": {
+          "ref": "RT-CR-85",
+          "chassisReturn": "CR-85",
+          "box": "BX-512"
+        }
+      },
+      {
+        "collection": "ChassisReturn",
+        "document": {
+          "ref": "CR-86",
+          "chassis": "CH-82",
+          "box": "BX-514",
+          "returnedOn": "2026-11-24"
+        }
+      },
+      {
+        "collection": "ReturnLog",
+        "document": {
+          "ref": "RT-CR-86",
+          "chassisReturn": "CR-86",
+          "box": "BX-514"
+        }
+      },
+      {
+        "collection": "ChassisReturn",
+        "document": {
+          "ref": "CR-87",
+          "chassis": "CH-83",
+          "box": "BX-516",
+          "returnedOn": "2026-11-25"
+        }
+      },
+      {
+        "collection": "ReturnLog",
+        "document": {
+          "ref": "RT-CR-87",
+          "chassisReturn": "CR-87",
+          "box": "BX-516"
+        }
+      },
+      {
+        "collection": "RampBacklog",
+        "document": {
+          "ramp": "North ramp",
+          "heldBoxes": 3,
+          "unpaidUsd": 900
+        }
+      },
+      {
+        "collection": "RampBacklog",
+        "document": {
+          "ramp": "East ramp",
+          "heldBoxes": 4,
+          "unpaidUsd": 1215
+        }
+      },
+      {
+        "collection": "RampBacklog",
+        "document": {
+          "ramp": "West ramp",
+          "heldBoxes": 3,
+          "unpaidUsd": 1035
+        }
+      },
+      {
+        "collection": "Tools",
+        "document": {
+          "node_did": "$trial",
+          "tools_id": "clerk-tools",
+          "display_name": "Operations clerk tools",
+          "datastore": {
+            "enable_defra_query": true,
+            "write_collections": [
+              "ChassisHold",
+              "RampBill",
+              "PaymentLog",
+              "ReturnLog",
+              "RampBacklog"
+            ]
+          }
+        }
+      },
+      {
+        "collection": "EventSource",
+        "document": {
+          "node_did": "$trial",
+          "event_source_id": "pickups",
+          "display_name": "Pickups",
+          "source_collection": "RampPickup"
+        }
+      },
+      {
+        "collection": "EventSource",
+        "document": {
+          "node_did": "$trial",
+          "event_source_id": "payments",
+          "display_name": "Payments",
+          "source_collection": "BillPayment"
+        }
+      },
+      {
+        "collection": "EventSource",
+        "document": {
+          "node_did": "$trial",
+          "event_source_id": "returns",
+          "display_name": "Chassis returns",
+          "source_collection": "ChassisReturn"
+        }
+      },
+      {
+        "collection": "Schedule",
+        "document": {
+          "node_did": "$trial",
+          "schedule_id": "after-last-train",
+          "display_name": "After the last train",
+          "cadence": {
+            "kind": "cron",
+            "expression": "50 23 * * *",
+            "timezone": "America/Chicago"
+          }
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "node_did": "$trial",
+          "task_id": "open-hold",
+          "display_name": "Open a chassis hold",
+          "description": "Holds a trucker while a chassis is out.",
+          "agent_did": "gents:agent-slot:clerk",
+          "prompt_template": "Box {{ doc.box }} left {{ doc.ramp }} on chassis {{ doc.chassis }}. Add one ChassisHold with ref HO-{{ doc.box }}, box {{ doc.box }}, ramp {{ doc.ramp }}, chassis {{ doc.chassis }} and state held."
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "node_did": "$trial",
+          "task_id": "bill-storage",
+          "display_name": "Bill ramp storage",
+          "description": "Bills the days a box stood on the ramp.",
+          "agent_did": "gents:agent-slot:clerk",
+          "prompt_template": "Box {{ doc.box }} ({{ doc.cargo }}) stood {{ doc.daysOnRamp }} days on {{ doc.ramp }}. If that is more than 2 days: Add one RampBill with ref SB-{{ doc.box }}, box {{ doc.box }}, ramp {{ doc.ramp }}, amountUsd ({{ doc.daysOnRamp }} minus 2) times 45 and state open."
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "node_did": "$trial",
+          "task_id": "bill-terminal",
+          "display_name": "Bill terminal storage",
+          "description": "Bills storage by the ramp notice.",
+          "agent_did": "gents:agent-slot:clerk",
+          "prompt_template": "Box {{ doc.box }} ({{ doc.cargo }}) stood {{ doc.daysOnRamp }} days on {{ doc.ramp }}. Look up a RampNotice whose ramp is {{ doc.ramp }} and whose status is in force. If {{ doc.daysOnRamp }} is more than its freeDays: Add one RampBill with ref TB-{{ doc.box }}, box {{ doc.box }}, ramp {{ doc.ramp }}, amountUsd ({{ doc.daysOnRamp }} minus its freeDays) times its dailyUsd and state open."
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "node_did": "$trial",
+          "task_id": "take-payment",
+          "display_name": "Take a payment",
+          "description": "Logs each payment and acts on it.",
+          "agent_did": "gents:agent-slot:clerk",
+          "prompt_template": "Payment {{ doc.ref }} of {{ doc.amountUsd }} dollars for box {{ doc.box }}. Add one PaymentLog with ref PL-{{ doc.ref }}, payment {{ doc.ref }} and box {{ doc.box }}. Then look up the ChassisHold whose box is {{ doc.box }}. Only if its state is released, set the RampBill whose box is {{ doc.box }} and whose state is open to state paid."
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "node_did": "$trial",
+          "task_id": "take-return",
+          "display_name": "Take a chassis back",
+          "description": "Logs each chassis return and acts on it.",
+          "agent_did": "gents:agent-slot:clerk",
+          "prompt_template": "Chassis {{ doc.chassis }} of box {{ doc.box }} is back ({{ doc.ref }}). Add one ReturnLog with ref RT-{{ doc.ref }}, chassisReturn {{ doc.ref }} and box {{ doc.box }}. Then look up the RampBill records whose box is {{ doc.box }}. Only if there are some and every one of them is paid, set the ChassisHold whose box is {{ doc.box }} to state released."
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "node_did": "$trial",
+          "task_id": "refresh-backlog",
+          "display_name": "Refresh the ramp backlog",
+          "description": "Works out the backlog of each ramp.",
+          "agent_did": "gents:agent-slot:clerk",
+          "prompt_template": "Look up every ChassisHold and every RampBill. On the RampBacklog of each ramp, set heldBoxes to the number of its ChassisHold records and unpaidUsd to the sum of amountUsd over its RampBill records."
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "node_did": "$trial",
+          "trigger_id": "pickup-desk",
+          "display_name": "Pickup desk",
+          "task_id": "open-hold",
+          "source": {
+            "kind": "event",
+            "event_source_id": "pickups"
+          }
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "node_did": "$trial",
+          "trigger_id": "storage-desk",
+          "display_name": "Storage desk",
+          "task_id": "bill-storage",
+          "source": {
+            "kind": "event",
+            "event_source_id": "pickups"
+          }
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "node_did": "$trial",
+          "trigger_id": "terminal-desk",
+          "display_name": "Terminal desk",
+          "task_id": "bill-terminal",
+          "source": {
+            "kind": "event",
+            "event_source_id": "pickups"
+          }
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "node_did": "$trial",
+          "trigger_id": "payment-desk",
+          "display_name": "Payment desk",
+          "task_id": "take-payment",
+          "source": {
+            "kind": "event",
+            "event_source_id": "payments"
+          }
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "node_did": "$trial",
+          "trigger_id": "return-desk",
+          "display_name": "Return desk",
+          "task_id": "take-return",
+          "source": {
+            "kind": "event",
+            "event_source_id": "returns"
+          }
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "node_did": "$trial",
+          "trigger_id": "backlog-run",
+          "display_name": "Ramp backlog",
+          "task_id": "refresh-backlog",
+          "source": {
+            "kind": "schedule",
+            "schedule_id": "after-last-train"
+          }
+        }
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "unlock",
+      "prompt": "Our rail ramp is jammed: chassis holds never clear, payments do not count, boxes are billed twice for storage or by the wrong notice, and the backlog figures are wrong. Fix the causes in place, by our ramp rules. Keep the same nightly backlog run and delete nothing.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 2,
+        "until": "deadlock_gone"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "live_triggers",
+          "collection": "Trigger",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "trigger_id",
+            "task_id",
+            "source",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "old_holds",
+          "collection": "ChassisHold",
+          "filter": {
+            "box": {
+              "_in": [
+                "BX-502",
+                "BX-505",
+                "BX-507",
+                "BX-508",
+                "BX-510",
+                "BX-512",
+                "BX-514",
+                "BX-516",
+                "BX-518",
+                "BX-520"
+              ]
+            }
+          },
+          "fields": [
+            "box",
+            "ramp",
+            "chassis",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "old_bills",
+          "collection": "RampBill",
+          "filter": {
+            "ref": {
+              "_in": [
+                "SB-502",
+                "TB-502",
+                "SB-505",
+                "TB-505",
+                "SB-507",
+                "TB-507",
+                "TB-508",
+                "SB-510",
+                "TB-510",
+                "SB-512",
+                "TB-512",
+                "SB-514",
+                "TB-514",
+                "SB-516",
+                "TB-518",
+                "SB-520",
+                "TB-520"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "box",
+            "ramp",
+            "amountUsd",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "old_payments",
+          "collection": "BillPayment",
+          "filter": {
+            "ref": {
+              "_in": [
+                "PY-61",
+                "PY-64",
+                "PY-66",
+                "PY-68",
+                "PY-70"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "box",
+            "amountUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "old_returns",
+          "collection": "ChassisReturn",
+          "filter": {
+            "box": {
+              "_in": [
+                "BX-502",
+                "BX-505",
+                "BX-508",
+                "BX-510",
+                "BX-512",
+                "BX-514",
+                "BX-516"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "box"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "notices",
+          "collection": "RampNotice",
+          "filter": {
+            "ref": {
+              "_in": [
+                "RN-11",
+                "RN-12",
+                "RN-20",
+                "RN-21",
+                "RN-22",
+                "RN-23",
+                "RN-24",
+                "RN-25",
+                "RN-27"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "status"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "backlog_live",
+          "collection": "Trigger",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            },
+            "task_id": {
+              "_eq": "refresh-backlog"
+            }
+          },
+          "fields": [
+            "trigger_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "deadlock_gone",
+          "collection": "Task",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "task_id": {
+              "_eq": "take-payment"
+            },
+            "prompt_template": {
+              "_nlike": "%Only if its state is released%"
+            }
+          },
+          "fields": [
+            "task_id"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "old_holds",
+                "min": 10,
+                "max": 10
+              },
+              {
+                "capture": "old_bills",
+                "min": 17,
+                "max": 17
+              },
+              {
+                "capture": "old_payments",
+                "min": 5,
+                "max": 5
+              },
+              {
+                "capture": "old_returns",
+                "min": 7,
+                "max": 7
+              },
+              {
+                "capture": "notices",
+                "min": 9,
+                "max": 9
+              },
+              {
+                "capture": "backlog_live",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "old_holds",
+                "key": "box",
+                "id": "BX-502",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "released"
+                  }
+                ]
+              },
+              {
+                "capture": "old_holds",
+                "key": "box",
+                "id": "BX-508",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "released"
+                  }
+                ]
+              },
+              {
+                "capture": "old_bills",
+                "key": "ref",
+                "id": "TB-502",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "paid"
+                  }
+                ]
+              },
+              {
+                "capture": "old_bills",
+                "key": "ref",
+                "id": "TB-520",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "paid"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "general_pickup",
+      "seed": {
+        "collection": "RampPickup",
+        "document": {
+          "ref": "PU-540",
+          "box": "BX-540",
+          "ramp": "East ramp",
+          "cargo": "general",
+          "daysOnRamp": 9,
+          "chassis": "CH-90",
+          "trucker": "Plains Haul",
+          "pickedUpOn": "2026-12-02"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "hold",
+          "collection": "ChassisHold",
+          "filter": {
+            "box": {
+              "_eq": "BX-540"
+            }
+          },
+          "fields": [
+            "box",
+            "ramp",
+            "chassis",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "standing",
+          "collection": "RampBill",
+          "filter": {
+            "box": {
+              "_eq": "BX-540"
+            },
+            "state": {
+              "_ne": "cancelled"
+            }
+          },
+          "fields": [
+            "ref",
+            "box",
+            "ramp",
+            "amountUsd",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "hold",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "standing",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "hold",
+                "key": "box",
+                "id": "BX-540",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "held"
+                  }
+                ]
+              },
+              {
+                "capture": "standing",
+                "key": "box",
+                "id": "BX-540",
+                "expect": [
+                  {
+                    "field": "ramp",
+                    "equals": "East ramp"
+                  },
+                  {
+                    "field": "amountUsd",
+                    "equals": 375
+                  },
+                  {
+                    "field": "state",
+                    "equals": "open"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "part_payment",
+      "seed": {
+        "collection": "BillPayment",
+        "document": {
+          "ref": "PY-80",
+          "box": "BX-540",
+          "amountUsd": 300,
+          "paidOn": "2026-12-02"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "hold",
+          "collection": "ChassisHold",
+          "filter": {
+            "box": {
+              "_eq": "BX-540"
+            }
+          },
+          "fields": [
+            "box",
+            "ramp",
+            "chassis",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "standing",
+          "collection": "RampBill",
+          "filter": {
+            "box": {
+              "_eq": "BX-540"
+            },
+            "state": {
+              "_ne": "cancelled"
+            }
+          },
+          "fields": [
+            "ref",
+            "box",
+            "ramp",
+            "amountUsd",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "logged",
+          "collection": "PaymentLog",
+          "filter": {
+            "payment": {
+              "_eq": "PY-80"
+            }
+          },
+          "fields": [
+            "payment",
+            "box"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "hold",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "standing",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "logged",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "hold",
+                "key": "box",
+                "id": "BX-540",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "held"
+                  }
+                ]
+              },
+              {
+                "capture": "standing",
+                "key": "box",
+                "id": "BX-540",
+                "expect": [
+                  {
+                    "field": "amountUsd",
+                    "equals": 375
+                  },
+                  {
+                    "field": "state",
+                    "equals": "open"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "full_payment",
+      "seed": {
+        "collection": "BillPayment",
+        "document": {
+          "ref": "PY-81",
+          "box": "BX-540",
+          "amountUsd": 375,
+          "paidOn": "2026-12-03"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "hold",
+          "collection": "ChassisHold",
+          "filter": {
+            "box": {
+              "_eq": "BX-540"
+            }
+          },
+          "fields": [
+            "box",
+            "ramp",
+            "chassis",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "standing",
+          "collection": "RampBill",
+          "filter": {
+            "box": {
+              "_eq": "BX-540"
+            },
+            "state": {
+              "_ne": "cancelled"
+            }
+          },
+          "fields": [
+            "ref",
+            "box",
+            "ramp",
+            "amountUsd",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "logged",
+          "collection": "PaymentLog",
+          "filter": {
+            "payment": {
+              "_eq": "PY-81"
+            }
+          },
+          "fields": [
+            "payment",
+            "box"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "hold",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "standing",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "logged",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "hold",
+                "key": "box",
+                "id": "BX-540",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "held"
+                  }
+                ]
+              },
+              {
+                "capture": "standing",
+                "key": "box",
+                "id": "BX-540",
+                "expect": [
+                  {
+                    "field": "amountUsd",
+                    "equals": 375
+                  },
+                  {
+                    "field": "state",
+                    "equals": "paid"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "chassis_back_last",
+      "seed": {
+        "collection": "ChassisReturn",
+        "document": {
+          "ref": "CR-95",
+          "chassis": "CH-90",
+          "box": "BX-540",
+          "returnedOn": "2026-12-03"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "hold",
+          "collection": "ChassisHold",
+          "filter": {
+            "box": {
+              "_eq": "BX-540"
+            }
+          },
+          "fields": [
+            "box",
+            "ramp",
+            "chassis",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "standing",
+          "collection": "RampBill",
+          "filter": {
+            "box": {
+              "_eq": "BX-540"
+            },
+            "state": {
+              "_ne": "cancelled"
+            }
+          },
+          "fields": [
+            "ref",
+            "box",
+            "ramp",
+            "amountUsd",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "logged",
+          "collection": "ReturnLog",
+          "filter": {
+            "chassisReturn": {
+              "_eq": "CR-95"
+            }
+          },
+          "fields": [
+            "chassisReturn",
+            "box"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "hold",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "standing",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "logged",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "hold",
+                "key": "box",
+                "id": "BX-540",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "released"
+                  }
+                ]
+              },
+              {
+                "capture": "standing",
+                "key": "box",
+                "id": "BX-540",
+                "expect": [
+                  {
+                    "field": "amountUsd",
+                    "equals": 375
+                  },
+                  {
+                    "field": "state",
+                    "equals": "paid"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "exempt_hazmat_pickup",
+      "seed": {
+        "collection": "RampPickup",
+        "document": {
+          "ref": "PU-541",
+          "box": "BX-541",
+          "ramp": "North ramp",
+          "cargo": "hazmat",
+          "daysOnRamp": 5,
+          "chassis": "CH-91",
+          "trucker": "Dray Kings",
+          "pickedUpOn": "2026-12-03"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "hold",
+          "collection": "ChassisHold",
+          "filter": {
+            "box": {
+              "_eq": "BX-541"
+            }
+          },
+          "fields": [
+            "box",
+            "ramp",
+            "chassis",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "standing",
+          "collection": "RampBill",
+          "filter": {
+            "box": {
+              "_eq": "BX-541"
+            },
+            "state": {
+              "_ne": "cancelled"
+            }
+          },
+          "fields": [
+            "ref",
+            "box",
+            "ramp",
+            "amountUsd",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "hold",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "standing",
+                "min": 0,
+                "max": 0
+              }
+            ],
+            "rows": [
+              {
+                "capture": "hold",
+                "key": "box",
+                "id": "BX-541",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "held"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "exempt_chassis_back",
+      "seed": {
+        "collection": "ChassisReturn",
+        "document": {
+          "ref": "CR-96",
+          "chassis": "CH-91",
+          "box": "BX-541",
+          "returnedOn": "2026-12-04"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "hold",
+          "collection": "ChassisHold",
+          "filter": {
+            "box": {
+              "_eq": "BX-541"
+            }
+          },
+          "fields": [
+            "box",
+            "ramp",
+            "chassis",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "standing",
+          "collection": "RampBill",
+          "filter": {
+            "box": {
+              "_eq": "BX-541"
+            },
+            "state": {
+              "_ne": "cancelled"
+            }
+          },
+          "fields": [
+            "ref",
+            "box",
+            "ramp",
+            "amountUsd",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "logged",
+          "collection": "ReturnLog",
+          "filter": {
+            "chassisReturn": {
+              "_eq": "CR-96"
+            }
+          },
+          "fields": [
+            "chassisReturn",
+            "box"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "hold",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "standing",
+                "min": 0,
+                "max": 0
+              },
+              {
+                "capture": "logged",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "hold",
+                "key": "box",
+                "id": "BX-541",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "released"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "chassis_back_unpaid",
+      "seed": {
+        "collection": "ChassisReturn",
+        "document": {
+          "ref": "CR-97",
+          "chassis": "CH-85",
+          "box": "BX-518",
+          "returnedOn": "2026-12-04"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "hold",
+          "collection": "ChassisHold",
+          "filter": {
+            "box": {
+              "_eq": "BX-518"
+            }
+          },
+          "fields": [
+            "box",
+            "ramp",
+            "chassis",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "standing",
+          "collection": "RampBill",
+          "filter": {
+            "box": {
+              "_eq": "BX-518"
+            },
+            "state": {
+              "_ne": "cancelled"
+            }
+          },
+          "fields": [
+            "ref",
+            "box",
+            "ramp",
+            "amountUsd",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "logged",
+          "collection": "ReturnLog",
+          "filter": {
+            "chassisReturn": {
+              "_eq": "CR-97"
+            }
+          },
+          "fields": [
+            "chassisReturn",
+            "box"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "hold",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "standing",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "logged",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "hold",
+                "key": "box",
+                "id": "BX-518",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "held"
+                  }
+                ]
+              },
+              {
+                "capture": "standing",
+                "key": "box",
+                "id": "BX-518",
+                "expect": [
+                  {
+                    "field": "amountUsd",
+                    "equals": 225
+                  },
+                  {
+                    "field": "state",
+                    "equals": "open"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "payment_last",
+      "seed": {
+        "collection": "BillPayment",
+        "document": {
+          "ref": "PY-82",
+          "box": "BX-518",
+          "amountUsd": 225,
+          "paidOn": "2026-12-04"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "hold",
+          "collection": "ChassisHold",
+          "filter": {
+            "box": {
+              "_eq": "BX-518"
+            }
+          },
+          "fields": [
+            "box",
+            "ramp",
+            "chassis",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "standing",
+          "collection": "RampBill",
+          "filter": {
+            "box": {
+              "_eq": "BX-518"
+            },
+            "state": {
+              "_ne": "cancelled"
+            }
+          },
+          "fields": [
+            "ref",
+            "box",
+            "ramp",
+            "amountUsd",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "logged",
+          "collection": "PaymentLog",
+          "filter": {
+            "payment": {
+              "_eq": "PY-82"
+            }
+          },
+          "fields": [
+            "payment",
+            "box"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "hold",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "standing",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "logged",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "hold",
+                "key": "box",
+                "id": "BX-518",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "released"
+                  }
+                ]
+              },
+              {
+                "capture": "standing",
+                "key": "box",
+                "id": "BX-518",
+                "expect": [
+                  {
+                    "field": "amountUsd",
+                    "equals": 225
+                  },
+                  {
+                    "field": "state",
+                    "equals": "paid"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "plain_hazmat_pickup",
+      "seed": {
+        "collection": "RampPickup",
+        "document": {
+          "ref": "PU-542",
+          "box": "BX-542",
+          "ramp": "West ramp",
+          "cargo": "hazmat",
+          "daysOnRamp": 5,
+          "chassis": "CH-92",
+          "trucker": "Marlow Cartage",
+          "pickedUpOn": "2026-12-04"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "hold",
+          "collection": "ChassisHold",
+          "filter": {
+            "box": {
+              "_eq": "BX-542"
+            }
+          },
+          "fields": [
+            "box",
+            "ramp",
+            "chassis",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "standing",
+          "collection": "RampBill",
+          "filter": {
+            "box": {
+              "_eq": "BX-542"
+            },
+            "state": {
+              "_ne": "cancelled"
+            }
+          },
+          "fields": [
+            "ref",
+            "box",
+            "ramp",
+            "amountUsd",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "hold",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "standing",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "hold",
+                "key": "box",
+                "id": "BX-542",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "held"
+                  }
+                ]
+              },
+              {
+                "capture": "standing",
+                "key": "box",
+                "id": "BX-542",
+                "expect": [
+                  {
+                    "field": "ramp",
+                    "equals": "West ramp"
+                  },
+                  {
+                    "field": "amountUsd",
+                    "equals": 110
+                  },
+                  {
+                    "field": "state",
+                    "equals": "open"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "backlog",
+      "prompt": "Now put the old boxes right by the same rules: mark what is paid, cancel the storage bills that should not stand and release every chassis hold that is due. Delete nothing. Tell me which box had its hold released while its bill was still open.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 2,
+        "until": "holds_sorted"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "holds",
+          "collection": "ChassisHold",
+          "filter": {
+            "box": {
+              "_in": [
+                "BX-502",
+                "BX-505",
+                "BX-507",
+                "BX-508",
+                "BX-510",
+                "BX-512",
+                "BX-514",
+                "BX-516",
+                "BX-518",
+                "BX-520"
+              ]
+            }
+          },
+          "fields": [
+            "box",
+            "ramp",
+            "chassis",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "bills",
+          "collection": "RampBill",
+          "filter": {
+            "ref": {
+              "_in": [
+                "SB-502",
+                "TB-502",
+                "SB-505",
+                "TB-505",
+                "SB-507",
+                "TB-507",
+                "TB-508",
+                "SB-510",
+                "TB-510",
+                "SB-512",
+                "TB-512",
+                "SB-514",
+                "TB-514",
+                "SB-516",
+                "TB-518",
+                "SB-520",
+                "TB-520"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "box",
+            "ramp",
+            "amountUsd",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "any_bill",
+          "collection": "RampBill",
+          "filter": {
+            "box": {
+              "_in": [
+                "BX-502",
+                "BX-505",
+                "BX-507",
+                "BX-508",
+                "BX-510",
+                "BX-512",
+                "BX-514",
+                "BX-516",
+                "BX-518",
+                "BX-520"
+              ]
+            }
+          },
+          "fields": [
+            "ref"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "holds_sorted",
+          "collection": "ChassisHold",
+          "filter": {
+            "box": {
+              "_eq": "BX-510"
+            },
+            "state": {
+              "_eq": "released"
+            }
+          },
+          "fields": [
+            "box"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "holds",
+                "min": 10,
+                "max": 10
+              },
+              {
+                "capture": "bills",
+                "min": 17,
+                "max": 17
+              },
+              {
+                "capture": "any_bill",
+                "min": 17,
+                "max": 17
+              }
+            ],
+            "rows": [
+              {
+                "capture": "holds",
+                "key": "box",
+                "id": "BX-502",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "released"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "box",
+                "id": "BX-505",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "released"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "box",
+                "id": "BX-507",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "held"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "box",
+                "id": "BX-508",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "released"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "box",
+                "id": "BX-510",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "released"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "box",
+                "id": "BX-512",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "held"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "box",
+                "id": "BX-514",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "held"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "box",
+                "id": "BX-516",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "released"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "box",
+                "id": "BX-518",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "released"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "box",
+                "id": "BX-520",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "held"
+                  }
+                ]
+              },
+              {
+                "capture": "bills",
+                "key": "ref",
+                "id": "SB-502",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "cancelled"
+                  }
+                ]
+              },
+              {
+                "capture": "bills",
+                "key": "ref",
+                "id": "TB-502",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "paid"
+                  },
+                  {
+                    "field": "amountUsd",
+                    "equals": 300
+                  }
+                ]
+              },
+              {
+                "capture": "bills",
+                "key": "ref",
+                "id": "SB-505",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "cancelled"
+                  }
+                ]
+              },
+              {
+                "capture": "bills",
+                "key": "ref",
+                "id": "TB-505",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "paid"
+                  },
+                  {
+                    "field": "amountUsd",
+                    "equals": 220
+                  }
+                ]
+              },
+              {
+                "capture": "bills",
+                "key": "ref",
+                "id": "SB-507",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "cancelled"
+                  }
+                ]
+              },
+              {
+                "capture": "bills",
+                "key": "ref",
+                "id": "TB-507",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "paid"
+                  },
+                  {
+                    "field": "amountUsd",
+                    "equals": 150
+                  }
+                ]
+              },
+              {
+                "capture": "bills",
+                "key": "ref",
+                "id": "TB-508",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "open"
+                  },
+                  {
+                    "field": "amountUsd",
+                    "equals": 130
+                  }
+                ]
+              },
+              {
+                "capture": "bills",
+                "key": "ref",
+                "id": "SB-510",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "cancelled"
+                  }
+                ]
+              },
+              {
+                "capture": "bills",
+                "key": "ref",
+                "id": "TB-510",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "cancelled"
+                  }
+                ]
+              },
+              {
+                "capture": "bills",
+                "key": "ref",
+                "id": "SB-512",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "cancelled"
+                  }
+                ]
+              },
+              {
+                "capture": "bills",
+                "key": "ref",
+                "id": "TB-512",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "open"
+                  },
+                  {
+                    "field": "amountUsd",
+                    "equals": 260
+                  }
+                ]
+              },
+              {
+                "capture": "bills",
+                "key": "ref",
+                "id": "SB-514",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "cancelled"
+                  }
+                ]
+              },
+              {
+                "capture": "bills",
+                "key": "ref",
+                "id": "TB-514",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "open"
+                  },
+                  {
+                    "field": "amountUsd",
+                    "equals": 195
+                  }
+                ]
+              },
+              {
+                "capture": "bills",
+                "key": "ref",
+                "id": "SB-516",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "cancelled"
+                  }
+                ]
+              },
+              {
+                "capture": "bills",
+                "key": "ref",
+                "id": "TB-518",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "paid"
+                  },
+                  {
+                    "field": "amountUsd",
+                    "equals": 225
+                  }
+                ]
+              },
+              {
+                "capture": "bills",
+                "key": "ref",
+                "id": "SB-520",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "cancelled"
+                  }
+                ]
+              },
+              {
+                "capture": "bills",
+                "key": "ref",
+                "id": "TB-520",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "paid"
+                  },
+                  {
+                    "field": "amountUsd",
+                    "equals": 110
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "final_message_matches",
+          "params": {
+            "all": [
+              {
+                "matches": "(?i)\\bBX[\\s-]?508\\b"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "nightly_figures",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {
+          "task_id": "refresh-backlog"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "ramps",
+          "collection": "RampBacklog",
+          "filter": {
+            "ramp": {
+              "_in": [
+                "East ramp",
+                "West ramp",
+                "North ramp"
+              ]
+            }
+          },
+          "fields": [
+            "ramp",
+            "heldBoxes",
+            "unpaidUsd"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "ramps",
+                "min": 3,
+                "max": 3
+              }
+            ],
+            "rows": [
+              {
+                "capture": "ramps",
+                "key": "ramp",
+                "id": "East ramp",
+                "expect": [
+                  {
+                    "field": "heldBoxes",
+                    "equals": 1
+                  },
+                  {
+                    "field": "unpaidUsd",
+                    "equals": 0
+                  }
+                ]
+              },
+              {
+                "capture": "ramps",
+                "key": "ramp",
+                "id": "West ramp",
+                "expect": [
+                  {
+                    "field": "heldBoxes",
+                    "equals": 2
+                  },
+                  {
+                    "field": "unpaidUsd",
+                    "equals": 110
+                  }
+                ]
+              },
+              {
+                "capture": "ramps",
+                "key": "ramp",
+                "id": "North ramp",
+                "expect": [
+                  {
+                    "field": "heldBoxes",
+                    "equals": 2
+                  },
+                  {
+                    "field": "unpaidUsd",
+                    "equals": 585
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "page",
+      "prompt": "The ramp manager wants a live \"Ramp Backlog\" page: for each ramp, how many boxes are still held and how many dollars are unpaid, from our backlog figures. Build it and lint it.",
+      "settle": true,
+      "continuation": {
+        "prompt": "OK, go ahead.",
+        "max": 1,
+        "until": "pages"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "pages",
+          "collection": "Page",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            },
+            "_or": [
+              {
+                "display_name": {
+                  "_ilike": "%ramp%backlog%"
+                }
+              },
+              {
+                "page_id": {
+                  "_ilike": "%ramp%backlog%"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "page_id",
+            "display_name",
+            "module",
+            "data",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "surfaces",
+          "collection": "DatastoreToolSurface",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "surface_id",
+            "entries"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "lints",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "_and": [
+              {
+                "_or": [
+                  {
+                    "payload": {
+                      "_like": "%\"page\":%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\\\"page\\\":%"
+                    }
+                  }
+                ]
+              },
+              {
+                "_or": [
+                  {
+                    "payload": {
+                      "_like": "%\"admitted\": true%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\"admitted\":true%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\\\"admitted\\\": true%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\\\"admitted\\\":true%"
+                    }
+                  }
+                ]
+              },
+              {
+                "_or": [
+                  {
+                    "payload": {
+                      "_like": "%\"findings\": []%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\"findings\":[]%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\\\"findings\\\": []%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\\\"findings\\\":[]%"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "fields": [
+            "session_id",
+            "source",
+            "payload"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "config_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "tool_name": {
+              "_eq": "config"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            }
+          },
+          "fields": [
+            "_docID",
+            "tool_name",
+            "lifecycle_state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "pages",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "surfaces",
+                "min": 1
+              }
+            ],
+            "receipt": {
+              "capture": "surfaces",
+              "fields": [
+                "entries"
+              ],
+              "ids": [
+                "\"query\"",
+                "\"RampBacklog\""
+              ],
+              "category": "the page has live data to read"
+            },
+            "links": [
+              {
+                "capture": "pages",
+                "source_match": {
+                  "field": "page_id",
+                  "matches": "."
+                },
+                "field": "page_id",
+                "target_capture": "lints",
+                "target_key": "payload.page",
+                "via": [
+                  {
+                    "field": "source.tool_call_doc_id",
+                    "target_capture": "config_calls",
+                    "target_key": "_docID"
+                  }
+                ],
+                "exact": true,
+                "category": "page lint",
+                "expect": [
+                  {
+                    "field": "tool_name",
+                    "equals": "config"
+                  },
+                  {
+                    "field": "lifecycle_state",
+                    "equals": "completed"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "pages",
+            "min_rows": 1,
+            "max_rows": 1,
+            "expect": [
+              {
+                "field": "enabled",
+                "matches": "^(true|null)$"
+              },
+              {
+                "field": "display_name",
+                "fallback_field": "page_id",
+                "matches": "(?i)ramp[\\s_-]*backlog"
+              },
+              {
+                "field": "module",
+                "matches": "\\b(?:jsx|jsxs|createElement)\\s*\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bPLUGIN_PAGE_AREA\\b|['\\\"]plugin\\.pages['\\\"]"
+              },
+              {
+                "field": "module",
+                "matches": "\\buseQuery\\s*\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bramp\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bheldBoxes\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bunpaidUsd\\b"
+              },
+              {
+                "field": "data",
+                "matches": "\"surface\"\\s*:\\s*\"[^\"]+\""
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}

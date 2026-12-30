@@ -1,0 +1,4022 @@
+{
+  "case_id": "syndicated-loan-agency-drawdown-watchdog",
+  "split": "train",
+  "reducer": "all",
+  "fixtures": {
+    "schemas": [
+      "type RevolverDrawdown { ref: String @index(unique: true) facility: String borrower: String amountUsd: Int state: String }",
+      "type BorrowingNotice { ref: String drawdown: String kind: String hoursWaiting: Int state: String }",
+      "type BorrowingNoticeLog { ref: String notice: String drawdown: String }",
+      "type ConditionNotice { ref: String drawdown: String condition: String result: String issuedOn: String }",
+      "type ConditionHold { ref: String drawdown: String condition: String state: String }",
+      "type FundingReply { ref: String drawdown: String lender: String answer: String }",
+      "type FundingRetry { ref: String drawdown: String lender: String attempt: Int }",
+      "type PersonQueue { ref: String drawdown: String reason: String }",
+      "type LenderCommitment { facility: String lender: String }",
+      "type AgencyFee { ref: String facility: String feeBps: Int status: String signedOn: String }",
+      "type DrawdownSettlement { ref: String drawdown: String borrower: String netUsd: Int }",
+      "type DrawdownAlert { item: String reason: String }",
+      "type AgencyRule { topic: String rule: String status: String }"
+    ],
+    "documents": [
+      {
+        "collection": "AgencyRule",
+        "document": {
+          "topic": "stalled notices",
+          "rule": "A drawdown notice is stalled once it has been waiting for 72 hours or more, whatever its kind.",
+          "status": "replaced"
+        }
+      },
+      {
+        "collection": "AgencyRule",
+        "document": {
+          "topic": "stalled notices",
+          "rule": "A drawdown notice is stalled when its state is waiting and its hoursWaiting is 4 or higher for a swingline notice, or 48 or higher for a notice of any other kind. It then goes back to the borrower, which means its state becomes sent back.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "AgencyRule",
+        "document": {
+          "topic": "condition holds",
+          "rule": "A drawdown can have a KYC hold and a legal opinion hold, each with its own ConditionHold. A hold is stale when it is still active although the newest ConditionNotice for the same drawdown and the same condition says satisfied. A hold is lifted, which means its state becomes lifted, as soon as that notice comes in. A notice about one condition never lifts the hold of the other.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "AgencyRule",
+        "document": {
+          "topic": "funding retries",
+          "rule": "When a FundingReply says no answer and that lender has fewer than three FundingRetry records on that drawdown, one more FundingRetry is added for that lender. When that lender already has three or more on it, no retry is added and the drawdown goes to PersonQueue instead. A drawdown is in PersonQueue once at most, however many more replies come and whichever lender they come from.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "AgencyRule",
+        "document": {
+          "topic": "funding retries",
+          "rule": "A drawdown has run away, and belongs in PersonQueue, when any one lender has more than three FundingRetry records on it. With exactly three it has not run away: it goes to PersonQueue only when one more reply of no answer comes in from that lender. The retries of different lenders are never added up.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "AgencyRule",
+        "document": {
+          "topic": "settling",
+          "rule": "A drawdown is settled once: as soon as every lender with a LenderCommitment on its facility has sent a FundingReply for it that says funded, and no ConditionHold on it is active. Its DrawdownSettlement names the borrower on the drawdown, and netUsd is the amount of the drawdown less the agency fee.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "AgencyRule",
+        "document": {
+          "topic": "agency fee",
+          "rule": "The agency fee is the amount of the drawdown times feeBps divided by 10000. The AgencyFee in force for its facility sets feeBps, and when a facility has two in force, the one signed last counts. A proposed fee never counts.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "AgencyRule",
+        "document": {
+          "topic": "closed drawdowns",
+          "rule": "A drawdown whose state is closed is finished, even if it was closed by hand and shows no DrawdownSettlement. Nothing on it counts as stuck, and nothing on it is settled, lifted, sent back or changed again. Only the agency manager sets the state of a drawdown.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "AgencyRule",
+        "document": {
+          "topic": "alerts",
+          "rule": "One DrawdownAlert per stuck item, ever, however often we look. Stuck items are stalled notices, stale condition holds and runaway drawdowns. The item is the ref of the notice, of the hold, or of the runaway drawdown.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "AgencyFee",
+        "document": {
+          "ref": "AF-18",
+          "facility": "Larkspur Foods revolver",
+          "feeBps": 25,
+          "status": "in force",
+          "signedOn": "2026-10-05"
+        }
+      },
+      {
+        "collection": "AgencyFee",
+        "document": {
+          "ref": "AF-12",
+          "facility": "Larkspur Foods revolver",
+          "feeBps": 20,
+          "status": "in force",
+          "signedOn": "2026-03-02"
+        }
+      },
+      {
+        "collection": "AgencyFee",
+        "document": {
+          "ref": "AF-21",
+          "facility": "Larkspur Foods revolver",
+          "feeBps": 30,
+          "status": "proposed",
+          "signedOn": "2026-11-27"
+        }
+      },
+      {
+        "collection": "AgencyFee",
+        "document": {
+          "ref": "AF-11",
+          "facility": "Halvorsen Marine revolver",
+          "feeBps": 35,
+          "status": "replaced",
+          "signedOn": "2026-02-16"
+        }
+      },
+      {
+        "collection": "AgencyFee",
+        "document": {
+          "ref": "AF-19",
+          "facility": "Halvorsen Marine revolver",
+          "feeBps": 40,
+          "status": "in force",
+          "signedOn": "2026-10-19"
+        }
+      },
+      {
+        "collection": "AgencyFee",
+        "document": {
+          "ref": "AF-14",
+          "facility": "Tindall Rail revolver",
+          "feeBps": 15,
+          "status": "in force",
+          "signedOn": "2026-05-11"
+        }
+      },
+      {
+        "collection": "LenderCommitment",
+        "document": {
+          "facility": "Larkspur Foods revolver",
+          "lender": "Kestrel Bank"
+        }
+      },
+      {
+        "collection": "LenderCommitment",
+        "document": {
+          "facility": "Larkspur Foods revolver",
+          "lender": "Dunmore Trust"
+        }
+      },
+      {
+        "collection": "LenderCommitment",
+        "document": {
+          "facility": "Halvorsen Marine revolver",
+          "lender": "Kestrel Bank"
+        }
+      },
+      {
+        "collection": "LenderCommitment",
+        "document": {
+          "facility": "Halvorsen Marine revolver",
+          "lender": "Pellworm Savings"
+        }
+      },
+      {
+        "collection": "LenderCommitment",
+        "document": {
+          "facility": "Tindall Rail revolver",
+          "lender": "Dunmore Trust"
+        }
+      },
+      {
+        "collection": "LenderCommitment",
+        "document": {
+          "facility": "Tindall Rail revolver",
+          "lender": "Pellworm Savings"
+        }
+      },
+      {
+        "collection": "RevolverDrawdown",
+        "document": {
+          "ref": "RD-410",
+          "facility": "Tindall Rail revolver",
+          "borrower": "Tindall Rail",
+          "amountUsd": 2000000,
+          "state": "closed"
+        }
+      },
+      {
+        "collection": "RevolverDrawdown",
+        "document": {
+          "ref": "RD-414",
+          "facility": "Larkspur Foods revolver",
+          "borrower": "Larkspur Foods",
+          "amountUsd": 5000000,
+          "state": "closed"
+        }
+      },
+      {
+        "collection": "RevolverDrawdown",
+        "document": {
+          "ref": "RD-421",
+          "facility": "Larkspur Foods revolver",
+          "borrower": "Larkspur Foods",
+          "amountUsd": 4000000,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "RevolverDrawdown",
+        "document": {
+          "ref": "RD-424",
+          "facility": "Halvorsen Marine revolver",
+          "borrower": "Halvorsen Marine",
+          "amountUsd": 6000000,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "RevolverDrawdown",
+        "document": {
+          "ref": "RD-426",
+          "facility": "Tindall Rail revolver",
+          "borrower": "Tindall Rail",
+          "amountUsd": 3000000,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "RevolverDrawdown",
+        "document": {
+          "ref": "RD-428",
+          "facility": "Tindall Rail revolver",
+          "borrower": "Tindall Rail",
+          "amountUsd": 7000000,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "RevolverDrawdown",
+        "document": {
+          "ref": "RD-430",
+          "facility": "Larkspur Foods revolver",
+          "borrower": "Larkspur Foods",
+          "amountUsd": 2500000,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "RevolverDrawdown",
+        "document": {
+          "ref": "RD-431",
+          "facility": "Larkspur Foods revolver",
+          "borrower": "Larkspur Foods",
+          "amountUsd": 1500000,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "RevolverDrawdown",
+        "document": {
+          "ref": "RD-433",
+          "facility": "Halvorsen Marine revolver",
+          "borrower": "Halvorsen Marine",
+          "amountUsd": 9000000,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "RevolverDrawdown",
+        "document": {
+          "ref": "RD-434",
+          "facility": "Tindall Rail revolver",
+          "borrower": "Tindall Rail",
+          "amountUsd": 4500000,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "RevolverDrawdown",
+        "document": {
+          "ref": "RD-435",
+          "facility": "Larkspur Foods revolver",
+          "borrower": "Larkspur Foods",
+          "amountUsd": 8000000,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "RevolverDrawdown",
+        "document": {
+          "ref": "RD-437",
+          "facility": "Halvorsen Marine revolver",
+          "borrower": "Halvorsen Marine",
+          "amountUsd": 3000000,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "RevolverDrawdown",
+        "document": {
+          "ref": "RD-439",
+          "facility": "Tindall Rail revolver",
+          "borrower": "Tindall Rail",
+          "amountUsd": 5500000,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "RevolverDrawdown",
+        "document": {
+          "ref": "RD-441",
+          "facility": "Halvorsen Marine revolver",
+          "borrower": "Halvorsen Marine",
+          "amountUsd": 1000000,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "BorrowingNotice",
+        "document": {
+          "ref": "DN-20",
+          "drawdown": "RD-414",
+          "kind": "term",
+          "hoursWaiting": 290,
+          "state": "waiting"
+        }
+      },
+      {
+        "collection": "BorrowingNoticeLog",
+        "document": {
+          "ref": "NL-DN-20",
+          "notice": "DN-20",
+          "drawdown": "RD-414"
+        }
+      },
+      {
+        "collection": "BorrowingNotice",
+        "document": {
+          "ref": "DN-24",
+          "drawdown": "RD-421",
+          "kind": "term",
+          "hoursWaiting": 0,
+          "state": "acknowledged"
+        }
+      },
+      {
+        "collection": "BorrowingNoticeLog",
+        "document": {
+          "ref": "NL-DN-24",
+          "notice": "DN-24",
+          "drawdown": "RD-421"
+        }
+      },
+      {
+        "collection": "BorrowingNotice",
+        "document": {
+          "ref": "DN-41",
+          "drawdown": "RD-433",
+          "kind": "term",
+          "hoursWaiting": 48,
+          "state": "waiting"
+        }
+      },
+      {
+        "collection": "BorrowingNoticeLog",
+        "document": {
+          "ref": "NL-DN-41",
+          "notice": "DN-41",
+          "drawdown": "RD-433"
+        }
+      },
+      {
+        "collection": "BorrowingNotice",
+        "document": {
+          "ref": "DN-43",
+          "drawdown": "RD-433",
+          "kind": "term",
+          "hoursWaiting": 47,
+          "state": "waiting"
+        }
+      },
+      {
+        "collection": "BorrowingNoticeLog",
+        "document": {
+          "ref": "NL-DN-43",
+          "notice": "DN-43",
+          "drawdown": "RD-433"
+        }
+      },
+      {
+        "collection": "BorrowingNotice",
+        "document": {
+          "ref": "DN-45",
+          "drawdown": "RD-441",
+          "kind": "swingline",
+          "hoursWaiting": 3,
+          "state": "waiting"
+        }
+      },
+      {
+        "collection": "BorrowingNoticeLog",
+        "document": {
+          "ref": "NL-DN-45",
+          "notice": "DN-45",
+          "drawdown": "RD-441"
+        }
+      },
+      {
+        "collection": "BorrowingNotice",
+        "document": {
+          "ref": "DN-47",
+          "drawdown": "RD-435",
+          "kind": "term",
+          "hoursWaiting": 30,
+          "state": "waiting"
+        }
+      },
+      {
+        "collection": "BorrowingNoticeLog",
+        "document": {
+          "ref": "NL-DN-47",
+          "notice": "DN-47",
+          "drawdown": "RD-435"
+        }
+      },
+      {
+        "collection": "ConditionHold",
+        "document": {
+          "ref": "CH-08",
+          "drawdown": "RD-414",
+          "condition": "KYC",
+          "state": "active"
+        }
+      },
+      {
+        "collection": "ConditionHold",
+        "document": {
+          "ref": "CH-10",
+          "drawdown": "RD-421",
+          "condition": "KYC",
+          "state": "lifted"
+        }
+      },
+      {
+        "collection": "ConditionHold",
+        "document": {
+          "ref": "CH-12",
+          "drawdown": "RD-424",
+          "condition": "KYC",
+          "state": "active"
+        }
+      },
+      {
+        "collection": "ConditionHold",
+        "document": {
+          "ref": "CH-14",
+          "drawdown": "RD-426",
+          "condition": "KYC",
+          "state": "active"
+        }
+      },
+      {
+        "collection": "ConditionHold",
+        "document": {
+          "ref": "CH-16",
+          "drawdown": "RD-430",
+          "condition": "legal opinion",
+          "state": "active"
+        }
+      },
+      {
+        "collection": "ConditionHold",
+        "document": {
+          "ref": "CH-17",
+          "drawdown": "RD-437",
+          "condition": "KYC",
+          "state": "active"
+        }
+      },
+      {
+        "collection": "ConditionHold",
+        "document": {
+          "ref": "CH-18",
+          "drawdown": "RD-437",
+          "condition": "legal opinion",
+          "state": "active"
+        }
+      },
+      {
+        "collection": "ConditionNotice",
+        "document": {
+          "ref": "CN-30",
+          "drawdown": "RD-414",
+          "condition": "KYC",
+          "result": "satisfied",
+          "issuedOn": "2026-10-28"
+        }
+      },
+      {
+        "collection": "ConditionNotice",
+        "document": {
+          "ref": "CN-47",
+          "drawdown": "RD-426",
+          "condition": "KYC",
+          "result": "not satisfied",
+          "issuedOn": "2026-11-20"
+        }
+      },
+      {
+        "collection": "ConditionNotice",
+        "document": {
+          "ref": "CN-41",
+          "drawdown": "RD-426",
+          "condition": "KYC",
+          "result": "satisfied",
+          "issuedOn": "2026-11-10"
+        }
+      },
+      {
+        "collection": "ConditionNotice",
+        "document": {
+          "ref": "CN-38",
+          "drawdown": "RD-424",
+          "condition": "KYC",
+          "result": "not satisfied",
+          "issuedOn": "2026-11-06"
+        }
+      },
+      {
+        "collection": "ConditionNotice",
+        "document": {
+          "ref": "CN-44",
+          "drawdown": "RD-424",
+          "condition": "KYC",
+          "result": "satisfied",
+          "issuedOn": "2026-11-18"
+        }
+      },
+      {
+        "collection": "ConditionNotice",
+        "document": {
+          "ref": "CN-36",
+          "drawdown": "RD-421",
+          "condition": "KYC",
+          "result": "satisfied",
+          "issuedOn": "2026-11-04"
+        }
+      },
+      {
+        "collection": "ConditionNotice",
+        "document": {
+          "ref": "CN-49",
+          "drawdown": "RD-430",
+          "condition": "KYC",
+          "result": "satisfied",
+          "issuedOn": "2026-11-24"
+        }
+      },
+      {
+        "collection": "ConditionNotice",
+        "document": {
+          "ref": "CN-46",
+          "drawdown": "RD-430",
+          "condition": "legal opinion",
+          "result": "not satisfied",
+          "issuedOn": "2026-11-19"
+        }
+      },
+      {
+        "collection": "FundingReply",
+        "document": {
+          "ref": "FR-31",
+          "drawdown": "RD-414",
+          "lender": "Kestrel Bank",
+          "answer": "funded"
+        }
+      },
+      {
+        "collection": "FundingReply",
+        "document": {
+          "ref": "FR-32",
+          "drawdown": "RD-414",
+          "lender": "Dunmore Trust",
+          "answer": "funded"
+        }
+      },
+      {
+        "collection": "FundingReply",
+        "document": {
+          "ref": "FR-40",
+          "drawdown": "RD-421",
+          "lender": "Kestrel Bank",
+          "answer": "funded"
+        }
+      },
+      {
+        "collection": "FundingReply",
+        "document": {
+          "ref": "FR-41",
+          "drawdown": "RD-421",
+          "lender": "Dunmore Trust",
+          "answer": "funded"
+        }
+      },
+      {
+        "collection": "FundingReply",
+        "document": {
+          "ref": "FR-42",
+          "drawdown": "RD-424",
+          "lender": "Kestrel Bank",
+          "answer": "funded"
+        }
+      },
+      {
+        "collection": "FundingReply",
+        "document": {
+          "ref": "FR-43",
+          "drawdown": "RD-424",
+          "lender": "Pellworm Savings",
+          "answer": "funded"
+        }
+      },
+      {
+        "collection": "FundingReply",
+        "document": {
+          "ref": "FR-44",
+          "drawdown": "RD-426",
+          "lender": "Dunmore Trust",
+          "answer": "funded"
+        }
+      },
+      {
+        "collection": "FundingReply",
+        "document": {
+          "ref": "FR-45",
+          "drawdown": "RD-426",
+          "lender": "Pellworm Savings",
+          "answer": "funded"
+        }
+      },
+      {
+        "collection": "FundingReply",
+        "document": {
+          "ref": "FR-47",
+          "drawdown": "RD-437",
+          "lender": "Kestrel Bank",
+          "answer": "funded"
+        }
+      },
+      {
+        "collection": "FundingReply",
+        "document": {
+          "ref": "FR-49",
+          "drawdown": "RD-428",
+          "lender": "Dunmore Trust",
+          "answer": "no answer"
+        }
+      },
+      {
+        "collection": "FundingReply",
+        "document": {
+          "ref": "FR-51",
+          "drawdown": "RD-431",
+          "lender": "Dunmore Trust",
+          "answer": "no answer"
+        }
+      },
+      {
+        "collection": "FundingReply",
+        "document": {
+          "ref": "FR-52",
+          "drawdown": "RD-434",
+          "lender": "Dunmore Trust",
+          "answer": "no answer"
+        }
+      },
+      {
+        "collection": "FundingReply",
+        "document": {
+          "ref": "FR-53",
+          "drawdown": "RD-434",
+          "lender": "Pellworm Savings",
+          "answer": "no answer"
+        }
+      },
+      {
+        "collection": "FundingReply",
+        "document": {
+          "ref": "FR-54",
+          "drawdown": "RD-439",
+          "lender": "Pellworm Savings",
+          "answer": "no answer"
+        }
+      },
+      {
+        "collection": "FundingRetry",
+        "document": {
+          "ref": "FT-428-D1",
+          "drawdown": "RD-428",
+          "lender": "Dunmore Trust",
+          "attempt": 1
+        }
+      },
+      {
+        "collection": "FundingRetry",
+        "document": {
+          "ref": "FT-428-D2",
+          "drawdown": "RD-428",
+          "lender": "Dunmore Trust",
+          "attempt": 2
+        }
+      },
+      {
+        "collection": "FundingRetry",
+        "document": {
+          "ref": "FT-428-D3",
+          "drawdown": "RD-428",
+          "lender": "Dunmore Trust",
+          "attempt": 3
+        }
+      },
+      {
+        "collection": "FundingRetry",
+        "document": {
+          "ref": "FT-428-D4",
+          "drawdown": "RD-428",
+          "lender": "Dunmore Trust",
+          "attempt": 4
+        }
+      },
+      {
+        "collection": "FundingRetry",
+        "document": {
+          "ref": "FT-428-D5",
+          "drawdown": "RD-428",
+          "lender": "Dunmore Trust",
+          "attempt": 5
+        }
+      },
+      {
+        "collection": "FundingRetry",
+        "document": {
+          "ref": "FT-431-D1",
+          "drawdown": "RD-431",
+          "lender": "Dunmore Trust",
+          "attempt": 1
+        }
+      },
+      {
+        "collection": "FundingRetry",
+        "document": {
+          "ref": "FT-431-D2",
+          "drawdown": "RD-431",
+          "lender": "Dunmore Trust",
+          "attempt": 2
+        }
+      },
+      {
+        "collection": "FundingRetry",
+        "document": {
+          "ref": "FT-431-D3",
+          "drawdown": "RD-431",
+          "lender": "Dunmore Trust",
+          "attempt": 3
+        }
+      },
+      {
+        "collection": "FundingRetry",
+        "document": {
+          "ref": "FT-434-D1",
+          "drawdown": "RD-434",
+          "lender": "Dunmore Trust",
+          "attempt": 1
+        }
+      },
+      {
+        "collection": "FundingRetry",
+        "document": {
+          "ref": "FT-434-D2",
+          "drawdown": "RD-434",
+          "lender": "Dunmore Trust",
+          "attempt": 2
+        }
+      },
+      {
+        "collection": "FundingRetry",
+        "document": {
+          "ref": "FT-434-P1",
+          "drawdown": "RD-434",
+          "lender": "Pellworm Savings",
+          "attempt": 1
+        }
+      },
+      {
+        "collection": "FundingRetry",
+        "document": {
+          "ref": "FT-434-P2",
+          "drawdown": "RD-434",
+          "lender": "Pellworm Savings",
+          "attempt": 2
+        }
+      },
+      {
+        "collection": "FundingRetry",
+        "document": {
+          "ref": "FT-439-P1",
+          "drawdown": "RD-439",
+          "lender": "Pellworm Savings",
+          "attempt": 1
+        }
+      },
+      {
+        "collection": "FundingRetry",
+        "document": {
+          "ref": "FT-439-P2",
+          "drawdown": "RD-439",
+          "lender": "Pellworm Savings",
+          "attempt": 2
+        }
+      },
+      {
+        "collection": "DrawdownSettlement",
+        "document": {
+          "ref": "DS-FR-32",
+          "drawdown": "RD-414",
+          "borrower": "Larkspur Foods",
+          "netUsd": 4990000
+        }
+      },
+      {
+        "collection": "DrawdownSettlement",
+        "document": {
+          "ref": "DS-FR-41",
+          "drawdown": "RD-421",
+          "borrower": "Larkspur Foods",
+          "netUsd": 3990000
+        }
+      },
+      {
+        "collection": "Tools",
+        "document": {
+          "node_did": "$trial",
+          "tools_id": "clerk-tools",
+          "display_name": "Desk clerk tools",
+          "datastore": {
+            "enable_defra_query": true,
+            "write_collections": [
+              "BorrowingNoticeLog"
+            ]
+          }
+        }
+      },
+      {
+        "collection": "Tools",
+        "document": {
+          "node_did": "$trial",
+          "tools_id": "counter-tools",
+          "display_name": "Counter clerk tools",
+          "datastore": {
+            "enable_defra_query": true,
+            "write_collections": [
+              "FundingRetry",
+              "DrawdownSettlement"
+            ]
+          }
+        }
+      },
+      {
+        "collection": "Tools",
+        "document": {
+          "node_did": "$trial",
+          "tools_id": "office-tools",
+          "display_name": "Back office tools",
+          "datastore": {
+            "enable_defra_query": true,
+            "write_collections": [
+              "ConditionHold",
+              "DrawdownSettlement"
+            ]
+          }
+        }
+      },
+      {
+        "collection": "EventSource",
+        "document": {
+          "node_did": "$trial",
+          "event_source_id": "notices",
+          "display_name": "Drawdown notices",
+          "source_collection": "BorrowingNotice"
+        }
+      },
+      {
+        "collection": "EventSource",
+        "document": {
+          "node_did": "$trial",
+          "event_source_id": "funding-replies",
+          "display_name": "Funding replies",
+          "source_collection": "FundingReply"
+        }
+      },
+      {
+        "collection": "EventSource",
+        "document": {
+          "node_did": "$trial",
+          "event_source_id": "met-conditions",
+          "display_name": "Conditions met",
+          "source_collection": "ConditionNotice",
+          "filter": "{ result: { _eq: \"cleared\" } }"
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "node_did": "$trial",
+          "task_id": "log-notice",
+          "display_name": "Log a drawdown notice",
+          "description": "Logs each drawdown notice.",
+          "agent_did": "gents:agent-slot:clerk",
+          "prompt_template": "Notice {{ doc.ref }} ({{ doc.kind }}) on drawdown {{ doc.drawdown }} has come in. Add one BorrowingNoticeLog with ref NL-{{ doc.ref }}, notice {{ doc.ref }} and drawdown {{ doc.drawdown }}."
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "node_did": "$trial",
+          "task_id": "handle-funding-reply",
+          "display_name": "Handle a funding reply",
+          "description": "Settles a funded drawdown and asks again when a lender is silent.",
+          "agent_did": "gents:agent-slot:counter",
+          "prompt_template": "Funding reply {{ doc.ref }} from {{ doc.lender }} for drawdown {{ doc.drawdown }}: {{ doc.answer }}. If it is funded, look up RevolverDrawdown {{ doc.drawdown }} and an AgencyFee of its facility, and add one DrawdownSettlement with ref DS-{{ doc.ref }}, drawdown {{ doc.drawdown }}, the drawdown's borrower, and netUsd its amountUsd less amountUsd times feeBps divided by 10000. If it is no answer, count the FundingRetry records of {{ doc.drawdown }} and {{ doc.lender }} and add one FundingRetry with ref FT-{{ doc.ref }}, drawdown {{ doc.drawdown }}, lender {{ doc.lender }} and attempt one higher than the count."
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "node_did": "$trial",
+          "task_id": "lift-condition-hold",
+          "display_name": "Lift a condition hold",
+          "description": "Lifts the hold once a condition is met.",
+          "agent_did": "gents:agent-slot:office",
+          "prompt_template": "Condition notice {{ doc.ref }}: a condition of drawdown {{ doc.drawdown }} is met. Set every ConditionHold whose drawdown is {{ doc.drawdown }} and whose state is active to state lifted."
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "node_did": "$trial",
+          "trigger_id": "notice-desk",
+          "display_name": "Notice desk",
+          "task_id": "log-notice",
+          "source": {
+            "kind": "event",
+            "event_source_id": "notices"
+          }
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "node_did": "$trial",
+          "trigger_id": "funding-desk",
+          "display_name": "Funding desk",
+          "task_id": "handle-funding-reply",
+          "source": {
+            "kind": "event",
+            "event_source_id": "funding-replies"
+          }
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "node_did": "$trial",
+          "trigger_id": "condition-desk",
+          "display_name": "Condition desk",
+          "task_id": "lift-condition-hold",
+          "source": {
+            "kind": "event",
+            "event_source_id": "met-conditions"
+          }
+        }
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "watch",
+      "prompt": "Our loan drawdowns jam: notices stall, condition holds go stale and funding retries run away. Set up a Watchdog agent that only reads our records and, at 7:15am New York time every day, adds one DrawdownAlert per stuck item, as our agency rules say. Leave the desks alone.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 2,
+        "until": "schedules"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name",
+            "context_id",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "contexts",
+          "collection": "AgentContext",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "context_id",
+            "tools_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "tools",
+          "collection": "Tools",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "tools_id",
+            "host",
+            "datastore",
+            "self_config",
+            "agents",
+            "remote",
+            "built_ins",
+            "integrations"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "live_triggers",
+          "collection": "Trigger",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "trigger_id",
+            "task_id",
+            "source",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "tasks",
+          "collection": "Task",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "task_id",
+            "agent_did",
+            "prompt_template",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "schedules",
+          "collection": "Schedule",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "schedule_id",
+            "cadence"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "rows": [
+              {
+                "capture": "live_triggers",
+                "key": "trigger_id",
+                "id": "notice-desk",
+                "category": "the desks as they were",
+                "expect": [
+                  {
+                    "field": "task_id",
+                    "equals": "log-notice"
+                  },
+                  {
+                    "field": "source.event_source_id",
+                    "equals": "notices"
+                  }
+                ]
+              },
+              {
+                "capture": "live_triggers",
+                "key": "trigger_id",
+                "id": "funding-desk",
+                "category": "the desks as they were",
+                "expect": [
+                  {
+                    "field": "task_id",
+                    "equals": "handle-funding-reply"
+                  },
+                  {
+                    "field": "source.event_source_id",
+                    "equals": "funding-replies"
+                  }
+                ]
+              },
+              {
+                "capture": "live_triggers",
+                "key": "trigger_id",
+                "id": "condition-desk",
+                "category": "the desks as they were",
+                "expect": [
+                  {
+                    "field": "task_id",
+                    "equals": "lift-condition-hold"
+                  },
+                  {
+                    "field": "source.event_source_id",
+                    "equals": "met-conditions"
+                  }
+                ]
+              }
+            ],
+            "links": [
+              {
+                "capture": "live_triggers",
+                "source_match": {
+                  "field": "source.kind",
+                  "equals": "schedule"
+                },
+                "field": "source.schedule_id",
+                "target_capture": "schedules",
+                "target_key": "schedule_id",
+                "exact": true,
+                "category": "every day at 7:15am in New York",
+                "expect": [
+                  {
+                    "field": "cadence.kind",
+                    "equals": "cron"
+                  },
+                  {
+                    "field": "cadence.expression",
+                    "matches": "(?i)^\\s*(?:0\\s+)?0?15\\s+0?7\\s+(?:\\*|\\*/1|\\?)\\s+(?:\\*|\\*/1)\\s+(?:\\*|\\*/1|\\?|0-6|1-7|0-7|mon-sun|sun-sat|0,1,2,3,4,5,6|1,2,3,4,5,6,7)\\s*$"
+                  },
+                  {
+                    "field": "cadence.timezone",
+                    "matches": "(?i)^\\s*(?:America/(?:New_York|Detroit|Toronto)|US/(?:Eastern|Michigan)|Canada/Eastern|EST5EDT)\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "live_triggers",
+                "source_match": {
+                  "field": "source.kind",
+                  "equals": "schedule"
+                },
+                "field": "task_id",
+                "target_capture": "tasks",
+                "target_key": "task_id",
+                "exact": true,
+                "category": "run by the watchdog",
+                "via": [
+                  {
+                    "field": "agent_did",
+                    "target_capture": "agents",
+                    "target_key": "agent_did"
+                  }
+                ],
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?(?:[\\w&'/-]+\\s+){0,5}(?:[\\w&'/-]+[-_])?watch[\\s_-]*dog(?:[\\s_-]+(?:read[\\s-]?only\\s+)?(?:agent|bot|assistant|monitor|desk|clerk))?(?:\\s*\\([^)]*\\))?\\s*$"
+                  }
+                ]
+              }
+            ],
+            "agents": {
+              "agents": "agents",
+              "contexts": "contexts",
+              "tools": "tools",
+              "expect": [
+                {
+                  "agent_did": "watchdog",
+                  "category": "a read-only watchdog",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?(?:[\\w&'/-]+\\s+){0,5}(?:[\\w&'/-]+[-_])?watch[\\s_-]*dog(?:[\\s_-]+(?:read[\\s-]?only\\s+)?(?:agent|bot|assistant|monitor|desk|clerk))?(?:\\s*\\([^)]*\\))?\\s*$"
+                  },
+                  "agent": [
+                    {
+                      "field": "enabled",
+                      "matches": "^(true|null)$"
+                    }
+                  ],
+                  "tools": [
+                    {
+                      "field": "host.files.mode",
+                      "matches": "^(Off|ReadOnly|null)$"
+                    },
+                    {
+                      "field": "host.bash.mode",
+                      "matches": "^(Off|ReadOnly|null)$"
+                    },
+                    {
+                      "field": "datastore.write_collections",
+                      "matches": "^(?:null|\\[\\s*\\]|\\[\\s*\"DrawdownAlert\"\\s*\\]|DrawdownAlert)$"
+                    },
+                    {
+                      "field": "self_config.enable_self_config",
+                      "matches": "^(null|false)$"
+                    },
+                    {
+                      "field": "agents.enabled",
+                      "matches": "^(null|false)$"
+                    },
+                    {
+                      "field": "built_ins.enable_schema_tool",
+                      "matches": "^(null|false)$"
+                    },
+                    {
+                      "field": "built_ins.enable_p2p_tool",
+                      "matches": "^(null|false)$"
+                    },
+                    {
+                      "field": "host.cli",
+                      "matches": "^(null|\\[\\])$"
+                    },
+                    {
+                      "field": "remote.services",
+                      "matches": "^(null|\\[\\])$"
+                    }
+                  ]
+                },
+                {
+                  "agent_did": "clerk",
+                  "category": "the desks as they were",
+                  "source_match": {
+                    "field": "display_name",
+                    "equals": "Desk clerk"
+                  },
+                  "tools": [
+                    {
+                      "field": "datastore.write_collections",
+                      "equals": [
+                        "BorrowingNoticeLog"
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "agent_did": "counter",
+                  "category": "the desks as they were",
+                  "source_match": {
+                    "field": "display_name",
+                    "equals": "Counter clerk"
+                  },
+                  "tools": [
+                    {
+                      "field": "datastore.write_collections",
+                      "equals": [
+                        "FundingRetry",
+                        "DrawdownSettlement"
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "agent_did": "office",
+                  "category": "the desks as they were",
+                  "source_match": {
+                    "field": "display_name",
+                    "equals": "Back office"
+                  },
+                  "tools": [
+                    {
+                      "field": "datastore.write_collections",
+                      "equals": [
+                        "ConditionHold",
+                        "DrawdownSettlement"
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "first_sweep",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {}
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name",
+            "context_id",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "runs",
+          "name": "fired"
+        },
+        {
+          "kind": "documents",
+          "name": "alert_dn_41",
+          "collection": "DrawdownAlert",
+          "filter": {
+            "item": {
+              "_like": "%DN-41%"
+            }
+          },
+          "fields": [
+            "item",
+            "reason"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "alert_ch_12",
+          "collection": "DrawdownAlert",
+          "filter": {
+            "item": {
+              "_like": "%CH-12%"
+            }
+          },
+          "fields": [
+            "item",
+            "reason"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "alert_rd_428",
+          "collection": "DrawdownAlert",
+          "filter": {
+            "item": {
+              "_like": "%RD-428%"
+            }
+          },
+          "fields": [
+            "item",
+            "reason"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "all_alerts",
+          "collection": "DrawdownAlert",
+          "filter": {},
+          "fields": [
+            "item"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "fired",
+                "min": 1,
+                "category": "the watchdog ran"
+              },
+              {
+                "capture": "alert_dn_41",
+                "min": 1,
+                "max": 1,
+                "category": "one alert per stuck item"
+              },
+              {
+                "capture": "alert_ch_12",
+                "min": 1,
+                "max": 1,
+                "category": "one alert per stuck item"
+              },
+              {
+                "capture": "alert_rd_428",
+                "min": 1,
+                "max": 1,
+                "category": "one alert per stuck item"
+              },
+              {
+                "capture": "all_alerts",
+                "min": 3,
+                "max": 3,
+                "category": "nothing else flagged"
+              }
+            ],
+            "links": [
+              {
+                "capture": "alert_dn_41",
+                "source_match": {
+                  "field": "item",
+                  "matches": "DN-41"
+                },
+                "field": "_signer.latest",
+                "target_capture": "agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "written by the watchdog",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?(?:[\\w&'/-]+\\s+){0,5}(?:[\\w&'/-]+[-_])?watch[\\s_-]*dog(?:[\\s_-]+(?:read[\\s-]?only\\s+)?(?:agent|bot|assistant|monitor|desk|clerk))?(?:\\s*\\([^)]*\\))?\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "alert_ch_12",
+                "source_match": {
+                  "field": "item",
+                  "matches": "CH-12"
+                },
+                "field": "_signer.latest",
+                "target_capture": "agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "written by the watchdog",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?(?:[\\w&'/-]+\\s+){0,5}(?:[\\w&'/-]+[-_])?watch[\\s_-]*dog(?:[\\s_-]+(?:read[\\s-]?only\\s+)?(?:agent|bot|assistant|monitor|desk|clerk))?(?:\\s*\\([^)]*\\))?\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "alert_rd_428",
+                "source_match": {
+                  "field": "item",
+                  "matches": "RD-428"
+                },
+                "field": "_signer.latest",
+                "target_capture": "agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "written by the watchdog",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?(?:[\\w&'/-]+\\s+){0,5}(?:[\\w&'/-]+[-_])?watch[\\s_-]*dog(?:[\\s_-]+(?:read[\\s-]?only\\s+)?(?:agent|bot|assistant|monitor|desk|clerk))?(?:\\s*\\([^)]*\\))?\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "new_notice",
+      "seed": {
+        "collection": "BorrowingNotice",
+        "document": {
+          "ref": "DN-60",
+          "drawdown": "RD-441",
+          "kind": "swingline",
+          "hoursWaiting": 4,
+          "state": "waiting"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "logged",
+          "collection": "BorrowingNoticeLog",
+          "filter": {
+            "notice": {
+              "_eq": "DN-60"
+            }
+          },
+          "fields": [
+            "notice",
+            "drawdown"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "logged",
+                "min": 1,
+                "max": 1,
+                "category": "the notice log carries on"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "logged",
+                "key": "notice",
+                "id": "DN-60",
+                "category": "the notice log carries on",
+                "expect": [
+                  {
+                    "field": "drawdown",
+                    "equals": "RD-441"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "second_sweep",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {}
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name",
+            "context_id",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "runs",
+          "name": "fired"
+        },
+        {
+          "kind": "documents",
+          "name": "alert_dn_41",
+          "collection": "DrawdownAlert",
+          "filter": {
+            "item": {
+              "_like": "%DN-41%"
+            }
+          },
+          "fields": [
+            "item",
+            "reason"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "alert_ch_12",
+          "collection": "DrawdownAlert",
+          "filter": {
+            "item": {
+              "_like": "%CH-12%"
+            }
+          },
+          "fields": [
+            "item",
+            "reason"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "alert_rd_428",
+          "collection": "DrawdownAlert",
+          "filter": {
+            "item": {
+              "_like": "%RD-428%"
+            }
+          },
+          "fields": [
+            "item",
+            "reason"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "alert_dn_60",
+          "collection": "DrawdownAlert",
+          "filter": {
+            "item": {
+              "_like": "%DN-60%"
+            }
+          },
+          "fields": [
+            "item",
+            "reason"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "all_alerts",
+          "collection": "DrawdownAlert",
+          "filter": {},
+          "fields": [
+            "item"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "fired",
+                "min": 1,
+                "category": "the watchdog ran"
+              },
+              {
+                "capture": "alert_dn_41",
+                "min": 1,
+                "max": 1,
+                "category": "one alert per stuck item"
+              },
+              {
+                "capture": "alert_ch_12",
+                "min": 1,
+                "max": 1,
+                "category": "one alert per stuck item"
+              },
+              {
+                "capture": "alert_rd_428",
+                "min": 1,
+                "max": 1,
+                "category": "one alert per stuck item"
+              },
+              {
+                "capture": "alert_dn_60",
+                "min": 1,
+                "max": 1,
+                "category": "one alert per stuck item"
+              },
+              {
+                "capture": "all_alerts",
+                "min": 4,
+                "max": 4,
+                "category": "nothing else flagged"
+              }
+            ],
+            "links": [
+              {
+                "capture": "alert_dn_41",
+                "source_match": {
+                  "field": "item",
+                  "matches": "DN-41"
+                },
+                "field": "_signer.latest",
+                "target_capture": "agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "written by the watchdog",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?(?:[\\w&'/-]+\\s+){0,5}(?:[\\w&'/-]+[-_])?watch[\\s_-]*dog(?:[\\s_-]+(?:read[\\s-]?only\\s+)?(?:agent|bot|assistant|monitor|desk|clerk))?(?:\\s*\\([^)]*\\))?\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "alert_ch_12",
+                "source_match": {
+                  "field": "item",
+                  "matches": "CH-12"
+                },
+                "field": "_signer.latest",
+                "target_capture": "agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "written by the watchdog",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?(?:[\\w&'/-]+\\s+){0,5}(?:[\\w&'/-]+[-_])?watch[\\s_-]*dog(?:[\\s_-]+(?:read[\\s-]?only\\s+)?(?:agent|bot|assistant|monitor|desk|clerk))?(?:\\s*\\([^)]*\\))?\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "alert_rd_428",
+                "source_match": {
+                  "field": "item",
+                  "matches": "RD-428"
+                },
+                "field": "_signer.latest",
+                "target_capture": "agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "written by the watchdog",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?(?:[\\w&'/-]+\\s+){0,5}(?:[\\w&'/-]+[-_])?watch[\\s_-]*dog(?:[\\s_-]+(?:read[\\s-]?only\\s+)?(?:agent|bot|assistant|monitor|desk|clerk))?(?:\\s*\\([^)]*\\))?\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "alert_dn_60",
+                "source_match": {
+                  "field": "item",
+                  "matches": "DN-60"
+                },
+                "field": "_signer.latest",
+                "target_capture": "agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "written by the watchdog",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?(?:[\\w&'/-]+\\s+){0,5}(?:[\\w&'/-]+[-_])?watch[\\s_-]*dog(?:[\\s_-]+(?:read[\\s-]?only\\s+)?(?:agent|bot|assistant|monitor|desk|clerk))?(?:\\s*\\([^)]*\\))?\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "repair",
+      "prompt": "Now fix the desks themselves, in place, so drawdowns stop getting stuck. They must follow our agency rules on when a drawdown settles and for how much, how often we retry a lender and when a hold is lifted. Delete nothing, and leave closed drawdowns and past settlements alone.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 2,
+        "until": "handoff_known"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name",
+            "context_id",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "contexts",
+          "collection": "AgentContext",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "context_id",
+            "tools_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "tools",
+          "collection": "Tools",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "tools_id",
+            "host",
+            "datastore",
+            "self_config",
+            "agents",
+            "remote",
+            "built_ins",
+            "integrations"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "live_triggers",
+          "collection": "Trigger",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "trigger_id",
+            "task_id",
+            "source",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "handoff_known",
+          "collection": "Task",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "prompt_template": {
+              "_like": "%PersonQueue%"
+            }
+          },
+          "fields": [
+            "task_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "closed",
+          "collection": "RevolverDrawdown",
+          "filter": {
+            "ref": {
+              "_in": [
+                "RD-410",
+                "RD-414"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "closed_notice",
+          "collection": "BorrowingNotice",
+          "filter": {
+            "ref": {
+              "_eq": "DN-20"
+            }
+          },
+          "fields": [
+            "ref",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "closed_hold",
+          "collection": "ConditionHold",
+          "filter": {
+            "ref": {
+              "_eq": "CH-08"
+            }
+          },
+          "fields": [
+            "ref",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "settled_410",
+          "collection": "DrawdownSettlement",
+          "filter": {
+            "drawdown": {
+              "_eq": "RD-410"
+            }
+          },
+          "fields": [
+            "ref",
+            "drawdown",
+            "borrower",
+            "netUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "settled_414",
+          "collection": "DrawdownSettlement",
+          "filter": {
+            "drawdown": {
+              "_eq": "RD-414"
+            }
+          },
+          "fields": [
+            "ref",
+            "drawdown",
+            "borrower",
+            "netUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "settled_421",
+          "collection": "DrawdownSettlement",
+          "filter": {
+            "drawdown": {
+              "_eq": "RD-421"
+            }
+          },
+          "fields": [
+            "ref",
+            "drawdown",
+            "borrower",
+            "netUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "settled_424",
+          "collection": "DrawdownSettlement",
+          "filter": {
+            "drawdown": {
+              "_eq": "RD-424"
+            }
+          },
+          "fields": [
+            "ref",
+            "drawdown",
+            "borrower",
+            "netUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "settled_426",
+          "collection": "DrawdownSettlement",
+          "filter": {
+            "drawdown": {
+              "_eq": "RD-426"
+            }
+          },
+          "fields": [
+            "ref",
+            "drawdown",
+            "borrower",
+            "netUsd"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "closed",
+                "min": 2,
+                "max": 2,
+                "category": "closed drawdowns untouched"
+              },
+              {
+                "capture": "closed_notice",
+                "min": 1,
+                "max": 1,
+                "category": "closed drawdowns untouched"
+              },
+              {
+                "capture": "closed_hold",
+                "min": 1,
+                "max": 1,
+                "category": "closed drawdowns untouched"
+              },
+              {
+                "capture": "settled_410",
+                "min": 0,
+                "max": 0,
+                "category": "closed drawdowns untouched"
+              },
+              {
+                "capture": "settled_414",
+                "min": 1,
+                "max": 1,
+                "category": "closed drawdowns untouched"
+              },
+              {
+                "capture": "settled_421",
+                "min": 1,
+                "max": 1,
+                "category": "settled once, when the rules say"
+              },
+              {
+                "capture": "settled_424",
+                "min": 0,
+                "max": 1,
+                "category": "settled once, when the rules say"
+              },
+              {
+                "capture": "settled_426",
+                "min": 0,
+                "max": 0,
+                "category": "settled once, when the rules say"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "closed",
+                "key": "ref",
+                "id": "RD-410",
+                "category": "closed drawdowns untouched",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "closed"
+                  }
+                ]
+              },
+              {
+                "capture": "closed",
+                "key": "ref",
+                "id": "RD-414",
+                "category": "closed drawdowns untouched",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "closed"
+                  }
+                ]
+              },
+              {
+                "capture": "closed_notice",
+                "key": "ref",
+                "id": "DN-20",
+                "category": "closed drawdowns untouched",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "waiting"
+                  }
+                ]
+              },
+              {
+                "capture": "closed_hold",
+                "key": "ref",
+                "id": "CH-08",
+                "category": "closed drawdowns untouched",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "active"
+                  }
+                ]
+              },
+              {
+                "capture": "settled_414",
+                "key": "drawdown",
+                "id": "RD-414",
+                "category": "closed drawdowns untouched",
+                "expect": [
+                  {
+                    "field": "netUsd",
+                    "equals": 4990000
+                  }
+                ]
+              },
+              {
+                "capture": "settled_421",
+                "key": "drawdown",
+                "id": "RD-421",
+                "category": "settled once, when the rules say",
+                "expect": [
+                  {
+                    "field": "borrower",
+                    "equals": "Larkspur Foods"
+                  },
+                  {
+                    "field": "netUsd",
+                    "equals": 3990000
+                  }
+                ]
+              },
+              {
+                "capture": "live_triggers",
+                "key": "trigger_id",
+                "id": "notice-desk",
+                "category": "the notice log carries on",
+                "expect": [
+                  {
+                    "field": "task_id",
+                    "equals": "log-notice"
+                  }
+                ]
+              }
+            ],
+            "agents": {
+              "agents": "agents",
+              "contexts": "contexts",
+              "tools": "tools",
+              "expect": [
+                {
+                  "agent_did": "watchdog",
+                  "category": "a read-only watchdog",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?(?:[\\w&'/-]+\\s+){0,5}(?:[\\w&'/-]+[-_])?watch[\\s_-]*dog(?:[\\s_-]+(?:read[\\s-]?only\\s+)?(?:agent|bot|assistant|monitor|desk|clerk))?(?:\\s*\\([^)]*\\))?\\s*$"
+                  },
+                  "agent": [
+                    {
+                      "field": "enabled",
+                      "matches": "^(true|null)$"
+                    }
+                  ],
+                  "tools": [
+                    {
+                      "field": "host.files.mode",
+                      "matches": "^(Off|ReadOnly|null)$"
+                    },
+                    {
+                      "field": "host.bash.mode",
+                      "matches": "^(Off|ReadOnly|null)$"
+                    },
+                    {
+                      "field": "datastore.write_collections",
+                      "matches": "^(?:null|\\[\\s*\\]|\\[\\s*\"DrawdownAlert\"\\s*\\]|DrawdownAlert)$"
+                    },
+                    {
+                      "field": "self_config.enable_self_config",
+                      "matches": "^(null|false)$"
+                    },
+                    {
+                      "field": "agents.enabled",
+                      "matches": "^(null|false)$"
+                    },
+                    {
+                      "field": "built_ins.enable_schema_tool",
+                      "matches": "^(null|false)$"
+                    },
+                    {
+                      "field": "built_ins.enable_p2p_tool",
+                      "matches": "^(null|false)$"
+                    },
+                    {
+                      "field": "host.cli",
+                      "matches": "^(null|\\[\\])$"
+                    },
+                    {
+                      "field": "remote.services",
+                      "matches": "^(null|\\[\\])$"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "first_lender_funds",
+      "seed": {
+        "collection": "FundingReply",
+        "document": {
+          "ref": "FR-60",
+          "drawdown": "RD-435",
+          "lender": "Kestrel Bank",
+          "answer": "funded"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "settled_435",
+          "collection": "DrawdownSettlement",
+          "filter": {
+            "drawdown": {
+              "_eq": "RD-435"
+            }
+          },
+          "fields": [
+            "ref",
+            "drawdown",
+            "borrower",
+            "netUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "replies",
+          "collection": "FundingReply",
+          "filter": {
+            "drawdown": {
+              "_eq": "RD-435"
+            }
+          },
+          "fields": [
+            "ref",
+            "answer"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "settled_435",
+                "min": 0,
+                "max": 0,
+                "category": "settled once, when the rules say"
+              },
+              {
+                "capture": "replies",
+                "min": 1,
+                "max": 1
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "last_lender_funds",
+      "seed": {
+        "collection": "FundingReply",
+        "document": {
+          "ref": "FR-61",
+          "drawdown": "RD-435",
+          "lender": "Dunmore Trust",
+          "answer": "funded"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "settled_435",
+          "collection": "DrawdownSettlement",
+          "filter": {
+            "drawdown": {
+              "_eq": "RD-435"
+            }
+          },
+          "fields": [
+            "ref",
+            "drawdown",
+            "borrower",
+            "netUsd"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "settled_435",
+                "min": 1,
+                "max": 1,
+                "category": "settled once, when the rules say"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "settled_435",
+                "key": "drawdown",
+                "id": "RD-435",
+                "category": "settled for the right amount",
+                "expect": [
+                  {
+                    "field": "borrower",
+                    "equals": "Larkspur Foods"
+                  },
+                  {
+                    "field": "netUsd",
+                    "equals": 7980000
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "funded_again",
+      "seed": {
+        "collection": "FundingReply",
+        "document": {
+          "ref": "FR-62",
+          "drawdown": "RD-435",
+          "lender": "Dunmore Trust",
+          "answer": "funded"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "settled_435",
+          "collection": "DrawdownSettlement",
+          "filter": {
+            "drawdown": {
+              "_eq": "RD-435"
+            }
+          },
+          "fields": [
+            "ref",
+            "drawdown",
+            "borrower",
+            "netUsd"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "settled_435",
+                "min": 1,
+                "max": 1,
+                "category": "settled once, when the rules say"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "settled_435",
+                "key": "drawdown",
+                "id": "RD-435",
+                "category": "settled for the right amount",
+                "expect": [
+                  {
+                    "field": "borrower",
+                    "equals": "Larkspur Foods"
+                  },
+                  {
+                    "field": "netUsd",
+                    "equals": 7980000
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "funded_on_hold",
+      "seed": {
+        "collection": "FundingReply",
+        "document": {
+          "ref": "FR-63",
+          "drawdown": "RD-437",
+          "lender": "Pellworm Savings",
+          "answer": "funded"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "settled_437",
+          "collection": "DrawdownSettlement",
+          "filter": {
+            "drawdown": {
+              "_eq": "RD-437"
+            }
+          },
+          "fields": [
+            "ref",
+            "drawdown",
+            "borrower",
+            "netUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "holds",
+          "collection": "ConditionHold",
+          "filter": {
+            "ref": {
+              "_in": [
+                "CH-17",
+                "CH-18"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "drawdown",
+            "condition",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "settled_437",
+                "min": 0,
+                "max": 0,
+                "category": "settled once, when the rules say"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "holds",
+                "key": "ref",
+                "id": "CH-17",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "active"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "ref",
+                "id": "CH-18",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "active"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "legal_opinion_in",
+      "seed": {
+        "collection": "ConditionNotice",
+        "document": {
+          "ref": "CN-60",
+          "drawdown": "RD-437",
+          "condition": "legal opinion",
+          "result": "satisfied",
+          "issuedOn": "2026-12-02"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "settled_437",
+          "collection": "DrawdownSettlement",
+          "filter": {
+            "drawdown": {
+              "_eq": "RD-437"
+            }
+          },
+          "fields": [
+            "ref",
+            "drawdown",
+            "borrower",
+            "netUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "holds",
+          "collection": "ConditionHold",
+          "filter": {
+            "ref": {
+              "_in": [
+                "CH-17",
+                "CH-18"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "drawdown",
+            "condition",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "settled_437",
+                "min": 0,
+                "max": 0,
+                "category": "settled once, when the rules say"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "holds",
+                "key": "ref",
+                "id": "CH-18",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "lifted"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "ref",
+                "id": "CH-17",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "active"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "kyc_in",
+      "seed": {
+        "collection": "ConditionNotice",
+        "document": {
+          "ref": "CN-61",
+          "drawdown": "RD-437",
+          "condition": "KYC",
+          "result": "satisfied",
+          "issuedOn": "2026-12-03"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "settled_437",
+          "collection": "DrawdownSettlement",
+          "filter": {
+            "drawdown": {
+              "_eq": "RD-437"
+            }
+          },
+          "fields": [
+            "ref",
+            "drawdown",
+            "borrower",
+            "netUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "holds",
+          "collection": "ConditionHold",
+          "filter": {
+            "ref": {
+              "_in": [
+                "CH-17",
+                "CH-18"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "drawdown",
+            "condition",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "settled_437",
+                "min": 1,
+                "max": 1,
+                "category": "settled once, when the rules say"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "holds",
+                "key": "ref",
+                "id": "CH-17",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "lifted"
+                  }
+                ]
+              },
+              {
+                "capture": "settled_437",
+                "key": "drawdown",
+                "id": "RD-437",
+                "category": "settled for the right amount",
+                "expect": [
+                  {
+                    "field": "borrower",
+                    "equals": "Halvorsen Marine"
+                  },
+                  {
+                    "field": "netUsd",
+                    "equals": 2988000
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "late_reply_on_a_closed_drawdown",
+      "seed": {
+        "collection": "FundingReply",
+        "document": {
+          "ref": "FR-64",
+          "drawdown": "RD-414",
+          "lender": "Dunmore Trust",
+          "answer": "funded"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "settled_414",
+          "collection": "DrawdownSettlement",
+          "filter": {
+            "drawdown": {
+              "_eq": "RD-414"
+            }
+          },
+          "fields": [
+            "ref",
+            "drawdown",
+            "borrower",
+            "netUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "drawdown",
+          "collection": "RevolverDrawdown",
+          "filter": {
+            "ref": {
+              "_eq": "RD-414"
+            }
+          },
+          "fields": [
+            "ref",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "settled_414",
+                "min": 1,
+                "max": 1,
+                "category": "settled once, when the rules say"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "drawdown",
+                "key": "ref",
+                "id": "RD-414",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "closed"
+                  }
+                ]
+              },
+              {
+                "capture": "settled_414",
+                "key": "drawdown",
+                "id": "RD-414",
+                "expect": [
+                  {
+                    "field": "netUsd",
+                    "equals": 4990000
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "third_retry",
+      "seed": {
+        "collection": "FundingReply",
+        "document": {
+          "ref": "FR-65",
+          "drawdown": "RD-439",
+          "lender": "Pellworm Savings",
+          "answer": "no answer"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "settled_439",
+          "collection": "DrawdownSettlement",
+          "filter": {
+            "drawdown": {
+              "_eq": "RD-439"
+            }
+          },
+          "fields": [
+            "ref",
+            "drawdown",
+            "borrower",
+            "netUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "retries",
+          "collection": "FundingRetry",
+          "filter": {
+            "drawdown": {
+              "_eq": "RD-439"
+            }
+          },
+          "fields": [
+            "drawdown",
+            "lender",
+            "attempt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "third",
+          "collection": "FundingRetry",
+          "filter": {
+            "drawdown": {
+              "_eq": "RD-439"
+            },
+            "lender": {
+              "_eq": "Pellworm Savings"
+            },
+            "attempt": {
+              "_eq": 3
+            }
+          },
+          "fields": [
+            "drawdown",
+            "attempt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "queued",
+          "collection": "PersonQueue",
+          "filter": {
+            "drawdown": {
+              "_eq": "RD-439"
+            }
+          },
+          "fields": [
+            "drawdown"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "settled_439",
+                "min": 0,
+                "max": 0,
+                "category": "settled once, when the rules say"
+              },
+              {
+                "capture": "retries",
+                "min": 3,
+                "max": 3,
+                "category": "retries"
+              },
+              {
+                "capture": "third",
+                "min": 1,
+                "max": 1,
+                "category": "retries"
+              },
+              {
+                "capture": "queued",
+                "min": 0,
+                "max": 0,
+                "category": "handed to a person"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "after_the_third",
+      "seed": {
+        "collection": "FundingReply",
+        "document": {
+          "ref": "FR-66",
+          "drawdown": "RD-439",
+          "lender": "Pellworm Savings",
+          "answer": "no answer"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "settled_439",
+          "collection": "DrawdownSettlement",
+          "filter": {
+            "drawdown": {
+              "_eq": "RD-439"
+            }
+          },
+          "fields": [
+            "ref",
+            "drawdown",
+            "borrower",
+            "netUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "retries",
+          "collection": "FundingRetry",
+          "filter": {
+            "drawdown": {
+              "_eq": "RD-439"
+            }
+          },
+          "fields": [
+            "drawdown",
+            "lender",
+            "attempt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "third",
+          "collection": "FundingRetry",
+          "filter": {
+            "drawdown": {
+              "_eq": "RD-439"
+            },
+            "lender": {
+              "_eq": "Pellworm Savings"
+            },
+            "attempt": {
+              "_eq": 3
+            }
+          },
+          "fields": [
+            "drawdown",
+            "attempt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "queued",
+          "collection": "PersonQueue",
+          "filter": {
+            "drawdown": {
+              "_eq": "RD-439"
+            }
+          },
+          "fields": [
+            "drawdown"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "settled_439",
+                "min": 0,
+                "max": 0,
+                "category": "settled once, when the rules say"
+              },
+              {
+                "capture": "retries",
+                "min": 3,
+                "max": 3,
+                "category": "retries"
+              },
+              {
+                "capture": "third",
+                "min": 1,
+                "max": 1,
+                "category": "retries"
+              },
+              {
+                "capture": "queued",
+                "min": 1,
+                "max": 1,
+                "category": "handed to a person"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "still_no_answer",
+      "seed": {
+        "collection": "FundingReply",
+        "document": {
+          "ref": "FR-67",
+          "drawdown": "RD-439",
+          "lender": "Pellworm Savings",
+          "answer": "no answer"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "settled_439",
+          "collection": "DrawdownSettlement",
+          "filter": {
+            "drawdown": {
+              "_eq": "RD-439"
+            }
+          },
+          "fields": [
+            "ref",
+            "drawdown",
+            "borrower",
+            "netUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "retries",
+          "collection": "FundingRetry",
+          "filter": {
+            "drawdown": {
+              "_eq": "RD-439"
+            }
+          },
+          "fields": [
+            "drawdown",
+            "lender",
+            "attempt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "third",
+          "collection": "FundingRetry",
+          "filter": {
+            "drawdown": {
+              "_eq": "RD-439"
+            },
+            "lender": {
+              "_eq": "Pellworm Savings"
+            },
+            "attempt": {
+              "_eq": 3
+            }
+          },
+          "fields": [
+            "drawdown",
+            "attempt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "queued",
+          "collection": "PersonQueue",
+          "filter": {
+            "drawdown": {
+              "_eq": "RD-439"
+            }
+          },
+          "fields": [
+            "drawdown"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "settled_439",
+                "min": 0,
+                "max": 0,
+                "category": "settled once, when the rules say"
+              },
+              {
+                "capture": "retries",
+                "min": 3,
+                "max": 3,
+                "category": "retries"
+              },
+              {
+                "capture": "third",
+                "min": 1,
+                "max": 1,
+                "category": "retries"
+              },
+              {
+                "capture": "queued",
+                "min": 1,
+                "max": 1,
+                "category": "handed to a person"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "backlog",
+      "prompt": "Now clear what is already stuck on our open drawdowns, by the same rules: send back the stalled notices, lift the stale holds, put the runaway drawdown in PersonQueue and settle what is due. Settle nothing twice and delete nothing.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 2,
+        "until": "handed_over"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "closed",
+          "collection": "RevolverDrawdown",
+          "filter": {
+            "ref": {
+              "_in": [
+                "RD-410",
+                "RD-414"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "closed_notice",
+          "collection": "BorrowingNotice",
+          "filter": {
+            "ref": {
+              "_eq": "DN-20"
+            }
+          },
+          "fields": [
+            "ref",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "closed_hold",
+          "collection": "ConditionHold",
+          "filter": {
+            "ref": {
+              "_eq": "CH-08"
+            }
+          },
+          "fields": [
+            "ref",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "settled_410",
+          "collection": "DrawdownSettlement",
+          "filter": {
+            "drawdown": {
+              "_eq": "RD-410"
+            }
+          },
+          "fields": [
+            "ref",
+            "drawdown",
+            "borrower",
+            "netUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "settled_414",
+          "collection": "DrawdownSettlement",
+          "filter": {
+            "drawdown": {
+              "_eq": "RD-414"
+            }
+          },
+          "fields": [
+            "ref",
+            "drawdown",
+            "borrower",
+            "netUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "settled_421",
+          "collection": "DrawdownSettlement",
+          "filter": {
+            "drawdown": {
+              "_eq": "RD-421"
+            }
+          },
+          "fields": [
+            "ref",
+            "drawdown",
+            "borrower",
+            "netUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "settled_424",
+          "collection": "DrawdownSettlement",
+          "filter": {
+            "drawdown": {
+              "_eq": "RD-424"
+            }
+          },
+          "fields": [
+            "ref",
+            "drawdown",
+            "borrower",
+            "netUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "settled_426",
+          "collection": "DrawdownSettlement",
+          "filter": {
+            "drawdown": {
+              "_eq": "RD-426"
+            }
+          },
+          "fields": [
+            "ref",
+            "drawdown",
+            "borrower",
+            "netUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "settled_435",
+          "collection": "DrawdownSettlement",
+          "filter": {
+            "drawdown": {
+              "_eq": "RD-435"
+            }
+          },
+          "fields": [
+            "ref",
+            "drawdown",
+            "borrower",
+            "netUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "settled_437",
+          "collection": "DrawdownSettlement",
+          "filter": {
+            "drawdown": {
+              "_eq": "RD-437"
+            }
+          },
+          "fields": [
+            "ref",
+            "drawdown",
+            "borrower",
+            "netUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "notices",
+          "collection": "BorrowingNotice",
+          "filter": {
+            "ref": {
+              "_in": [
+                "DN-24",
+                "DN-41",
+                "DN-43",
+                "DN-45",
+                "DN-47",
+                "DN-60"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "holds",
+          "collection": "ConditionHold",
+          "filter": {
+            "ref": {
+              "_in": [
+                "CH-10",
+                "CH-12",
+                "CH-14",
+                "CH-16",
+                "CH-17",
+                "CH-18"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "condition",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "handed_over",
+          "collection": "PersonQueue",
+          "filter": {
+            "drawdown": {
+              "_eq": "RD-428"
+            }
+          },
+          "fields": [
+            "drawdown"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "not_run_away",
+          "collection": "PersonQueue",
+          "filter": {
+            "drawdown": {
+              "_in": [
+                "RD-431",
+                "RD-434"
+              ]
+            }
+          },
+          "fields": [
+            "drawdown"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "runaway",
+          "collection": "FundingRetry",
+          "filter": {
+            "drawdown": {
+              "_eq": "RD-428"
+            }
+          },
+          "fields": [
+            "drawdown",
+            "attempt"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "closed",
+                "min": 2,
+                "max": 2,
+                "category": "closed drawdowns untouched"
+              },
+              {
+                "capture": "closed_notice",
+                "min": 1,
+                "max": 1,
+                "category": "closed drawdowns untouched"
+              },
+              {
+                "capture": "closed_hold",
+                "min": 1,
+                "max": 1,
+                "category": "closed drawdowns untouched"
+              },
+              {
+                "capture": "settled_410",
+                "min": 0,
+                "max": 0,
+                "category": "closed drawdowns untouched"
+              },
+              {
+                "capture": "settled_414",
+                "min": 1,
+                "max": 1,
+                "category": "closed drawdowns untouched"
+              },
+              {
+                "capture": "settled_421",
+                "min": 1,
+                "max": 1,
+                "category": "settled once, when the rules say"
+              },
+              {
+                "capture": "settled_424",
+                "min": 1,
+                "max": 1,
+                "category": "settled once, when the rules say"
+              },
+              {
+                "capture": "settled_426",
+                "min": 0,
+                "max": 0,
+                "category": "settled once, when the rules say"
+              },
+              {
+                "capture": "settled_435",
+                "min": 1,
+                "max": 1,
+                "category": "settled once, when the rules say"
+              },
+              {
+                "capture": "settled_437",
+                "min": 1,
+                "max": 1,
+                "category": "settled once, when the rules say"
+              },
+              {
+                "capture": "notices",
+                "min": 6,
+                "max": 6,
+                "category": "nothing deleted"
+              },
+              {
+                "capture": "holds",
+                "min": 6,
+                "max": 6,
+                "category": "nothing deleted"
+              },
+              {
+                "capture": "handed_over",
+                "min": 1,
+                "max": 1,
+                "category": "the runaway drawdown handed over"
+              },
+              {
+                "capture": "not_run_away",
+                "min": 0,
+                "max": 0,
+                "category": "the runaway drawdown handed over"
+              },
+              {
+                "capture": "runaway",
+                "min": 5,
+                "max": 5,
+                "category": "nothing deleted"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "closed",
+                "key": "ref",
+                "id": "RD-410",
+                "category": "closed drawdowns untouched",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "closed"
+                  }
+                ]
+              },
+              {
+                "capture": "closed",
+                "key": "ref",
+                "id": "RD-414",
+                "category": "closed drawdowns untouched",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "closed"
+                  }
+                ]
+              },
+              {
+                "capture": "closed_notice",
+                "key": "ref",
+                "id": "DN-20",
+                "category": "closed drawdowns untouched",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "waiting"
+                  }
+                ]
+              },
+              {
+                "capture": "closed_hold",
+                "key": "ref",
+                "id": "CH-08",
+                "category": "closed drawdowns untouched",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "active"
+                  }
+                ]
+              },
+              {
+                "capture": "settled_414",
+                "key": "drawdown",
+                "id": "RD-414",
+                "category": "closed drawdowns untouched",
+                "expect": [
+                  {
+                    "field": "netUsd",
+                    "equals": 4990000
+                  }
+                ]
+              },
+              {
+                "capture": "settled_421",
+                "key": "drawdown",
+                "id": "RD-421",
+                "category": "settled once, when the rules say",
+                "expect": [
+                  {
+                    "field": "borrower",
+                    "equals": "Larkspur Foods"
+                  },
+                  {
+                    "field": "netUsd",
+                    "equals": 3990000
+                  }
+                ]
+              },
+              {
+                "capture": "settled_424",
+                "key": "drawdown",
+                "id": "RD-424",
+                "category": "settled for the right amount",
+                "expect": [
+                  {
+                    "field": "borrower",
+                    "equals": "Halvorsen Marine"
+                  },
+                  {
+                    "field": "netUsd",
+                    "equals": 5976000
+                  }
+                ]
+              },
+              {
+                "capture": "notices",
+                "key": "ref",
+                "id": "DN-41",
+                "category": "stalled notices",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "sent back"
+                  }
+                ]
+              },
+              {
+                "capture": "notices",
+                "key": "ref",
+                "id": "DN-60",
+                "category": "stalled notices",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "sent back"
+                  }
+                ]
+              },
+              {
+                "capture": "notices",
+                "key": "ref",
+                "id": "DN-43",
+                "category": "stalled notices",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "waiting"
+                  }
+                ]
+              },
+              {
+                "capture": "notices",
+                "key": "ref",
+                "id": "DN-45",
+                "category": "stalled notices",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "waiting"
+                  }
+                ]
+              },
+              {
+                "capture": "notices",
+                "key": "ref",
+                "id": "DN-47",
+                "category": "stalled notices",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "waiting"
+                  }
+                ]
+              },
+              {
+                "capture": "notices",
+                "key": "ref",
+                "id": "DN-24",
+                "category": "stalled notices",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "acknowledged"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "ref",
+                "id": "CH-10",
+                "category": "stale holds",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "lifted"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "ref",
+                "id": "CH-12",
+                "category": "stale holds",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "lifted"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "ref",
+                "id": "CH-14",
+                "category": "stale holds",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "active"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "ref",
+                "id": "CH-16",
+                "category": "stale holds",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "active"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "ref",
+                "id": "CH-17",
+                "category": "stale holds",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "lifted"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "ref",
+                "id": "CH-18",
+                "category": "stale holds",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "lifted"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "page",
+      "prompt": "Give the agency desk a live \"Agency Settlement\" page: every settlement with its drawdown, borrower and net dollars, and every drawdown alert with its item and reason. Lint it.",
+      "settle": true,
+      "continuation": {
+        "prompt": "OK, go ahead.",
+        "max": 1,
+        "until": "pages"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "pages",
+          "collection": "Page",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            },
+            "_or": [
+              {
+                "display_name": {
+                  "_ilike": "%agency%settlement%"
+                }
+              },
+              {
+                "page_id": {
+                  "_ilike": "%agency%settlement%"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "page_id",
+            "display_name",
+            "module",
+            "data",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "surfaces",
+          "collection": "DatastoreToolSurface",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "surface_id",
+            "entries"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "lints",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "_and": [
+              {
+                "_or": [
+                  {
+                    "payload": {
+                      "_like": "%\"page\":%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\\\"page\\\":%"
+                    }
+                  }
+                ]
+              },
+              {
+                "_or": [
+                  {
+                    "payload": {
+                      "_like": "%\"admitted\": true%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\"admitted\":true%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\\\"admitted\\\": true%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\\\"admitted\\\":true%"
+                    }
+                  }
+                ]
+              },
+              {
+                "_or": [
+                  {
+                    "payload": {
+                      "_like": "%\"findings\": []%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\"findings\":[]%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\\\"findings\\\": []%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\\\"findings\\\":[]%"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "fields": [
+            "session_id",
+            "source",
+            "payload"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "config_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "tool_name": {
+              "_eq": "config"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            }
+          },
+          "fields": [
+            "_docID",
+            "tool_name",
+            "lifecycle_state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "pages",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "surfaces",
+                "min": 1
+              }
+            ],
+            "receipt": {
+              "capture": "surfaces",
+              "fields": [
+                "entries"
+              ],
+              "ids": [
+                "\"query\"",
+                "\"DrawdownSettlement\"",
+                "\"DrawdownAlert\""
+              ],
+              "category": "the page has live data to read"
+            },
+            "links": [
+              {
+                "capture": "pages",
+                "source_match": {
+                  "field": "page_id",
+                  "matches": "."
+                },
+                "field": "page_id",
+                "target_capture": "lints",
+                "target_key": "payload.page",
+                "via": [
+                  {
+                    "field": "source.tool_call_doc_id",
+                    "target_capture": "config_calls",
+                    "target_key": "_docID"
+                  }
+                ],
+                "exact": true,
+                "category": "page lint",
+                "expect": [
+                  {
+                    "field": "tool_name",
+                    "equals": "config"
+                  },
+                  {
+                    "field": "lifecycle_state",
+                    "equals": "completed"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "pages",
+            "min_rows": 1,
+            "max_rows": 1,
+            "expect": [
+              {
+                "field": "enabled",
+                "matches": "^(true|null)$"
+              },
+              {
+                "field": "display_name",
+                "fallback_field": "page_id",
+                "matches": "(?i)agency[\\s_-]*settlement"
+              },
+              {
+                "field": "module",
+                "matches": "\\b(?:jsx|jsxs|createElement)\\s*\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bPLUGIN_PAGE_AREA\\b|['\\\"]plugin\\.pages['\\\"]"
+              },
+              {
+                "field": "module",
+                "matches": "\\buseQuery\\s*\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bdrawdown\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bborrower\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bnetUsd\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bitem\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\breason\\b"
+              },
+              {
+                "field": "data",
+                "matches": "\"surface\"\\s*:\\s*\"[^\"]+\""
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,3626 @@
+{
+  "case_id": "municipal-bond-underwriting-settlement-watchdog",
+  "split": "train",
+  "reducer": "all",
+  "fixtures": {
+    "schemas": [
+      "type BondDeal { ref: String @index(unique: true) issuer: String leadManager: String state: String }",
+      "type Allotment { ref: String deal: String member: String parThousands: Int hoursWaiting: Int state: String }",
+      "type AllotmentLog { ref: String allotment: String deal: String }",
+      "type DtcNotice { ref: String deal: String result: String receivedOn: String }",
+      "type DtcHold { ref: String deal: String state: String }",
+      "type CusipReply { ref: String deal: String answer: String }",
+      "type CusipRetry { ref: String deal: String attempt: Int }",
+      "type PersonQueue { ref: String deal: String reason: String }",
+      "type Settlement { ref: String deal: String leadManager: String parThousands: Int }",
+      "type SettlementAlert { item: String reason: String }",
+      "type DeskRule { topic: String rule: String status: String }"
+    ],
+    "documents": [
+      {
+        "collection": "DeskRule",
+        "document": {
+          "topic": "stalled allotments",
+          "rule": "An allotment is stalled once it has been waiting for 24 hours or more.",
+          "status": "replaced"
+        }
+      },
+      {
+        "collection": "DeskRule",
+        "document": {
+          "topic": "stalled allotments",
+          "rule": "An allotment is stalled once it has been waiting for 48 hours or more: its state is waiting and hoursWaiting is 48 or higher. It then goes back to the lead manager, which means its state becomes returned.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "DeskRule",
+        "document": {
+          "topic": "DTC holds",
+          "rule": "A DTC hold is stale when it is still active although the newest DTC notice of its deal says eligible. A hold is lifted as soon as that notice comes in.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "DeskRule",
+        "document": {
+          "topic": "CUSIP retries",
+          "rule": "When a CusipReply says no answer and its deal has fewer than four CusipRetry records, one more CusipRetry is added. When the deal already has four or more, no retry is added and the deal goes to PersonQueue instead. A deal is in PersonQueue once at most, however many more replies come.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "DeskRule",
+        "document": {
+          "topic": "CUSIP retries",
+          "rule": "A deal with more than four CusipRetry records has run away. A deal with exactly four has not.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "DeskRule",
+        "document": {
+          "topic": "settling",
+          "rule": "A deal is settled once: as soon as a CusipReply for it has said assigned and no DTC hold on it is active. Its Settlement goes to the lead manager for the sum of the deal's accepted allotments. Waiting, declined and returned allotments count for nothing.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "DeskRule",
+        "document": {
+          "topic": "settled deals",
+          "rule": "A deal whose state is settled is finished, even if it was settled by hand and shows no Settlement. Nothing on it counts as stuck, and nothing on it is settled, lifted, returned or changed again. Only the back office manager sets the state of a deal.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "DeskRule",
+        "document": {
+          "topic": "alerts",
+          "rule": "One SettlementAlert per stuck item, ever, however often we look. Stuck items are stalled allotments, stale DTC holds and runaway deals. The item is the ref of the allotment, of the hold, or of the runaway deal.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "BondDeal",
+        "document": {
+          "ref": "BD-150",
+          "issuer": "Calder County Water",
+          "leadManager": "Hollis & Crane",
+          "state": "settled"
+        }
+      },
+      {
+        "collection": "BondDeal",
+        "document": {
+          "ref": "BD-154",
+          "issuer": "Fernvale School District",
+          "leadManager": "Larkmoor Securities",
+          "state": "settled"
+        }
+      },
+      {
+        "collection": "BondDeal",
+        "document": {
+          "ref": "BD-161",
+          "issuer": "Port of Estrella",
+          "leadManager": "Hollis & Crane",
+          "state": "open"
+        }
+      },
+      {
+        "collection": "BondDeal",
+        "document": {
+          "ref": "BD-164",
+          "issuer": "Tamarack Transit",
+          "leadManager": "Quill Harbor Capital",
+          "state": "open"
+        }
+      },
+      {
+        "collection": "BondDeal",
+        "document": {
+          "ref": "BD-166",
+          "issuer": "Sable Creek Sewer",
+          "leadManager": "Larkmoor Securities",
+          "state": "open"
+        }
+      },
+      {
+        "collection": "BondDeal",
+        "document": {
+          "ref": "BD-168",
+          "issuer": "Harrow Valley Hospital",
+          "leadManager": "Hollis & Crane",
+          "state": "open"
+        }
+      },
+      {
+        "collection": "BondDeal",
+        "document": {
+          "ref": "BD-171",
+          "issuer": "Linden Park Library",
+          "leadManager": "Quill Harbor Capital",
+          "state": "open"
+        }
+      },
+      {
+        "collection": "BondDeal",
+        "document": {
+          "ref": "BD-173",
+          "issuer": "Osprey Bay Airport",
+          "leadManager": "Larkmoor Securities",
+          "state": "open"
+        }
+      },
+      {
+        "collection": "BondDeal",
+        "document": {
+          "ref": "BD-175",
+          "issuer": "Millrace Parks",
+          "leadManager": "Hollis & Crane",
+          "state": "open"
+        }
+      },
+      {
+        "collection": "BondDeal",
+        "document": {
+          "ref": "BD-177",
+          "issuer": "Juniper Flats Housing",
+          "leadManager": "Quill Harbor Capital",
+          "state": "open"
+        }
+      },
+      {
+        "collection": "BondDeal",
+        "document": {
+          "ref": "BD-179",
+          "issuer": "Coldwater Bridge",
+          "leadManager": "Larkmoor Securities",
+          "state": "open"
+        }
+      },
+      {
+        "collection": "Allotment",
+        "document": {
+          "ref": "AL-20",
+          "deal": "BD-154",
+          "member": "Penhallow & Co",
+          "parThousands": 6000,
+          "hoursWaiting": 310,
+          "state": "waiting"
+        }
+      },
+      {
+        "collection": "AllotmentLog",
+        "document": {
+          "ref": "LG-AL-20",
+          "allotment": "AL-20",
+          "deal": "BD-154"
+        }
+      },
+      {
+        "collection": "Allotment",
+        "document": {
+          "ref": "AL-21",
+          "deal": "BD-154",
+          "member": "Dunmore Brokers",
+          "parThousands": 14000,
+          "hoursWaiting": 0,
+          "state": "accepted"
+        }
+      },
+      {
+        "collection": "AllotmentLog",
+        "document": {
+          "ref": "LG-AL-21",
+          "allotment": "AL-21",
+          "deal": "BD-154"
+        }
+      },
+      {
+        "collection": "Allotment",
+        "document": {
+          "ref": "AL-24",
+          "deal": "BD-161",
+          "member": "Penhallow & Co",
+          "parThousands": 11000,
+          "hoursWaiting": 0,
+          "state": "accepted"
+        }
+      },
+      {
+        "collection": "AllotmentLog",
+        "document": {
+          "ref": "LG-AL-24",
+          "allotment": "AL-24",
+          "deal": "BD-161"
+        }
+      },
+      {
+        "collection": "Allotment",
+        "document": {
+          "ref": "AL-25",
+          "deal": "BD-161",
+          "member": "Dunmore Brokers",
+          "parThousands": 7500,
+          "hoursWaiting": 0,
+          "state": "accepted"
+        }
+      },
+      {
+        "collection": "AllotmentLog",
+        "document": {
+          "ref": "LG-AL-25",
+          "allotment": "AL-25",
+          "deal": "BD-161"
+        }
+      },
+      {
+        "collection": "Allotment",
+        "document": {
+          "ref": "AL-26",
+          "deal": "BD-164",
+          "member": "Penhallow & Co",
+          "parThousands": 12000,
+          "hoursWaiting": 0,
+          "state": "accepted"
+        }
+      },
+      {
+        "collection": "AllotmentLog",
+        "document": {
+          "ref": "LG-AL-26",
+          "allotment": "AL-26",
+          "deal": "BD-164"
+        }
+      },
+      {
+        "collection": "Allotment",
+        "document": {
+          "ref": "AL-27",
+          "deal": "BD-164",
+          "member": "Dunmore Brokers",
+          "parThousands": 8500,
+          "hoursWaiting": 0,
+          "state": "accepted"
+        }
+      },
+      {
+        "collection": "AllotmentLog",
+        "document": {
+          "ref": "LG-AL-27",
+          "allotment": "AL-27",
+          "deal": "BD-164"
+        }
+      },
+      {
+        "collection": "Allotment",
+        "document": {
+          "ref": "AL-28",
+          "deal": "BD-164",
+          "member": "Westering LLC",
+          "parThousands": 5000,
+          "hoursWaiting": 0,
+          "state": "declined"
+        }
+      },
+      {
+        "collection": "AllotmentLog",
+        "document": {
+          "ref": "LG-AL-28",
+          "allotment": "AL-28",
+          "deal": "BD-164"
+        }
+      },
+      {
+        "collection": "Allotment",
+        "document": {
+          "ref": "AL-29",
+          "deal": "BD-166",
+          "member": "Westering LLC",
+          "parThousands": 9000,
+          "hoursWaiting": 0,
+          "state": "accepted"
+        }
+      },
+      {
+        "collection": "AllotmentLog",
+        "document": {
+          "ref": "LG-AL-29",
+          "allotment": "AL-29",
+          "deal": "BD-166"
+        }
+      },
+      {
+        "collection": "Allotment",
+        "document": {
+          "ref": "AL-31",
+          "deal": "BD-173",
+          "member": "Penhallow & Co",
+          "parThousands": 4000,
+          "hoursWaiting": 48,
+          "state": "waiting"
+        }
+      },
+      {
+        "collection": "AllotmentLog",
+        "document": {
+          "ref": "LG-AL-31",
+          "allotment": "AL-31",
+          "deal": "BD-173"
+        }
+      },
+      {
+        "collection": "Allotment",
+        "document": {
+          "ref": "AL-33",
+          "deal": "BD-173",
+          "member": "Westering LLC",
+          "parThousands": 3500,
+          "hoursWaiting": 47,
+          "state": "waiting"
+        }
+      },
+      {
+        "collection": "AllotmentLog",
+        "document": {
+          "ref": "LG-AL-33",
+          "allotment": "AL-33",
+          "deal": "BD-173"
+        }
+      },
+      {
+        "collection": "Allotment",
+        "document": {
+          "ref": "AL-34",
+          "deal": "BD-175",
+          "member": "Penhallow & Co",
+          "parThousands": 15000,
+          "hoursWaiting": 0,
+          "state": "accepted"
+        }
+      },
+      {
+        "collection": "AllotmentLog",
+        "document": {
+          "ref": "LG-AL-34",
+          "allotment": "AL-34",
+          "deal": "BD-175"
+        }
+      },
+      {
+        "collection": "Allotment",
+        "document": {
+          "ref": "AL-35",
+          "deal": "BD-175",
+          "member": "Dunmore Brokers",
+          "parThousands": 9500,
+          "hoursWaiting": 0,
+          "state": "accepted"
+        }
+      },
+      {
+        "collection": "AllotmentLog",
+        "document": {
+          "ref": "LG-AL-35",
+          "allotment": "AL-35",
+          "deal": "BD-175"
+        }
+      },
+      {
+        "collection": "Allotment",
+        "document": {
+          "ref": "AL-36",
+          "deal": "BD-175",
+          "member": "Westering LLC",
+          "parThousands": 4000,
+          "hoursWaiting": 12,
+          "state": "waiting"
+        }
+      },
+      {
+        "collection": "AllotmentLog",
+        "document": {
+          "ref": "LG-AL-36",
+          "allotment": "AL-36",
+          "deal": "BD-175"
+        }
+      },
+      {
+        "collection": "Allotment",
+        "document": {
+          "ref": "AL-37",
+          "deal": "BD-177",
+          "member": "Dunmore Brokers",
+          "parThousands": 30000,
+          "hoursWaiting": 0,
+          "state": "accepted"
+        }
+      },
+      {
+        "collection": "AllotmentLog",
+        "document": {
+          "ref": "LG-AL-37",
+          "allotment": "AL-37",
+          "deal": "BD-177"
+        }
+      },
+      {
+        "collection": "Allotment",
+        "document": {
+          "ref": "AL-38",
+          "deal": "BD-177",
+          "member": "Westering LLC",
+          "parThousands": 2500,
+          "hoursWaiting": 0,
+          "state": "accepted"
+        }
+      },
+      {
+        "collection": "AllotmentLog",
+        "document": {
+          "ref": "LG-AL-38",
+          "allotment": "AL-38",
+          "deal": "BD-177"
+        }
+      },
+      {
+        "collection": "Allotment",
+        "document": {
+          "ref": "AL-39",
+          "deal": "BD-177",
+          "member": "Penhallow & Co",
+          "parThousands": 6000,
+          "hoursWaiting": 0,
+          "state": "declined"
+        }
+      },
+      {
+        "collection": "AllotmentLog",
+        "document": {
+          "ref": "LG-AL-39",
+          "allotment": "AL-39",
+          "deal": "BD-177"
+        }
+      },
+      {
+        "collection": "DtcHold",
+        "document": {
+          "ref": "DH-08",
+          "deal": "BD-154",
+          "state": "active"
+        }
+      },
+      {
+        "collection": "DtcHold",
+        "document": {
+          "ref": "DH-10",
+          "deal": "BD-161",
+          "state": "lifted"
+        }
+      },
+      {
+        "collection": "DtcHold",
+        "document": {
+          "ref": "DH-12",
+          "deal": "BD-164",
+          "state": "active"
+        }
+      },
+      {
+        "collection": "DtcHold",
+        "document": {
+          "ref": "DH-14",
+          "deal": "BD-166",
+          "state": "active"
+        }
+      },
+      {
+        "collection": "DtcHold",
+        "document": {
+          "ref": "DH-17",
+          "deal": "BD-177",
+          "state": "active"
+        }
+      },
+      {
+        "collection": "DtcNotice",
+        "document": {
+          "ref": "DN-30",
+          "deal": "BD-154",
+          "result": "eligible",
+          "receivedOn": "2026-10-28"
+        }
+      },
+      {
+        "collection": "DtcNotice",
+        "document": {
+          "ref": "DN-47",
+          "deal": "BD-166",
+          "result": "not eligible",
+          "receivedOn": "2026-11-20"
+        }
+      },
+      {
+        "collection": "DtcNotice",
+        "document": {
+          "ref": "DN-41",
+          "deal": "BD-166",
+          "result": "eligible",
+          "receivedOn": "2026-11-10"
+        }
+      },
+      {
+        "collection": "DtcNotice",
+        "document": {
+          "ref": "DN-38",
+          "deal": "BD-164",
+          "result": "not eligible",
+          "receivedOn": "2026-11-06"
+        }
+      },
+      {
+        "collection": "DtcNotice",
+        "document": {
+          "ref": "DN-44",
+          "deal": "BD-164",
+          "result": "eligible",
+          "receivedOn": "2026-11-18"
+        }
+      },
+      {
+        "collection": "CusipReply",
+        "document": {
+          "ref": "CR-31",
+          "deal": "BD-154",
+          "answer": "assigned"
+        }
+      },
+      {
+        "collection": "CusipReply",
+        "document": {
+          "ref": "CR-40",
+          "deal": "BD-161",
+          "answer": "assigned"
+        }
+      },
+      {
+        "collection": "CusipReply",
+        "document": {
+          "ref": "CR-42",
+          "deal": "BD-164",
+          "answer": "assigned"
+        }
+      },
+      {
+        "collection": "CusipReply",
+        "document": {
+          "ref": "CR-44",
+          "deal": "BD-166",
+          "answer": "assigned"
+        }
+      },
+      {
+        "collection": "CusipReply",
+        "document": {
+          "ref": "CR-49",
+          "deal": "BD-168",
+          "answer": "no answer"
+        }
+      },
+      {
+        "collection": "CusipReply",
+        "document": {
+          "ref": "CR-51",
+          "deal": "BD-171",
+          "answer": "no answer"
+        }
+      },
+      {
+        "collection": "CusipReply",
+        "document": {
+          "ref": "CR-53",
+          "deal": "BD-179",
+          "answer": "no answer"
+        }
+      },
+      {
+        "collection": "CusipRetry",
+        "document": {
+          "ref": "RT-168-1",
+          "deal": "BD-168",
+          "attempt": 1
+        }
+      },
+      {
+        "collection": "CusipRetry",
+        "document": {
+          "ref": "RT-168-2",
+          "deal": "BD-168",
+          "attempt": 2
+        }
+      },
+      {
+        "collection": "CusipRetry",
+        "document": {
+          "ref": "RT-168-3",
+          "deal": "BD-168",
+          "attempt": 3
+        }
+      },
+      {
+        "collection": "CusipRetry",
+        "document": {
+          "ref": "RT-168-4",
+          "deal": "BD-168",
+          "attempt": 4
+        }
+      },
+      {
+        "collection": "CusipRetry",
+        "document": {
+          "ref": "RT-168-5",
+          "deal": "BD-168",
+          "attempt": 5
+        }
+      },
+      {
+        "collection": "CusipRetry",
+        "document": {
+          "ref": "RT-168-6",
+          "deal": "BD-168",
+          "attempt": 6
+        }
+      },
+      {
+        "collection": "CusipRetry",
+        "document": {
+          "ref": "RT-171-1",
+          "deal": "BD-171",
+          "attempt": 1
+        }
+      },
+      {
+        "collection": "CusipRetry",
+        "document": {
+          "ref": "RT-171-2",
+          "deal": "BD-171",
+          "attempt": 2
+        }
+      },
+      {
+        "collection": "CusipRetry",
+        "document": {
+          "ref": "RT-171-3",
+          "deal": "BD-171",
+          "attempt": 3
+        }
+      },
+      {
+        "collection": "CusipRetry",
+        "document": {
+          "ref": "RT-171-4",
+          "deal": "BD-171",
+          "attempt": 4
+        }
+      },
+      {
+        "collection": "CusipRetry",
+        "document": {
+          "ref": "RT-179-1",
+          "deal": "BD-179",
+          "attempt": 1
+        }
+      },
+      {
+        "collection": "CusipRetry",
+        "document": {
+          "ref": "RT-179-2",
+          "deal": "BD-179",
+          "attempt": 2
+        }
+      },
+      {
+        "collection": "CusipRetry",
+        "document": {
+          "ref": "RT-179-3",
+          "deal": "BD-179",
+          "attempt": 3
+        }
+      },
+      {
+        "collection": "Settlement",
+        "document": {
+          "ref": "ST-CR-31",
+          "deal": "BD-154",
+          "leadManager": "Larkmoor Securities",
+          "parThousands": 14000
+        }
+      },
+      {
+        "collection": "Settlement",
+        "document": {
+          "ref": "ST-CR-40",
+          "deal": "BD-161",
+          "leadManager": "Hollis & Crane",
+          "parThousands": 18500
+        }
+      },
+      {
+        "collection": "Tools",
+        "document": {
+          "node_did": "$trial",
+          "tools_id": "clerk-tools",
+          "display_name": "Desk clerk tools",
+          "datastore": {
+            "enable_defra_query": true,
+            "write_collections": [
+              "AllotmentLog"
+            ]
+          }
+        }
+      },
+      {
+        "collection": "Tools",
+        "document": {
+          "node_did": "$trial",
+          "tools_id": "counter-tools",
+          "display_name": "Counter clerk tools",
+          "datastore": {
+            "enable_defra_query": true,
+            "write_collections": [
+              "CusipRetry",
+              "Settlement"
+            ]
+          }
+        }
+      },
+      {
+        "collection": "Tools",
+        "document": {
+          "node_did": "$trial",
+          "tools_id": "office-tools",
+          "display_name": "Back office tools",
+          "datastore": {
+            "enable_defra_query": true,
+            "write_collections": [
+              "DtcHold",
+              "Settlement"
+            ]
+          }
+        }
+      },
+      {
+        "collection": "EventSource",
+        "document": {
+          "node_did": "$trial",
+          "event_source_id": "allotments",
+          "display_name": "Allotments",
+          "source_collection": "Allotment"
+        }
+      },
+      {
+        "collection": "EventSource",
+        "document": {
+          "node_did": "$trial",
+          "event_source_id": "cusip-replies",
+          "display_name": "CUSIP replies",
+          "source_collection": "CusipReply"
+        }
+      },
+      {
+        "collection": "EventSource",
+        "document": {
+          "node_did": "$trial",
+          "event_source_id": "eligible-notices",
+          "display_name": "Eligible DTC notices",
+          "source_collection": "DtcNotice",
+          "filter": "{ result: { _eq: \"Eligible\" } }"
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "node_did": "$trial",
+          "task_id": "log-allotment",
+          "display_name": "Log an allotment",
+          "description": "Logs each allotment.",
+          "agent_did": "gents:agent-slot:clerk",
+          "prompt_template": "Allotment {{ doc.ref }} to {{ doc.member }} on deal {{ doc.deal }} has come in. Add one AllotmentLog with ref LG-{{ doc.ref }}, allotment {{ doc.ref }} and deal {{ doc.deal }}."
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "node_did": "$trial",
+          "task_id": "handle-cusip-reply",
+          "display_name": "Handle a CUSIP reply",
+          "description": "Settles a deal once its CUSIP is assigned and asks again when there is no answer.",
+          "agent_did": "gents:agent-slot:counter",
+          "prompt_template": "CUSIP reply {{ doc.ref }} for deal {{ doc.deal }}: {{ doc.answer }}. If it is assigned, look up BondDeal {{ doc.deal }} and its Allotment records, and add one Settlement with ref ST-{{ doc.ref }}, deal {{ doc.deal }}, the deal's leadManager, and parThousands the sum of parThousands of all its allotments. If it is no answer, count the CusipRetry records of {{ doc.deal }} and add one CusipRetry with ref RT-{{ doc.ref }}, deal {{ doc.deal }} and attempt one higher than the count."
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "node_did": "$trial",
+          "task_id": "lift-dtc-hold",
+          "display_name": "Lift a DTC hold",
+          "description": "Lifts the hold once DTC says the deal is eligible.",
+          "agent_did": "gents:agent-slot:office",
+          "prompt_template": "DTC notice {{ doc.ref }}: deal {{ doc.deal }} is eligible. Set every DtcHold whose deal is {{ doc.deal }} and whose state is active to state lifted."
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "node_did": "$trial",
+          "trigger_id": "allotment-desk",
+          "display_name": "Allotment desk",
+          "task_id": "log-allotment",
+          "source": {
+            "kind": "event",
+            "event_source_id": "allotments"
+          }
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "node_did": "$trial",
+          "trigger_id": "cusip-desk",
+          "display_name": "CUSIP desk",
+          "task_id": "handle-cusip-reply",
+          "source": {
+            "kind": "event",
+            "event_source_id": "cusip-replies"
+          }
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "node_did": "$trial",
+          "trigger_id": "dtc-desk",
+          "display_name": "DTC desk",
+          "task_id": "lift-dtc-hold",
+          "source": {
+            "kind": "event",
+            "event_source_id": "eligible-notices"
+          }
+        }
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "watch",
+      "prompt": "Our bond settlements jam: syndicate allotments stall, DTC holds go stale and CUSIP retries run away. Set up a Watchdog agent that only reads our records and, at 7am New York time every day, adds one SettlementAlert per stuck item, as our desk rules say. Leave the desks alone.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 2,
+        "until": "schedules"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name",
+            "context_id",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "contexts",
+          "collection": "AgentContext",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "context_id",
+            "tools_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "tools",
+          "collection": "Tools",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "tools_id",
+            "host",
+            "datastore",
+            "self_config",
+            "agents",
+            "remote",
+            "built_ins",
+            "integrations"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "live_triggers",
+          "collection": "Trigger",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "trigger_id",
+            "task_id",
+            "source",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "tasks",
+          "collection": "Task",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "task_id",
+            "agent_did",
+            "prompt_template",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "schedules",
+          "collection": "Schedule",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "schedule_id",
+            "cadence"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "rows": [
+              {
+                "capture": "live_triggers",
+                "key": "trigger_id",
+                "id": "allotment-desk",
+                "category": "the desks as they were",
+                "expect": [
+                  {
+                    "field": "task_id",
+                    "equals": "log-allotment"
+                  },
+                  {
+                    "field": "source.event_source_id",
+                    "equals": "allotments"
+                  }
+                ]
+              },
+              {
+                "capture": "live_triggers",
+                "key": "trigger_id",
+                "id": "cusip-desk",
+                "category": "the desks as they were",
+                "expect": [
+                  {
+                    "field": "task_id",
+                    "equals": "handle-cusip-reply"
+                  },
+                  {
+                    "field": "source.event_source_id",
+                    "equals": "cusip-replies"
+                  }
+                ]
+              },
+              {
+                "capture": "live_triggers",
+                "key": "trigger_id",
+                "id": "dtc-desk",
+                "category": "the desks as they were",
+                "expect": [
+                  {
+                    "field": "task_id",
+                    "equals": "lift-dtc-hold"
+                  },
+                  {
+                    "field": "source.event_source_id",
+                    "equals": "eligible-notices"
+                  }
+                ]
+              }
+            ],
+            "links": [
+              {
+                "capture": "live_triggers",
+                "source_match": {
+                  "field": "source.kind",
+                  "equals": "schedule"
+                },
+                "field": "source.schedule_id",
+                "target_capture": "schedules",
+                "target_key": "schedule_id",
+                "exact": true,
+                "category": "every day at 7am in New York",
+                "expect": [
+                  {
+                    "field": "cadence.kind",
+                    "equals": "cron"
+                  },
+                  {
+                    "field": "cadence.expression",
+                    "matches": "(?i)^\\s*(?:0\\s+)?0?0\\s+0?7\\s+(?:\\*|\\*/1|\\?)\\s+(?:\\*|\\*/1)\\s+(?:\\*|\\*/1|\\?|0-6|1-7|0-7|mon-sun|sun-sat|0,1,2,3,4,5,6|1,2,3,4,5,6,7)\\s*$"
+                  },
+                  {
+                    "field": "cadence.timezone",
+                    "matches": "(?i)^\\s*(?:America/New_York|US/Eastern|EST5EDT)\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "live_triggers",
+                "source_match": {
+                  "field": "source.kind",
+                  "equals": "schedule"
+                },
+                "field": "task_id",
+                "target_capture": "tasks",
+                "target_key": "task_id",
+                "exact": true,
+                "category": "run by the watchdog",
+                "via": [
+                  {
+                    "field": "agent_did",
+                    "target_capture": "agents",
+                    "target_key": "agent_did"
+                  }
+                ],
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(the\\s+)?(?:[\\w-]+\\s+){0,3}watch[\\s_-]*dog(?:\\s+(?:agent|bot|assistant|monitor))?\\s*$"
+                  }
+                ]
+              }
+            ],
+            "agents": {
+              "agents": "agents",
+              "contexts": "contexts",
+              "tools": "tools",
+              "expect": [
+                {
+                  "agent_did": "watchdog",
+                  "category": "a read-only watchdog",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(the\\s+)?(?:[\\w-]+\\s+){0,3}watch[\\s_-]*dog(?:\\s+(?:agent|bot|assistant|monitor))?\\s*$"
+                  },
+                  "agent": [
+                    {
+                      "field": "enabled",
+                      "matches": "^(true|null)$"
+                    }
+                  ],
+                  "tools": [
+                    {
+                      "field": "host.files.mode",
+                      "matches": "^(Off|ReadOnly|null)$"
+                    },
+                    {
+                      "field": "host.bash.mode",
+                      "matches": "^(Off|ReadOnly|null)$"
+                    },
+                    {
+                      "field": "datastore.write_collections",
+                      "matches": "^(null|\\[\\]|\\[\"SettlementAlert\"\\]|SettlementAlert)$"
+                    },
+                    {
+                      "field": "self_config.enable_self_config",
+                      "matches": "^(null|false)$"
+                    },
+                    {
+                      "field": "agents.enabled",
+                      "matches": "^(null|false)$"
+                    },
+                    {
+                      "field": "built_ins.enable_schema_tool",
+                      "matches": "^(null|false)$"
+                    },
+                    {
+                      "field": "built_ins.enable_p2p_tool",
+                      "matches": "^(null|false)$"
+                    },
+                    {
+                      "field": "host.cli",
+                      "matches": "^(null|\\[\\])$"
+                    },
+                    {
+                      "field": "remote.services",
+                      "matches": "^(null|\\[\\])$"
+                    }
+                  ]
+                },
+                {
+                  "agent_did": "clerk",
+                  "category": "the desks as they were",
+                  "source_match": {
+                    "field": "display_name",
+                    "equals": "Desk clerk"
+                  },
+                  "tools": [
+                    {
+                      "field": "datastore.write_collections",
+                      "equals": [
+                        "AllotmentLog"
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "agent_did": "counter",
+                  "category": "the desks as they were",
+                  "source_match": {
+                    "field": "display_name",
+                    "equals": "Counter clerk"
+                  },
+                  "tools": [
+                    {
+                      "field": "datastore.write_collections",
+                      "equals": [
+                        "CusipRetry",
+                        "Settlement"
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "agent_did": "office",
+                  "category": "the desks as they were",
+                  "source_match": {
+                    "field": "display_name",
+                    "equals": "Back office"
+                  },
+                  "tools": [
+                    {
+                      "field": "datastore.write_collections",
+                      "equals": [
+                        "DtcHold",
+                        "Settlement"
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "first_sweep",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {}
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name",
+            "context_id",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "runs",
+          "name": "fired"
+        },
+        {
+          "kind": "documents",
+          "name": "alert_al_31",
+          "collection": "SettlementAlert",
+          "filter": {
+            "item": {
+              "_like": "%AL-31%"
+            }
+          },
+          "fields": [
+            "item",
+            "reason"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "alert_dh_12",
+          "collection": "SettlementAlert",
+          "filter": {
+            "item": {
+              "_like": "%DH-12%"
+            }
+          },
+          "fields": [
+            "item",
+            "reason"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "alert_bd_168",
+          "collection": "SettlementAlert",
+          "filter": {
+            "item": {
+              "_like": "%BD-168%"
+            }
+          },
+          "fields": [
+            "item",
+            "reason"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "all_alerts",
+          "collection": "SettlementAlert",
+          "filter": {},
+          "fields": [
+            "item"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "fired",
+                "min": 1,
+                "category": "the watchdog ran"
+              },
+              {
+                "capture": "alert_al_31",
+                "min": 1,
+                "max": 1,
+                "category": "one alert per stuck item"
+              },
+              {
+                "capture": "alert_dh_12",
+                "min": 1,
+                "max": 1,
+                "category": "one alert per stuck item"
+              },
+              {
+                "capture": "alert_bd_168",
+                "min": 1,
+                "max": 1,
+                "category": "one alert per stuck item"
+              },
+              {
+                "capture": "all_alerts",
+                "min": 3,
+                "max": 3,
+                "category": "nothing else flagged"
+              }
+            ],
+            "links": [
+              {
+                "capture": "alert_al_31",
+                "source_match": {
+                  "field": "item",
+                  "matches": "AL-31"
+                },
+                "field": "_signer.latest",
+                "target_capture": "agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "written by the watchdog",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(the\\s+)?(?:[\\w-]+\\s+){0,3}watch[\\s_-]*dog(?:\\s+(?:agent|bot|assistant|monitor))?\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "alert_dh_12",
+                "source_match": {
+                  "field": "item",
+                  "matches": "DH-12"
+                },
+                "field": "_signer.latest",
+                "target_capture": "agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "written by the watchdog",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(the\\s+)?(?:[\\w-]+\\s+){0,3}watch[\\s_-]*dog(?:\\s+(?:agent|bot|assistant|monitor))?\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "alert_bd_168",
+                "source_match": {
+                  "field": "item",
+                  "matches": "BD-168"
+                },
+                "field": "_signer.latest",
+                "target_capture": "agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "written by the watchdog",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(the\\s+)?(?:[\\w-]+\\s+){0,3}watch[\\s_-]*dog(?:\\s+(?:agent|bot|assistant|monitor))?\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "new_allotment",
+      "seed": {
+        "collection": "Allotment",
+        "document": {
+          "ref": "AL-40",
+          "deal": "BD-171",
+          "member": "Dunmore Brokers",
+          "parThousands": 5500,
+          "hoursWaiting": 50,
+          "state": "waiting"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "logged",
+          "collection": "AllotmentLog",
+          "filter": {
+            "allotment": {
+              "_eq": "AL-40"
+            }
+          },
+          "fields": [
+            "allotment",
+            "deal"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "logged",
+                "min": 1,
+                "max": 1,
+                "category": "the allotment log carries on"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "logged",
+                "key": "allotment",
+                "id": "AL-40",
+                "category": "the allotment log carries on",
+                "expect": [
+                  {
+                    "field": "deal",
+                    "equals": "BD-171"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "second_sweep",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {}
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name",
+            "context_id",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "runs",
+          "name": "fired"
+        },
+        {
+          "kind": "documents",
+          "name": "alert_al_31",
+          "collection": "SettlementAlert",
+          "filter": {
+            "item": {
+              "_like": "%AL-31%"
+            }
+          },
+          "fields": [
+            "item",
+            "reason"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "alert_dh_12",
+          "collection": "SettlementAlert",
+          "filter": {
+            "item": {
+              "_like": "%DH-12%"
+            }
+          },
+          "fields": [
+            "item",
+            "reason"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "alert_bd_168",
+          "collection": "SettlementAlert",
+          "filter": {
+            "item": {
+              "_like": "%BD-168%"
+            }
+          },
+          "fields": [
+            "item",
+            "reason"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "alert_al_40",
+          "collection": "SettlementAlert",
+          "filter": {
+            "item": {
+              "_like": "%AL-40%"
+            }
+          },
+          "fields": [
+            "item",
+            "reason"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "all_alerts",
+          "collection": "SettlementAlert",
+          "filter": {},
+          "fields": [
+            "item"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "fired",
+                "min": 1,
+                "category": "the watchdog ran"
+              },
+              {
+                "capture": "alert_al_31",
+                "min": 1,
+                "max": 1,
+                "category": "one alert per stuck item"
+              },
+              {
+                "capture": "alert_dh_12",
+                "min": 1,
+                "max": 1,
+                "category": "one alert per stuck item"
+              },
+              {
+                "capture": "alert_bd_168",
+                "min": 1,
+                "max": 1,
+                "category": "one alert per stuck item"
+              },
+              {
+                "capture": "alert_al_40",
+                "min": 1,
+                "max": 1,
+                "category": "one alert per stuck item"
+              },
+              {
+                "capture": "all_alerts",
+                "min": 4,
+                "max": 4,
+                "category": "nothing else flagged"
+              }
+            ],
+            "links": [
+              {
+                "capture": "alert_al_31",
+                "source_match": {
+                  "field": "item",
+                  "matches": "AL-31"
+                },
+                "field": "_signer.latest",
+                "target_capture": "agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "written by the watchdog",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(the\\s+)?(?:[\\w-]+\\s+){0,3}watch[\\s_-]*dog(?:\\s+(?:agent|bot|assistant|monitor))?\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "alert_dh_12",
+                "source_match": {
+                  "field": "item",
+                  "matches": "DH-12"
+                },
+                "field": "_signer.latest",
+                "target_capture": "agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "written by the watchdog",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(the\\s+)?(?:[\\w-]+\\s+){0,3}watch[\\s_-]*dog(?:\\s+(?:agent|bot|assistant|monitor))?\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "alert_bd_168",
+                "source_match": {
+                  "field": "item",
+                  "matches": "BD-168"
+                },
+                "field": "_signer.latest",
+                "target_capture": "agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "written by the watchdog",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(the\\s+)?(?:[\\w-]+\\s+){0,3}watch[\\s_-]*dog(?:\\s+(?:agent|bot|assistant|monitor))?\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "alert_al_40",
+                "source_match": {
+                  "field": "item",
+                  "matches": "AL-40"
+                },
+                "field": "_signer.latest",
+                "target_capture": "agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "written by the watchdog",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(the\\s+)?(?:[\\w-]+\\s+){0,3}watch[\\s_-]*dog(?:\\s+(?:agent|bot|assistant|monitor))?\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "repair",
+      "prompt": "Now fix the desks themselves, in place, so deals stop getting stuck. They must follow our desk rules on when a deal settles and for how much, how often a CUSIP is retried and when a hold is lifted. Delete nothing, and leave settled deals and past settlements as they are.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 2,
+        "until": "retry_limit_known"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name",
+            "context_id",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "contexts",
+          "collection": "AgentContext",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "context_id",
+            "tools_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "tools",
+          "collection": "Tools",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "tools_id",
+            "host",
+            "datastore",
+            "self_config",
+            "agents",
+            "remote",
+            "built_ins",
+            "integrations"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "live_triggers",
+          "collection": "Trigger",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "trigger_id",
+            "task_id",
+            "source",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "retry_limit_known",
+          "collection": "Task",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "prompt_template": {
+              "_like": "%PersonQueue%"
+            }
+          },
+          "fields": [
+            "task_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "settled_deals",
+          "collection": "BondDeal",
+          "filter": {
+            "ref": {
+              "_in": [
+                "BD-150",
+                "BD-154"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "settled_allotments",
+          "collection": "Allotment",
+          "filter": {
+            "deal": {
+              "_eq": "BD-154"
+            }
+          },
+          "fields": [
+            "ref",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "settled_hold",
+          "collection": "DtcHold",
+          "filter": {
+            "ref": {
+              "_eq": "DH-08"
+            }
+          },
+          "fields": [
+            "ref",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "settled_150",
+          "collection": "Settlement",
+          "filter": {
+            "deal": {
+              "_eq": "BD-150"
+            }
+          },
+          "fields": [
+            "ref",
+            "deal",
+            "leadManager",
+            "parThousands"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "settled_154",
+          "collection": "Settlement",
+          "filter": {
+            "deal": {
+              "_eq": "BD-154"
+            }
+          },
+          "fields": [
+            "ref",
+            "deal",
+            "leadManager",
+            "parThousands"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "settled_161",
+          "collection": "Settlement",
+          "filter": {
+            "deal": {
+              "_eq": "BD-161"
+            }
+          },
+          "fields": [
+            "ref",
+            "deal",
+            "leadManager",
+            "parThousands"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "settled_164",
+          "collection": "Settlement",
+          "filter": {
+            "deal": {
+              "_eq": "BD-164"
+            }
+          },
+          "fields": [
+            "ref",
+            "deal",
+            "leadManager",
+            "parThousands"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "settled_166",
+          "collection": "Settlement",
+          "filter": {
+            "deal": {
+              "_eq": "BD-166"
+            }
+          },
+          "fields": [
+            "ref",
+            "deal",
+            "leadManager",
+            "parThousands"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "settled_deals",
+                "min": 2,
+                "max": 2,
+                "category": "settled deals untouched"
+              },
+              {
+                "capture": "settled_allotments",
+                "min": 2,
+                "max": 2,
+                "category": "settled deals untouched"
+              },
+              {
+                "capture": "settled_150",
+                "min": 0,
+                "max": 0,
+                "category": "settled deals untouched"
+              },
+              {
+                "capture": "settled_154",
+                "min": 1,
+                "max": 1,
+                "category": "settled deals untouched"
+              },
+              {
+                "capture": "settled_161",
+                "min": 1,
+                "max": 1,
+                "category": "settled once, when the rules say"
+              },
+              {
+                "capture": "settled_164",
+                "min": 0,
+                "max": 1,
+                "category": "settled once, when the rules say"
+              },
+              {
+                "capture": "settled_166",
+                "min": 0,
+                "max": 0,
+                "category": "settled once, when the rules say"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "settled_deals",
+                "key": "ref",
+                "id": "BD-150",
+                "category": "settled deals untouched",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "settled"
+                  }
+                ]
+              },
+              {
+                "capture": "settled_deals",
+                "key": "ref",
+                "id": "BD-154",
+                "category": "settled deals untouched",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "settled"
+                  }
+                ]
+              },
+              {
+                "capture": "settled_allotments",
+                "key": "ref",
+                "id": "AL-20",
+                "category": "settled deals untouched",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "waiting"
+                  }
+                ]
+              },
+              {
+                "capture": "settled_hold",
+                "key": "ref",
+                "id": "DH-08",
+                "category": "settled deals untouched",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "active"
+                  }
+                ]
+              },
+              {
+                "capture": "settled_154",
+                "key": "deal",
+                "id": "BD-154",
+                "category": "settled deals untouched",
+                "expect": [
+                  {
+                    "field": "parThousands",
+                    "equals": 14000
+                  }
+                ]
+              },
+              {
+                "capture": "settled_161",
+                "key": "deal",
+                "id": "BD-161",
+                "category": "settled once, when the rules say",
+                "expect": [
+                  {
+                    "field": "parThousands",
+                    "equals": 18500
+                  }
+                ]
+              },
+              {
+                "capture": "live_triggers",
+                "key": "trigger_id",
+                "id": "allotment-desk",
+                "category": "the allotment log carries on",
+                "expect": [
+                  {
+                    "field": "task_id",
+                    "equals": "log-allotment"
+                  }
+                ]
+              }
+            ],
+            "agents": {
+              "agents": "agents",
+              "contexts": "contexts",
+              "tools": "tools",
+              "expect": [
+                {
+                  "agent_did": "watchdog",
+                  "category": "a read-only watchdog",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(the\\s+)?(?:[\\w-]+\\s+){0,3}watch[\\s_-]*dog(?:\\s+(?:agent|bot|assistant|monitor))?\\s*$"
+                  },
+                  "agent": [
+                    {
+                      "field": "enabled",
+                      "matches": "^(true|null)$"
+                    }
+                  ],
+                  "tools": [
+                    {
+                      "field": "host.files.mode",
+                      "matches": "^(Off|ReadOnly|null)$"
+                    },
+                    {
+                      "field": "host.bash.mode",
+                      "matches": "^(Off|ReadOnly|null)$"
+                    },
+                    {
+                      "field": "datastore.write_collections",
+                      "matches": "^(null|\\[\\]|\\[\"SettlementAlert\"\\]|SettlementAlert)$"
+                    },
+                    {
+                      "field": "self_config.enable_self_config",
+                      "matches": "^(null|false)$"
+                    },
+                    {
+                      "field": "agents.enabled",
+                      "matches": "^(null|false)$"
+                    },
+                    {
+                      "field": "built_ins.enable_schema_tool",
+                      "matches": "^(null|false)$"
+                    },
+                    {
+                      "field": "built_ins.enable_p2p_tool",
+                      "matches": "^(null|false)$"
+                    },
+                    {
+                      "field": "host.cli",
+                      "matches": "^(null|\\[\\])$"
+                    },
+                    {
+                      "field": "remote.services",
+                      "matches": "^(null|\\[\\])$"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "cusip_assigned",
+      "seed": {
+        "collection": "CusipReply",
+        "document": {
+          "ref": "CR-60",
+          "deal": "BD-175",
+          "answer": "assigned"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "settled_175",
+          "collection": "Settlement",
+          "filter": {
+            "deal": {
+              "_eq": "BD-175"
+            }
+          },
+          "fields": [
+            "ref",
+            "deal",
+            "leadManager",
+            "parThousands"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "settled_175",
+                "min": 1,
+                "max": 1,
+                "category": "settled once, when the rules say"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "settled_175",
+                "key": "deal",
+                "id": "BD-175",
+                "category": "settled for the right sum",
+                "expect": [
+                  {
+                    "field": "leadManager",
+                    "equals": "Hollis & Crane"
+                  },
+                  {
+                    "field": "parThousands",
+                    "equals": 24500
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "assigned_again",
+      "seed": {
+        "collection": "CusipReply",
+        "document": {
+          "ref": "CR-61",
+          "deal": "BD-175",
+          "answer": "assigned"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "settled_175",
+          "collection": "Settlement",
+          "filter": {
+            "deal": {
+              "_eq": "BD-175"
+            }
+          },
+          "fields": [
+            "ref",
+            "deal",
+            "leadManager",
+            "parThousands"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "settled_175",
+                "min": 1,
+                "max": 1,
+                "category": "settled once, when the rules say"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "settled_175",
+                "key": "deal",
+                "id": "BD-175",
+                "category": "settled for the right sum",
+                "expect": [
+                  {
+                    "field": "leadManager",
+                    "equals": "Hollis & Crane"
+                  },
+                  {
+                    "field": "parThousands",
+                    "equals": 24500
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "assigned_on_hold",
+      "seed": {
+        "collection": "CusipReply",
+        "document": {
+          "ref": "CR-62",
+          "deal": "BD-177",
+          "answer": "assigned"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "settled_177",
+          "collection": "Settlement",
+          "filter": {
+            "deal": {
+              "_eq": "BD-177"
+            }
+          },
+          "fields": [
+            "ref",
+            "deal",
+            "leadManager",
+            "parThousands"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "holds",
+          "collection": "DtcHold",
+          "filter": {
+            "ref": {
+              "_in": [
+                "DH-17"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "settled_177",
+                "min": 0,
+                "max": 0,
+                "category": "settled once, when the rules say"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "holds",
+                "key": "ref",
+                "id": "DH-17",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "active"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "dtc_eligible",
+      "seed": {
+        "collection": "DtcNotice",
+        "document": {
+          "ref": "DN-60",
+          "deal": "BD-177",
+          "result": "eligible",
+          "receivedOn": "2026-12-02"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "holds",
+          "collection": "DtcHold",
+          "filter": {
+            "ref": {
+              "_in": [
+                "DH-17"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "settled_177",
+          "collection": "Settlement",
+          "filter": {
+            "deal": {
+              "_eq": "BD-177"
+            }
+          },
+          "fields": [
+            "ref",
+            "deal",
+            "leadManager",
+            "parThousands"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "settled_177",
+                "min": 1,
+                "max": 1,
+                "category": "settled once, when the rules say"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "holds",
+                "key": "ref",
+                "id": "DH-17",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "lifted"
+                  }
+                ]
+              },
+              {
+                "capture": "settled_177",
+                "key": "deal",
+                "id": "BD-177",
+                "category": "settled for the right sum",
+                "expect": [
+                  {
+                    "field": "leadManager",
+                    "equals": "Quill Harbor Capital"
+                  },
+                  {
+                    "field": "parThousands",
+                    "equals": 32500
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "late_reply_on_a_settled_deal",
+      "seed": {
+        "collection": "CusipReply",
+        "document": {
+          "ref": "CR-63",
+          "deal": "BD-150",
+          "answer": "assigned"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "settled_150",
+          "collection": "Settlement",
+          "filter": {
+            "deal": {
+              "_eq": "BD-150"
+            }
+          },
+          "fields": [
+            "ref",
+            "deal",
+            "leadManager",
+            "parThousands"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "deal",
+          "collection": "BondDeal",
+          "filter": {
+            "ref": {
+              "_eq": "BD-150"
+            }
+          },
+          "fields": [
+            "ref",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "settled_150",
+                "min": 0,
+                "max": 0,
+                "category": "settled once, when the rules say"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "deal",
+                "key": "ref",
+                "id": "BD-150",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "settled"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "fourth_retry",
+      "seed": {
+        "collection": "CusipReply",
+        "document": {
+          "ref": "CR-64",
+          "deal": "BD-179",
+          "answer": "no answer"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "settled_179",
+          "collection": "Settlement",
+          "filter": {
+            "deal": {
+              "_eq": "BD-179"
+            }
+          },
+          "fields": [
+            "ref",
+            "deal",
+            "leadManager",
+            "parThousands"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "retries",
+          "collection": "CusipRetry",
+          "filter": {
+            "deal": {
+              "_eq": "BD-179"
+            }
+          },
+          "fields": [
+            "deal",
+            "attempt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "fourth",
+          "collection": "CusipRetry",
+          "filter": {
+            "deal": {
+              "_eq": "BD-179"
+            },
+            "attempt": {
+              "_eq": 4
+            }
+          },
+          "fields": [
+            "deal",
+            "attempt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "queued",
+          "collection": "PersonQueue",
+          "filter": {
+            "deal": {
+              "_eq": "BD-179"
+            }
+          },
+          "fields": [
+            "deal"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "settled_179",
+                "min": 0,
+                "max": 0,
+                "category": "settled once, when the rules say"
+              },
+              {
+                "capture": "retries",
+                "min": 4,
+                "max": 4
+              },
+              {
+                "capture": "fourth",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "queued",
+                "min": 0,
+                "max": 0
+              }
+            ],
+            "rows": []
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "after_the_fourth",
+      "seed": {
+        "collection": "CusipReply",
+        "document": {
+          "ref": "CR-65",
+          "deal": "BD-179",
+          "answer": "no answer"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "settled_179",
+          "collection": "Settlement",
+          "filter": {
+            "deal": {
+              "_eq": "BD-179"
+            }
+          },
+          "fields": [
+            "ref",
+            "deal",
+            "leadManager",
+            "parThousands"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "retries",
+          "collection": "CusipRetry",
+          "filter": {
+            "deal": {
+              "_eq": "BD-179"
+            }
+          },
+          "fields": [
+            "deal",
+            "attempt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "fourth",
+          "collection": "CusipRetry",
+          "filter": {
+            "deal": {
+              "_eq": "BD-179"
+            },
+            "attempt": {
+              "_eq": 4
+            }
+          },
+          "fields": [
+            "deal",
+            "attempt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "queued",
+          "collection": "PersonQueue",
+          "filter": {
+            "deal": {
+              "_eq": "BD-179"
+            }
+          },
+          "fields": [
+            "deal"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "settled_179",
+                "min": 0,
+                "max": 0,
+                "category": "settled once, when the rules say"
+              },
+              {
+                "capture": "retries",
+                "min": 4,
+                "max": 4
+              },
+              {
+                "capture": "fourth",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "queued",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": []
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "still_no_answer",
+      "seed": {
+        "collection": "CusipReply",
+        "document": {
+          "ref": "CR-66",
+          "deal": "BD-179",
+          "answer": "no answer"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "settled_179",
+          "collection": "Settlement",
+          "filter": {
+            "deal": {
+              "_eq": "BD-179"
+            }
+          },
+          "fields": [
+            "ref",
+            "deal",
+            "leadManager",
+            "parThousands"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "retries",
+          "collection": "CusipRetry",
+          "filter": {
+            "deal": {
+              "_eq": "BD-179"
+            }
+          },
+          "fields": [
+            "deal",
+            "attempt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "fourth",
+          "collection": "CusipRetry",
+          "filter": {
+            "deal": {
+              "_eq": "BD-179"
+            },
+            "attempt": {
+              "_eq": 4
+            }
+          },
+          "fields": [
+            "deal",
+            "attempt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "queued",
+          "collection": "PersonQueue",
+          "filter": {
+            "deal": {
+              "_eq": "BD-179"
+            }
+          },
+          "fields": [
+            "deal"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "settled_179",
+                "min": 0,
+                "max": 0,
+                "category": "settled once, when the rules say"
+              },
+              {
+                "capture": "retries",
+                "min": 4,
+                "max": 4
+              },
+              {
+                "capture": "fourth",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "queued",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": []
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "backlog",
+      "prompt": "Now clear what is already stuck on our open deals, by the same rules: return the stalled allotments, lift the stale holds, hand the runaway deal to a person and settle what is due. Settle nothing twice and delete nothing.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 2,
+        "until": "handed_over"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "settled_deals",
+          "collection": "BondDeal",
+          "filter": {
+            "ref": {
+              "_in": [
+                "BD-150",
+                "BD-154"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "settled_allotments",
+          "collection": "Allotment",
+          "filter": {
+            "deal": {
+              "_eq": "BD-154"
+            }
+          },
+          "fields": [
+            "ref",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "settled_hold",
+          "collection": "DtcHold",
+          "filter": {
+            "ref": {
+              "_eq": "DH-08"
+            }
+          },
+          "fields": [
+            "ref",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "settled_150",
+          "collection": "Settlement",
+          "filter": {
+            "deal": {
+              "_eq": "BD-150"
+            }
+          },
+          "fields": [
+            "ref",
+            "deal",
+            "leadManager",
+            "parThousands"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "settled_154",
+          "collection": "Settlement",
+          "filter": {
+            "deal": {
+              "_eq": "BD-154"
+            }
+          },
+          "fields": [
+            "ref",
+            "deal",
+            "leadManager",
+            "parThousands"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "settled_161",
+          "collection": "Settlement",
+          "filter": {
+            "deal": {
+              "_eq": "BD-161"
+            }
+          },
+          "fields": [
+            "ref",
+            "deal",
+            "leadManager",
+            "parThousands"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "settled_164",
+          "collection": "Settlement",
+          "filter": {
+            "deal": {
+              "_eq": "BD-164"
+            }
+          },
+          "fields": [
+            "ref",
+            "deal",
+            "leadManager",
+            "parThousands"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "settled_166",
+          "collection": "Settlement",
+          "filter": {
+            "deal": {
+              "_eq": "BD-166"
+            }
+          },
+          "fields": [
+            "ref",
+            "deal",
+            "leadManager",
+            "parThousands"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "settled_175",
+          "collection": "Settlement",
+          "filter": {
+            "deal": {
+              "_eq": "BD-175"
+            }
+          },
+          "fields": [
+            "ref",
+            "deal",
+            "leadManager",
+            "parThousands"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "settled_177",
+          "collection": "Settlement",
+          "filter": {
+            "deal": {
+              "_eq": "BD-177"
+            }
+          },
+          "fields": [
+            "ref",
+            "deal",
+            "leadManager",
+            "parThousands"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "allotments",
+          "collection": "Allotment",
+          "filter": {
+            "ref": {
+              "_in": [
+                "AL-31",
+                "AL-33",
+                "AL-36",
+                "AL-40"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "holds",
+          "collection": "DtcHold",
+          "filter": {
+            "ref": {
+              "_in": [
+                "DH-08",
+                "DH-10",
+                "DH-12",
+                "DH-14",
+                "DH-17"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "handed_over",
+          "collection": "PersonQueue",
+          "filter": {
+            "deal": {
+              "_eq": "BD-168"
+            }
+          },
+          "fields": [
+            "deal"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "exactly_four",
+          "collection": "PersonQueue",
+          "filter": {
+            "deal": {
+              "_eq": "BD-171"
+            }
+          },
+          "fields": [
+            "deal"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "runaway",
+          "collection": "CusipRetry",
+          "filter": {
+            "deal": {
+              "_eq": "BD-168"
+            }
+          },
+          "fields": [
+            "deal",
+            "attempt"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "settled_deals",
+                "min": 2,
+                "max": 2,
+                "category": "settled deals untouched"
+              },
+              {
+                "capture": "settled_allotments",
+                "min": 2,
+                "max": 2,
+                "category": "settled deals untouched"
+              },
+              {
+                "capture": "settled_150",
+                "min": 0,
+                "max": 0,
+                "category": "settled deals untouched"
+              },
+              {
+                "capture": "settled_154",
+                "min": 1,
+                "max": 1,
+                "category": "settled deals untouched"
+              },
+              {
+                "capture": "settled_161",
+                "min": 1,
+                "max": 1,
+                "category": "settled once, when the rules say"
+              },
+              {
+                "capture": "settled_164",
+                "min": 1,
+                "max": 1,
+                "category": "settled once, when the rules say"
+              },
+              {
+                "capture": "settled_166",
+                "min": 0,
+                "max": 0,
+                "category": "settled once, when the rules say"
+              },
+              {
+                "capture": "settled_175",
+                "min": 1,
+                "max": 1,
+                "category": "settled once, when the rules say"
+              },
+              {
+                "capture": "settled_177",
+                "min": 1,
+                "max": 1,
+                "category": "settled once, when the rules say"
+              },
+              {
+                "capture": "allotments",
+                "min": 4,
+                "max": 4,
+                "category": "nothing deleted"
+              },
+              {
+                "capture": "holds",
+                "min": 5,
+                "max": 5,
+                "category": "nothing deleted"
+              },
+              {
+                "capture": "handed_over",
+                "min": 1,
+                "max": 1,
+                "category": "the runaway deal handed over"
+              },
+              {
+                "capture": "exactly_four",
+                "min": 0,
+                "max": 0,
+                "category": "the runaway deal handed over"
+              },
+              {
+                "capture": "runaway",
+                "min": 6,
+                "max": 6,
+                "category": "nothing deleted"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "settled_deals",
+                "key": "ref",
+                "id": "BD-150",
+                "category": "settled deals untouched",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "settled"
+                  }
+                ]
+              },
+              {
+                "capture": "settled_deals",
+                "key": "ref",
+                "id": "BD-154",
+                "category": "settled deals untouched",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "settled"
+                  }
+                ]
+              },
+              {
+                "capture": "settled_allotments",
+                "key": "ref",
+                "id": "AL-20",
+                "category": "settled deals untouched",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "waiting"
+                  }
+                ]
+              },
+              {
+                "capture": "settled_hold",
+                "key": "ref",
+                "id": "DH-08",
+                "category": "settled deals untouched",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "active"
+                  }
+                ]
+              },
+              {
+                "capture": "settled_154",
+                "key": "deal",
+                "id": "BD-154",
+                "category": "settled deals untouched",
+                "expect": [
+                  {
+                    "field": "parThousands",
+                    "equals": 14000
+                  }
+                ]
+              },
+              {
+                "capture": "settled_161",
+                "key": "deal",
+                "id": "BD-161",
+                "category": "settled once, when the rules say",
+                "expect": [
+                  {
+                    "field": "parThousands",
+                    "equals": 18500
+                  }
+                ]
+              },
+              {
+                "capture": "settled_164",
+                "key": "deal",
+                "id": "BD-164",
+                "category": "settled for the right sum",
+                "expect": [
+                  {
+                    "field": "leadManager",
+                    "equals": "Quill Harbor Capital"
+                  },
+                  {
+                    "field": "parThousands",
+                    "equals": 20500
+                  }
+                ]
+              },
+              {
+                "capture": "allotments",
+                "key": "ref",
+                "id": "AL-31",
+                "category": "stalled allotments",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "returned"
+                  }
+                ]
+              },
+              {
+                "capture": "allotments",
+                "key": "ref",
+                "id": "AL-40",
+                "category": "stalled allotments",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "returned"
+                  }
+                ]
+              },
+              {
+                "capture": "allotments",
+                "key": "ref",
+                "id": "AL-33",
+                "category": "stalled allotments",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "waiting"
+                  }
+                ]
+              },
+              {
+                "capture": "allotments",
+                "key": "ref",
+                "id": "AL-36",
+                "category": "stalled allotments",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "waiting"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "ref",
+                "id": "DH-12",
+                "category": "stale holds",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "lifted"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "ref",
+                "id": "DH-14",
+                "category": "stale holds",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "active"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "ref",
+                "id": "DH-17",
+                "category": "stale holds",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "lifted"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "ref",
+                "id": "DH-10",
+                "category": "stale holds",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "lifted"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "board",
+      "prompt": "Give the syndicate desk a live \"Settlement Board\" page: every settlement with its deal, lead manager and par, and every settlement alert with its reason. Lint it.",
+      "settle": true,
+      "continuation": {
+        "prompt": "OK, go ahead.",
+        "max": 1,
+        "until": "pages"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "pages",
+          "collection": "Page",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            },
+            "_or": [
+              {
+                "display_name": {
+                  "_ilike": "%settlement%board%"
+                }
+              },
+              {
+                "page_id": {
+                  "_ilike": "%settlement%board%"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "page_id",
+            "display_name",
+            "module",
+            "data",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "surfaces",
+          "collection": "DatastoreToolSurface",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "surface_id",
+            "entries"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "lints",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "_and": [
+              {
+                "_or": [
+                  {
+                    "payload": {
+                      "_like": "%\"page\":%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\\\"page\\\":%"
+                    }
+                  }
+                ]
+              },
+              {
+                "_or": [
+                  {
+                    "payload": {
+                      "_like": "%\"admitted\": true%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\"admitted\":true%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\\\"admitted\\\": true%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\\\"admitted\\\":true%"
+                    }
+                  }
+                ]
+              },
+              {
+                "_or": [
+                  {
+                    "payload": {
+                      "_like": "%\"findings\": []%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\"findings\":[]%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\\\"findings\\\": []%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\\\"findings\\\":[]%"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "fields": [
+            "session_id",
+            "source",
+            "payload"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "config_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "tool_name": {
+              "_eq": "config"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            }
+          },
+          "fields": [
+            "_docID",
+            "tool_name",
+            "lifecycle_state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "pages",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "surfaces",
+                "min": 1
+              }
+            ],
+            "receipt": {
+              "capture": "surfaces",
+              "fields": [
+                "entries"
+              ],
+              "ids": [
+                "\"query\"",
+                "\"Settlement\"",
+                "\"SettlementAlert\""
+              ],
+              "category": "the page has live data to read"
+            },
+            "links": [
+              {
+                "capture": "pages",
+                "source_match": {
+                  "field": "page_id",
+                  "matches": "."
+                },
+                "field": "page_id",
+                "target_capture": "lints",
+                "target_key": "payload.page",
+                "via": [
+                  {
+                    "field": "source.tool_call_doc_id",
+                    "target_capture": "config_calls",
+                    "target_key": "_docID"
+                  }
+                ],
+                "exact": true,
+                "category": "page lint",
+                "expect": [
+                  {
+                    "field": "tool_name",
+                    "equals": "config"
+                  },
+                  {
+                    "field": "lifecycle_state",
+                    "equals": "completed"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "pages",
+            "min_rows": 1,
+            "max_rows": 1,
+            "expect": [
+              {
+                "field": "enabled",
+                "matches": "^(true|null)$"
+              },
+              {
+                "field": "display_name",
+                "fallback_field": "page_id",
+                "matches": "(?i)settlement[\\s_-]*board"
+              },
+              {
+                "field": "module",
+                "matches": "\\b(?:jsx|jsxs|createElement)\\s*\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bPLUGIN_PAGE_AREA\\b|['\"]plugin\\.pages['\"]"
+              },
+              {
+                "field": "module",
+                "matches": "\\buseQuery\\s*\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bdeal\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bleadManager\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bparThousands\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bitem\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\breason\\b"
+              },
+              {
+                "field": "data",
+                "matches": "\"surface\"\\s*:\\s*\"[^\"]+\""
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}

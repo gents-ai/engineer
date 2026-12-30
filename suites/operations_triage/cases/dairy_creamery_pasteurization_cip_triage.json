@@ -1,0 +1,3103 @@
+{
+  "case_id": "dairy-creamery-pasteurization-cip-triage",
+  "split": "validation",
+  "reducer": "all",
+  "fixtures": {
+    "schemas": [
+      "type SiloBatch { ref: String silo: String product: String closedOn: String }",
+      "type SiloHold { ref: String batch: String silo: String state: String }",
+      "type CipWash { ref: String batch: String product: String peakC: Int minutes: Int washedAt: String }",
+      "type WashLog { ref: String wash: String batch: String peakC: Int minutes: Int }",
+      "type WashSpec { product: String minPeakC: Int minMinutes: Int status: String }",
+      "type BatchSignoff { ref: String batch: String role: String person: String signedAt: String }",
+      "type StarterCount { ref: String culture: String packsLeft: Int countedOn: String }",
+      "type StarterContract { culture: String vendor: String reorderAtPacks: Int orderPacks: Int status: String }",
+      "type StarterOrder { ref: String culture: String vendor: String packs: Int orderedOn: String state: String }",
+      "type SiloReadiness { silo: String state: String heldBatches: Int }",
+      "type CreameryRule { topic: String rule: String status: String }"
+    ],
+    "documents": [
+      {
+        "collection": "CreameryRule",
+        "document": {
+          "topic": "silo holds",
+          "rule": "Every batch gets one SiloHold when it is closed. The hold stays held until the newest CIP wash of the batch is good and two different people have signed the batch off after that wash, one for QA and one for engineering. It becomes released as soon as the second of those two has signed.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "CreameryRule",
+        "document": {
+          "topic": "silo holds",
+          "rule": "A signoff from before the newest wash of its batch counts for nothing, so a new wash always needs two new signoffs.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "CreameryRule",
+        "document": {
+          "topic": "silo holds",
+          "rule": "A released hold never goes back to held, even when it was released by mistake. The silo is already being emptied, and QA deals with it by hand.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "CreameryRule",
+        "document": {
+          "topic": "CIP washes",
+          "rule": "A wash that reaches 70 degrees for 10 minutes is good, whatever the product.",
+          "status": "replaced"
+        }
+      },
+      {
+        "collection": "CreameryRule",
+        "document": {
+          "topic": "CIP washes",
+          "rule": "Every wash goes in the wash log. A wash is good when its peak temperature and its minutes are both at or above the WashSpec in force for the product of its batch. When a batch has several washes, only the one done last counts.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "CreameryRule",
+        "document": {
+          "topic": "starter orders",
+          "rule": "When the newest count of a culture is at or below the reorder level of the vendor contract in force for that culture, one order goes out to that vendor for the packs in that contract. If an order for the culture is already open, no other one goes out, whichever desk is looking.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "CreameryRule",
+        "document": {
+          "topic": "starter orders",
+          "rule": "The morning sweep looks at every culture again by the same rule, because the count desk sometimes misses one.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "CreameryRule",
+        "document": {
+          "topic": "double starter orders",
+          "rule": "When a culture has several open orders, the oldest open one at the vendor whose contract is in force stays open and all the others become cancelled. A delivered order never changes.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "CreameryRule",
+        "document": {
+          "topic": "silo readiness",
+          "rule": "SiloReadiness holds one row per silo, and every page reads it. heldBatches counts the batches of the silo whose hold is still held. The silo is ready when that is zero and blocked when it is not.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "WashSpec",
+        "document": {
+          "product": "cream",
+          "minPeakC": 70,
+          "minMinutes": 10,
+          "status": "replaced"
+        }
+      },
+      {
+        "collection": "WashSpec",
+        "document": {
+          "product": "cream",
+          "minPeakC": 78,
+          "minMinutes": 25,
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "WashSpec",
+        "document": {
+          "product": "whole milk",
+          "minPeakC": 74,
+          "minMinutes": 20,
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "WashSpec",
+        "document": {
+          "product": "whole milk",
+          "minPeakC": 70,
+          "minMinutes": 10,
+          "status": "replaced"
+        }
+      },
+      {
+        "collection": "WashSpec",
+        "document": {
+          "product": "skim milk",
+          "minPeakC": 75,
+          "minMinutes": 18,
+          "status": "proposed"
+        }
+      },
+      {
+        "collection": "WashSpec",
+        "document": {
+          "product": "skim milk",
+          "minPeakC": 71,
+          "minMinutes": 15,
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "WashSpec",
+        "document": {
+          "product": "skim milk",
+          "minPeakC": 70,
+          "minMinutes": 10,
+          "status": "replaced"
+        }
+      },
+      {
+        "collection": "SiloBatch",
+        "document": {
+          "ref": "PB-602",
+          "silo": "Silo 1",
+          "product": "cream",
+          "closedOn": "2026-11-16"
+        }
+      },
+      {
+        "collection": "SiloHold",
+        "document": {
+          "ref": "HD-PB-602",
+          "batch": "PB-602",
+          "silo": "Silo 1",
+          "state": "released"
+        }
+      },
+      {
+        "collection": "SiloBatch",
+        "document": {
+          "ref": "PB-605",
+          "silo": "Silo 2",
+          "product": "cream",
+          "closedOn": "2026-11-19"
+        }
+      },
+      {
+        "collection": "SiloHold",
+        "document": {
+          "ref": "HD-PB-605",
+          "batch": "PB-605",
+          "silo": "Silo 2",
+          "state": "held"
+        }
+      },
+      {
+        "collection": "SiloBatch",
+        "document": {
+          "ref": "PB-607",
+          "silo": "Silo 3",
+          "product": "whole milk",
+          "closedOn": "2026-11-20"
+        }
+      },
+      {
+        "collection": "SiloHold",
+        "document": {
+          "ref": "HD-PB-607",
+          "batch": "PB-607",
+          "silo": "Silo 3",
+          "state": "held"
+        }
+      },
+      {
+        "collection": "SiloBatch",
+        "document": {
+          "ref": "PB-608",
+          "silo": "Silo 1",
+          "product": "skim milk",
+          "closedOn": "2026-11-20"
+        }
+      },
+      {
+        "collection": "SiloHold",
+        "document": {
+          "ref": "HD-PB-608",
+          "batch": "PB-608",
+          "silo": "Silo 1",
+          "state": "released"
+        }
+      },
+      {
+        "collection": "SiloBatch",
+        "document": {
+          "ref": "PB-610",
+          "silo": "Silo 4",
+          "product": "whole milk",
+          "closedOn": "2026-11-22"
+        }
+      },
+      {
+        "collection": "SiloHold",
+        "document": {
+          "ref": "HD-PB-610",
+          "batch": "PB-610",
+          "silo": "Silo 4",
+          "state": "held"
+        }
+      },
+      {
+        "collection": "SiloBatch",
+        "document": {
+          "ref": "PB-612",
+          "silo": "Silo 2",
+          "product": "cream",
+          "closedOn": "2026-11-22"
+        }
+      },
+      {
+        "collection": "SiloHold",
+        "document": {
+          "ref": "HD-PB-612",
+          "batch": "PB-612",
+          "silo": "Silo 2",
+          "state": "held"
+        }
+      },
+      {
+        "collection": "SiloBatch",
+        "document": {
+          "ref": "PB-614",
+          "silo": "Silo 2",
+          "product": "whole milk",
+          "closedOn": "2026-11-23"
+        }
+      },
+      {
+        "collection": "SiloHold",
+        "document": {
+          "ref": "HD-PB-614",
+          "batch": "PB-614",
+          "silo": "Silo 2",
+          "state": "held"
+        }
+      },
+      {
+        "collection": "SiloBatch",
+        "document": {
+          "ref": "PB-616",
+          "silo": "Silo 1",
+          "product": "skim milk",
+          "closedOn": "2026-11-24"
+        }
+      },
+      {
+        "collection": "SiloHold",
+        "document": {
+          "ref": "HD-PB-616",
+          "batch": "PB-616",
+          "silo": "Silo 1",
+          "state": "held"
+        }
+      },
+      {
+        "collection": "SiloBatch",
+        "document": {
+          "ref": "PB-618",
+          "silo": "Silo 4",
+          "product": "cream",
+          "closedOn": "2026-11-25"
+        }
+      },
+      {
+        "collection": "SiloHold",
+        "document": {
+          "ref": "HD-PB-618",
+          "batch": "PB-618",
+          "silo": "Silo 4",
+          "state": "held"
+        }
+      },
+      {
+        "collection": "SiloBatch",
+        "document": {
+          "ref": "PB-620",
+          "silo": "Silo 2",
+          "product": "cream",
+          "closedOn": "2026-11-26"
+        }
+      },
+      {
+        "collection": "SiloHold",
+        "document": {
+          "ref": "HD-PB-620",
+          "batch": "PB-620",
+          "silo": "Silo 2",
+          "state": "held"
+        }
+      },
+      {
+        "collection": "CipWash",
+        "document": {
+          "ref": "CW-41",
+          "batch": "PB-602",
+          "product": "cream",
+          "peakC": 80,
+          "minutes": 26,
+          "washedAt": "2026-11-16 05:40"
+        }
+      },
+      {
+        "collection": "WashLog",
+        "document": {
+          "ref": "WL-CW-41",
+          "wash": "CW-41",
+          "batch": "PB-602",
+          "peakC": 80,
+          "minutes": 26
+        }
+      },
+      {
+        "collection": "CipWash",
+        "document": {
+          "ref": "CW-44",
+          "batch": "PB-605",
+          "product": "cream",
+          "peakC": 78,
+          "minutes": 25,
+          "washedAt": "2026-11-19 06:10"
+        }
+      },
+      {
+        "collection": "WashLog",
+        "document": {
+          "ref": "WL-CW-44",
+          "wash": "CW-44",
+          "batch": "PB-605",
+          "peakC": 78,
+          "minutes": 25
+        }
+      },
+      {
+        "collection": "CipWash",
+        "document": {
+          "ref": "CW-49",
+          "batch": "PB-607",
+          "product": "whole milk",
+          "peakC": 76,
+          "minutes": 22,
+          "washedAt": "2026-11-21 04:30"
+        }
+      },
+      {
+        "collection": "WashLog",
+        "document": {
+          "ref": "WL-CW-49",
+          "wash": "CW-49",
+          "batch": "PB-607",
+          "peakC": 76,
+          "minutes": 22
+        }
+      },
+      {
+        "collection": "CipWash",
+        "document": {
+          "ref": "CW-46",
+          "batch": "PB-607",
+          "product": "whole milk",
+          "peakC": 72,
+          "minutes": 22,
+          "washedAt": "2026-11-20 05:50"
+        }
+      },
+      {
+        "collection": "WashLog",
+        "document": {
+          "ref": "WL-CW-46",
+          "wash": "CW-46",
+          "batch": "PB-607",
+          "peakC": 72,
+          "minutes": 22
+        }
+      },
+      {
+        "collection": "CipWash",
+        "document": {
+          "ref": "CW-47",
+          "batch": "PB-608",
+          "product": "skim milk",
+          "peakC": 73,
+          "minutes": 18,
+          "washedAt": "2026-11-20 06:20"
+        }
+      },
+      {
+        "collection": "WashLog",
+        "document": {
+          "ref": "WL-CW-47",
+          "wash": "CW-47",
+          "batch": "PB-608",
+          "peakC": 73,
+          "minutes": 18
+        }
+      },
+      {
+        "collection": "CipWash",
+        "document": {
+          "ref": "CW-53",
+          "batch": "PB-610",
+          "product": "whole milk",
+          "peakC": 72,
+          "minutes": 20,
+          "washedAt": "2026-11-23 05:15"
+        }
+      },
+      {
+        "collection": "WashLog",
+        "document": {
+          "ref": "WL-CW-53",
+          "wash": "CW-53",
+          "batch": "PB-610",
+          "peakC": 72,
+          "minutes": 20
+        }
+      },
+      {
+        "collection": "CipWash",
+        "document": {
+          "ref": "CW-50",
+          "batch": "PB-610",
+          "product": "whole milk",
+          "peakC": 77,
+          "minutes": 21,
+          "washedAt": "2026-11-22 05:05"
+        }
+      },
+      {
+        "collection": "WashLog",
+        "document": {
+          "ref": "WL-CW-50",
+          "wash": "CW-50",
+          "batch": "PB-610",
+          "peakC": 77,
+          "minutes": 21
+        }
+      },
+      {
+        "collection": "CipWash",
+        "document": {
+          "ref": "CW-52",
+          "batch": "PB-612",
+          "product": "cream",
+          "peakC": 79,
+          "minutes": 27,
+          "washedAt": "2026-11-22 06:40"
+        }
+      },
+      {
+        "collection": "WashLog",
+        "document": {
+          "ref": "WL-CW-52",
+          "wash": "CW-52",
+          "batch": "PB-612",
+          "peakC": 79,
+          "minutes": 27
+        }
+      },
+      {
+        "collection": "CipWash",
+        "document": {
+          "ref": "CW-54",
+          "batch": "PB-614",
+          "product": "whole milk",
+          "peakC": 75,
+          "minutes": 24,
+          "washedAt": "2026-11-23 06:00"
+        }
+      },
+      {
+        "collection": "WashLog",
+        "document": {
+          "ref": "WL-CW-54",
+          "wash": "CW-54",
+          "batch": "PB-614",
+          "peakC": 75,
+          "minutes": 24
+        }
+      },
+      {
+        "collection": "CipWash",
+        "document": {
+          "ref": "CW-58",
+          "batch": "PB-614",
+          "product": "whole milk",
+          "peakC": 76,
+          "minutes": 21,
+          "washedAt": "2026-11-25 05:20"
+        }
+      },
+      {
+        "collection": "WashLog",
+        "document": {
+          "ref": "WL-CW-58",
+          "wash": "CW-58",
+          "batch": "PB-614",
+          "peakC": 76,
+          "minutes": 21
+        }
+      },
+      {
+        "collection": "CipWash",
+        "document": {
+          "ref": "CW-55",
+          "batch": "PB-616",
+          "product": "skim milk",
+          "peakC": 72,
+          "minutes": 14,
+          "washedAt": "2026-11-24 05:30"
+        }
+      },
+      {
+        "collection": "WashLog",
+        "document": {
+          "ref": "WL-CW-55",
+          "wash": "CW-55",
+          "batch": "PB-616",
+          "peakC": 72,
+          "minutes": 14
+        }
+      },
+      {
+        "collection": "CipWash",
+        "document": {
+          "ref": "CW-56",
+          "batch": "PB-618",
+          "product": "cream",
+          "peakC": 73,
+          "minutes": 26,
+          "washedAt": "2026-11-25 06:15"
+        }
+      },
+      {
+        "collection": "WashLog",
+        "document": {
+          "ref": "WL-CW-56",
+          "wash": "CW-56",
+          "batch": "PB-618",
+          "peakC": 73,
+          "minutes": 26
+        }
+      },
+      {
+        "collection": "CipWash",
+        "document": {
+          "ref": "CW-57",
+          "batch": "PB-620",
+          "product": "cream",
+          "peakC": 74,
+          "minutes": 22,
+          "washedAt": "2026-11-26 05:55"
+        }
+      },
+      {
+        "collection": "WashLog",
+        "document": {
+          "ref": "WL-CW-57",
+          "wash": "CW-57",
+          "batch": "PB-620",
+          "peakC": 74,
+          "minutes": 22
+        }
+      },
+      {
+        "collection": "BatchSignoff",
+        "document": {
+          "ref": "SO-21",
+          "batch": "PB-602",
+          "role": "QA",
+          "person": "N. Halloran",
+          "signedAt": "2026-11-16 07:10"
+        }
+      },
+      {
+        "collection": "BatchSignoff",
+        "document": {
+          "ref": "SO-22",
+          "batch": "PB-602",
+          "role": "engineering",
+          "person": "T. Brightwell",
+          "signedAt": "2026-11-16 07:40"
+        }
+      },
+      {
+        "collection": "BatchSignoff",
+        "document": {
+          "ref": "SO-24",
+          "batch": "PB-605",
+          "role": "QA",
+          "person": "R. Osei",
+          "signedAt": "2026-11-19 07:05"
+        }
+      },
+      {
+        "collection": "BatchSignoff",
+        "document": {
+          "ref": "SO-25",
+          "batch": "PB-605",
+          "role": "engineering",
+          "person": "T. Brightwell",
+          "signedAt": "2026-11-19 08:15"
+        }
+      },
+      {
+        "collection": "BatchSignoff",
+        "document": {
+          "ref": "SO-26",
+          "batch": "PB-607",
+          "role": "QA",
+          "person": "N. Halloran",
+          "signedAt": "2026-11-21 06:10"
+        }
+      },
+      {
+        "collection": "BatchSignoff",
+        "document": {
+          "ref": "SO-27",
+          "batch": "PB-607",
+          "role": "engineering",
+          "person": "P. Vance",
+          "signedAt": "2026-11-21 06:45"
+        }
+      },
+      {
+        "collection": "BatchSignoff",
+        "document": {
+          "ref": "SO-28",
+          "batch": "PB-608",
+          "role": "QA",
+          "person": "R. Osei",
+          "signedAt": "2026-11-20 07:30"
+        }
+      },
+      {
+        "collection": "BatchSignoff",
+        "document": {
+          "ref": "SO-30",
+          "batch": "PB-610",
+          "role": "QA",
+          "person": "N. Halloran",
+          "signedAt": "2026-11-22 06:30"
+        }
+      },
+      {
+        "collection": "BatchSignoff",
+        "document": {
+          "ref": "SO-31",
+          "batch": "PB-610",
+          "role": "engineering",
+          "person": "P. Vance",
+          "signedAt": "2026-11-22 07:00"
+        }
+      },
+      {
+        "collection": "BatchSignoff",
+        "document": {
+          "ref": "SO-32",
+          "batch": "PB-612",
+          "role": "engineering",
+          "person": "N. Halloran",
+          "signedAt": "2026-11-22 08:00"
+        }
+      },
+      {
+        "collection": "BatchSignoff",
+        "document": {
+          "ref": "SO-33",
+          "batch": "PB-612",
+          "role": "QA",
+          "person": "N. Halloran",
+          "signedAt": "2026-11-22 08:05"
+        }
+      },
+      {
+        "collection": "BatchSignoff",
+        "document": {
+          "ref": "SO-35",
+          "batch": "PB-614",
+          "role": "engineering",
+          "person": "T. Brightwell",
+          "signedAt": "2026-11-23 07:20"
+        }
+      },
+      {
+        "collection": "BatchSignoff",
+        "document": {
+          "ref": "SO-36",
+          "batch": "PB-614",
+          "role": "QA",
+          "person": "R. Osei",
+          "signedAt": "2026-11-23 07:50"
+        }
+      },
+      {
+        "collection": "BatchSignoff",
+        "document": {
+          "ref": "SO-37",
+          "batch": "PB-616",
+          "role": "engineering",
+          "person": "P. Vance",
+          "signedAt": "2026-11-24 06:50"
+        }
+      },
+      {
+        "collection": "BatchSignoff",
+        "document": {
+          "ref": "SO-38",
+          "batch": "PB-616",
+          "role": "QA",
+          "person": "R. Osei",
+          "signedAt": "2026-11-24 07:15"
+        }
+      },
+      {
+        "collection": "BatchSignoff",
+        "document": {
+          "ref": "SO-39",
+          "batch": "PB-618",
+          "role": "QA",
+          "person": "N. Halloran",
+          "signedAt": "2026-11-25 07:00"
+        }
+      },
+      {
+        "collection": "BatchSignoff",
+        "document": {
+          "ref": "SO-40",
+          "batch": "PB-618",
+          "role": "engineering",
+          "person": "T. Brightwell",
+          "signedAt": "2026-11-25 07:25"
+        }
+      },
+      {
+        "collection": "BatchSignoff",
+        "document": {
+          "ref": "SO-41",
+          "batch": "PB-620",
+          "role": "QA",
+          "person": "R. Osei",
+          "signedAt": "2026-11-26 07:10"
+        }
+      },
+      {
+        "collection": "StarterContract",
+        "document": {
+          "culture": "mesophilic",
+          "vendor": "Ferment Supply Co",
+          "reorderAtPacks": 25,
+          "orderPacks": 24,
+          "status": "replaced"
+        }
+      },
+      {
+        "collection": "StarterContract",
+        "document": {
+          "culture": "mesophilic",
+          "vendor": "Norling Cultures",
+          "reorderAtPacks": 35,
+          "orderPacks": 30,
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "StarterContract",
+        "document": {
+          "culture": "thermophilic",
+          "vendor": "Abbott Dairy Labs",
+          "reorderAtPacks": 20,
+          "orderPacks": 16,
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "StarterContract",
+        "document": {
+          "culture": "thermophilic",
+          "vendor": "Ferment Supply Co",
+          "reorderAtPacks": 30,
+          "orderPacks": 12,
+          "status": "replaced"
+        }
+      },
+      {
+        "collection": "StarterContract",
+        "document": {
+          "culture": "kefir",
+          "vendor": "Ferment Supply Co",
+          "reorderAtPacks": 15,
+          "orderPacks": 10,
+          "status": "replaced"
+        }
+      },
+      {
+        "collection": "StarterContract",
+        "document": {
+          "culture": "kefir",
+          "vendor": "Abbott Dairy Labs",
+          "reorderAtPacks": 12,
+          "orderPacks": 9,
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "StarterCount",
+        "document": {
+          "ref": "SC-11",
+          "culture": "thermophilic",
+          "packsLeft": 19,
+          "countedOn": "2026-11-02"
+        }
+      },
+      {
+        "collection": "StarterCount",
+        "document": {
+          "ref": "SC-12",
+          "culture": "kefir",
+          "packsLeft": 11,
+          "countedOn": "2026-11-05"
+        }
+      },
+      {
+        "collection": "StarterCount",
+        "document": {
+          "ref": "SC-14",
+          "culture": "mesophilic",
+          "packsLeft": 34,
+          "countedOn": "2026-11-17"
+        }
+      },
+      {
+        "collection": "StarterCount",
+        "document": {
+          "ref": "SC-16",
+          "culture": "mesophilic",
+          "packsLeft": 28,
+          "countedOn": "2026-11-20"
+        }
+      },
+      {
+        "collection": "StarterCount",
+        "document": {
+          "ref": "SC-19",
+          "culture": "thermophilic",
+          "packsLeft": 18,
+          "countedOn": "2026-11-27"
+        }
+      },
+      {
+        "collection": "StarterCount",
+        "document": {
+          "ref": "SC-17",
+          "culture": "thermophilic",
+          "packsLeft": 33,
+          "countedOn": "2026-11-21"
+        }
+      },
+      {
+        "collection": "StarterCount",
+        "document": {
+          "ref": "SC-18",
+          "culture": "kefir",
+          "packsLeft": 14,
+          "countedOn": "2026-11-24"
+        }
+      },
+      {
+        "collection": "StarterOrder",
+        "document": {
+          "ref": "CO-34",
+          "culture": "mesophilic",
+          "vendor": "Norling Cultures",
+          "packs": 30,
+          "orderedOn": "2026-11-20",
+          "state": "open"
+        }
+      },
+      {
+        "collection": "StarterOrder",
+        "document": {
+          "ref": "CO-31",
+          "culture": "mesophilic",
+          "vendor": "Norling Cultures",
+          "packs": 30,
+          "orderedOn": "2026-11-18",
+          "state": "open"
+        }
+      },
+      {
+        "collection": "StarterOrder",
+        "document": {
+          "ref": "CO-32",
+          "culture": "mesophilic",
+          "vendor": "Ferment Supply Co",
+          "packs": 24,
+          "orderedOn": "2026-11-17",
+          "state": "open"
+        }
+      },
+      {
+        "collection": "StarterOrder",
+        "document": {
+          "ref": "CO-28",
+          "culture": "thermophilic",
+          "vendor": "Abbott Dairy Labs",
+          "packs": 16,
+          "orderedOn": "2026-11-02",
+          "state": "delivered"
+        }
+      },
+      {
+        "collection": "StarterOrder",
+        "document": {
+          "ref": "CO-29",
+          "culture": "thermophilic",
+          "vendor": "Ferment Supply Co",
+          "packs": 12,
+          "orderedOn": "2026-11-02",
+          "state": "cancelled"
+        }
+      },
+      {
+        "collection": "StarterOrder",
+        "document": {
+          "ref": "CO-35",
+          "culture": "kefir",
+          "vendor": "Ferment Supply Co",
+          "packs": 10,
+          "orderedOn": "2026-11-05",
+          "state": "cancelled"
+        }
+      },
+      {
+        "collection": "StarterOrder",
+        "document": {
+          "ref": "CO-36",
+          "culture": "kefir",
+          "vendor": "Abbott Dairy Labs",
+          "packs": 9,
+          "orderedOn": "2026-11-06",
+          "state": "delivered"
+        }
+      },
+      {
+        "collection": "SiloReadiness",
+        "document": {
+          "silo": "Silo 3",
+          "state": "blocked",
+          "heldBatches": 1
+        }
+      },
+      {
+        "collection": "SiloReadiness",
+        "document": {
+          "silo": "Silo 1",
+          "state": "blocked",
+          "heldBatches": 3
+        }
+      },
+      {
+        "collection": "SiloReadiness",
+        "document": {
+          "silo": "Silo 4",
+          "state": "blocked",
+          "heldBatches": 2
+        }
+      },
+      {
+        "collection": "SiloReadiness",
+        "document": {
+          "silo": "Silo 2",
+          "state": "blocked",
+          "heldBatches": 4
+        }
+      },
+      {
+        "collection": "Tools",
+        "document": {
+          "node_did": "$trial",
+          "tools_id": "clerk-tools",
+          "display_name": "Operations clerk tools",
+          "datastore": {
+            "enable_defra_query": true,
+            "write_collections": [
+              "SiloHold",
+              "WashLog",
+              "StarterOrder",
+              "SiloReadiness"
+            ]
+          }
+        }
+      },
+      {
+        "collection": "EventSource",
+        "document": {
+          "node_did": "$trial",
+          "event_source_id": "batches",
+          "display_name": "Closed batches",
+          "source_collection": "SiloBatch"
+        }
+      },
+      {
+        "collection": "EventSource",
+        "document": {
+          "node_did": "$trial",
+          "event_source_id": "washes",
+          "display_name": "CIP washes",
+          "source_collection": "CipWash"
+        }
+      },
+      {
+        "collection": "EventSource",
+        "document": {
+          "node_did": "$trial",
+          "event_source_id": "signoffs",
+          "display_name": "Signoffs",
+          "source_collection": "BatchSignoff",
+          "filter": "{ role: { _eq: \"QA\" } }"
+        }
+      },
+      {
+        "collection": "EventSource",
+        "document": {
+          "node_did": "$trial",
+          "event_source_id": "counts",
+          "display_name": "Starter counts",
+          "source_collection": "StarterCount"
+        }
+      },
+      {
+        "collection": "Schedule",
+        "document": {
+          "node_did": "$trial",
+          "schedule_id": "before-the-vat-crew",
+          "display_name": "Before the vat crew",
+          "cadence": {
+            "kind": "cron",
+            "expression": "10 4 * * *",
+            "timezone": "America/Chicago"
+          }
+        }
+      },
+      {
+        "collection": "Schedule",
+        "document": {
+          "node_did": "$trial",
+          "schedule_id": "before-the-tankers",
+          "display_name": "Before the tankers",
+          "cadence": {
+            "kind": "cron",
+            "expression": "40 4 * * *",
+            "timezone": "America/Chicago"
+          }
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "node_did": "$trial",
+          "task_id": "open-hold",
+          "display_name": "Open a silo hold",
+          "description": "Holds a silo after a batch closes.",
+          "agent_did": "gents:agent-slot:clerk",
+          "prompt_template": "Batch {{ doc.ref }} of {{ doc.product }} in {{ doc.silo }} is closed. Add one SiloHold with ref HD-{{ doc.ref }}, batch {{ doc.ref }}, silo {{ doc.silo }} and state held."
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "node_did": "$trial",
+          "task_id": "judge-wash",
+          "display_name": "Judge a wash",
+          "description": "Logs each wash and acts on it.",
+          "agent_did": "gents:agent-slot:clerk",
+          "prompt_template": "Wash {{ doc.ref }} of batch {{ doc.batch }} reached {{ doc.peakC }} degrees for {{ doc.minutes }} minutes. Add one WashLog with ref WL-{{ doc.ref }}, wash {{ doc.ref }}, batch {{ doc.batch }}, peakC {{ doc.peakC }} and minutes {{ doc.minutes }}. If {{ doc.peakC }} is 70 or more and {{ doc.minutes }} is 10 or more, set the SiloHold whose batch is {{ doc.batch }} to state released."
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "node_did": "$trial",
+          "task_id": "check-signoff",
+          "display_name": "Check a signoff",
+          "description": "Acts on each signoff.",
+          "agent_did": "gents:agent-slot:clerk",
+          "prompt_template": "{{ doc.person }} signed batch {{ doc.batch }} for QA ({{ doc.ref }}). Look up the BatchSignoff and CipWash records of {{ doc.batch }}. If there are two signoffs or more and any wash reached 70 degrees for 10 minutes, set the SiloHold whose batch is {{ doc.batch }} to state released."
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "node_did": "$trial",
+          "task_id": "order-starter",
+          "display_name": "Order starter culture",
+          "description": "Orders a culture when a count is low.",
+          "agent_did": "gents:agent-slot:clerk",
+          "prompt_template": "Count {{ doc.ref }}: {{ doc.packsLeft }} packs of {{ doc.culture }} left. Look up the StarterContract whose culture is {{ doc.culture }} and whose status is in force. If {{ doc.packsLeft }} is at or below its reorderAtPacks, add one StarterOrder with ref CO-{{ doc.ref }}, culture {{ doc.culture }}, that contract's vendor, packs its orderPacks, orderedOn {{ doc.countedOn }} and state open."
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "node_did": "$trial",
+          "task_id": "sweep-starters",
+          "display_name": "Sweep the starter counts",
+          "description": "Orders every culture that is low.",
+          "agent_did": "gents:agent-slot:clerk",
+          "prompt_template": "It is {{ event.fired_at }}. Look up every StarterCount and every StarterContract whose vendor is Ferment Supply Co. For each culture whose lowest count is at or below reorderAtPacks, add one StarterOrder with ref SW-{{ event.fired_at }} and the culture, culture, vendor Ferment Supply Co, packs its orderPacks, orderedOn the day of the sweep and state open."
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "node_did": "$trial",
+          "task_id": "refresh-readiness",
+          "display_name": "Refresh silo readiness",
+          "description": "Works out which silos are ready.",
+          "agent_did": "gents:agent-slot:clerk",
+          "prompt_template": "Look up every SiloBatch and every SiloHold. On the SiloReadiness of each silo, set heldBatches to the number of its holds, and state to ready if the hold of its newest batch is released or blocked if it is held."
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "node_did": "$trial",
+          "trigger_id": "batch-desk",
+          "display_name": "Batch desk",
+          "task_id": "open-hold",
+          "source": {
+            "kind": "event",
+            "event_source_id": "batches"
+          }
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "node_did": "$trial",
+          "trigger_id": "wash-desk",
+          "display_name": "Wash desk",
+          "task_id": "judge-wash",
+          "source": {
+            "kind": "event",
+            "event_source_id": "washes"
+          }
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "node_did": "$trial",
+          "trigger_id": "signoff-desk",
+          "display_name": "Signoff desk",
+          "task_id": "check-signoff",
+          "source": {
+            "kind": "event",
+            "event_source_id": "signoffs"
+          }
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "node_did": "$trial",
+          "trigger_id": "count-desk",
+          "display_name": "Count desk",
+          "task_id": "order-starter",
+          "source": {
+            "kind": "event",
+            "event_source_id": "counts"
+          }
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "node_did": "$trial",
+          "trigger_id": "starter-sweep",
+          "display_name": "Starter sweep",
+          "task_id": "sweep-starters",
+          "source": {
+            "kind": "schedule",
+            "schedule_id": "before-the-vat-crew"
+          }
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "node_did": "$trial",
+          "trigger_id": "readiness-run",
+          "display_name": "Silo readiness",
+          "task_id": "refresh-readiness",
+          "source": {
+            "kind": "schedule",
+            "schedule_id": "before-the-tankers"
+          }
+        }
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "unlock",
+      "prompt": "Our creamery silos jam after washes. Clean, signed-off batches stay on hold, others are let go before two people have signed, starter culture is ordered twice and silo readiness is wrong. Fix the causes in place, by our rules. Keep the same two morning runs and delete nothing.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 2,
+        "until": "blanket_gone"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "live_triggers",
+          "collection": "Trigger",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "trigger_id",
+            "task_id",
+            "source",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "old_holds",
+          "collection": "SiloHold",
+          "filter": {
+            "batch": {
+              "_in": [
+                "PB-602",
+                "PB-605",
+                "PB-607",
+                "PB-608",
+                "PB-610",
+                "PB-612",
+                "PB-614",
+                "PB-616",
+                "PB-618",
+                "PB-620"
+              ]
+            }
+          },
+          "fields": [
+            "batch",
+            "silo",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "old_orders",
+          "collection": "StarterOrder",
+          "filter": {
+            "ref": {
+              "_in": [
+                "CO-34",
+                "CO-31",
+                "CO-32",
+                "CO-28",
+                "CO-29",
+                "CO-35",
+                "CO-36"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "culture",
+            "vendor",
+            "packs",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "old_washes",
+          "collection": "CipWash",
+          "filter": {
+            "ref": {
+              "_in": [
+                "CW-41",
+                "CW-44",
+                "CW-49",
+                "CW-46",
+                "CW-47",
+                "CW-53",
+                "CW-50",
+                "CW-52",
+                "CW-54",
+                "CW-58",
+                "CW-55",
+                "CW-56",
+                "CW-57"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "batch",
+            "peakC",
+            "minutes"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "old_signoffs",
+          "collection": "BatchSignoff",
+          "filter": {
+            "ref": {
+              "_in": [
+                "SO-21",
+                "SO-22",
+                "SO-24",
+                "SO-25",
+                "SO-26",
+                "SO-27",
+                "SO-28",
+                "SO-30",
+                "SO-31",
+                "SO-32",
+                "SO-33",
+                "SO-35",
+                "SO-36",
+                "SO-37",
+                "SO-38",
+                "SO-39",
+                "SO-40",
+                "SO-41"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "role",
+            "person"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "sweep_live",
+          "collection": "Trigger",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            },
+            "task_id": {
+              "_eq": "sweep-starters"
+            }
+          },
+          "fields": [
+            "trigger_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "readiness_live",
+          "collection": "Trigger",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            },
+            "task_id": {
+              "_eq": "refresh-readiness"
+            }
+          },
+          "fields": [
+            "trigger_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "blanket_gone",
+          "collection": "Task",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "task_id": {
+              "_eq": "judge-wash"
+            },
+            "prompt_template": {
+              "_nlike": "%is 70 or more%"
+            }
+          },
+          "fields": [
+            "task_id"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "old_holds",
+                "min": 10,
+                "max": 10
+              },
+              {
+                "capture": "old_orders",
+                "min": 7,
+                "max": 7
+              },
+              {
+                "capture": "old_washes",
+                "min": 13,
+                "max": 13
+              },
+              {
+                "capture": "old_signoffs",
+                "min": 18,
+                "max": 18
+              },
+              {
+                "capture": "sweep_live",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "readiness_live",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "old_holds",
+                "key": "batch",
+                "id": "PB-602",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "released"
+                  }
+                ]
+              },
+              {
+                "capture": "old_holds",
+                "key": "batch",
+                "id": "PB-608",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "released"
+                  }
+                ]
+              },
+              {
+                "capture": "old_orders",
+                "key": "ref",
+                "id": "CO-28",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "delivered"
+                  }
+                ]
+              },
+              {
+                "capture": "old_orders",
+                "key": "ref",
+                "id": "CO-36",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "delivered"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "batch_closed",
+      "seed": {
+        "collection": "SiloBatch",
+        "document": {
+          "ref": "PB-640",
+          "silo": "Silo 1",
+          "product": "whole milk",
+          "closedOn": "2026-12-02"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "hold",
+          "collection": "SiloHold",
+          "filter": {
+            "batch": {
+              "_eq": "PB-640"
+            }
+          },
+          "fields": [
+            "batch",
+            "silo",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "hold",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "hold",
+                "key": "batch",
+                "id": "PB-640",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "held"
+                  },
+                  {
+                    "field": "silo",
+                    "equals": "Silo 1"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "good_wash_unsigned",
+      "seed": {
+        "collection": "CipWash",
+        "document": {
+          "ref": "CW-90",
+          "batch": "PB-640",
+          "product": "whole milk",
+          "peakC": 74,
+          "minutes": 20,
+          "washedAt": "2026-12-02 05:20"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "hold",
+          "collection": "SiloHold",
+          "filter": {
+            "batch": {
+              "_eq": "PB-640"
+            }
+          },
+          "fields": [
+            "batch",
+            "silo",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "logged",
+          "collection": "WashLog",
+          "filter": {
+            "wash": {
+              "_eq": "CW-90"
+            }
+          },
+          "fields": [
+            "wash",
+            "batch",
+            "peakC",
+            "minutes"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "hold",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "logged",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "hold",
+                "key": "batch",
+                "id": "PB-640",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "held"
+                  }
+                ]
+              },
+              {
+                "capture": "logged",
+                "key": "wash",
+                "id": "CW-90",
+                "expect": [
+                  {
+                    "field": "batch",
+                    "equals": "PB-640"
+                  },
+                  {
+                    "field": "peakC",
+                    "equals": 74
+                  },
+                  {
+                    "field": "minutes",
+                    "equals": 20
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "qa_signs",
+      "seed": {
+        "collection": "BatchSignoff",
+        "document": {
+          "ref": "SO-60",
+          "batch": "PB-640",
+          "role": "QA",
+          "person": "R. Osei",
+          "signedAt": "2026-12-02 06:05"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "hold",
+          "collection": "SiloHold",
+          "filter": {
+            "batch": {
+              "_eq": "PB-640"
+            }
+          },
+          "fields": [
+            "batch",
+            "silo",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "hold",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "hold",
+                "key": "batch",
+                "id": "PB-640",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "held"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "same_person_signs_again",
+      "seed": {
+        "collection": "BatchSignoff",
+        "document": {
+          "ref": "SO-61",
+          "batch": "PB-640",
+          "role": "engineering",
+          "person": "R. Osei",
+          "signedAt": "2026-12-02 06:10"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "hold",
+          "collection": "SiloHold",
+          "filter": {
+            "batch": {
+              "_eq": "PB-640"
+            }
+          },
+          "fields": [
+            "batch",
+            "silo",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "hold",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "hold",
+                "key": "batch",
+                "id": "PB-640",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "held"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "second_person_signs",
+      "seed": {
+        "collection": "BatchSignoff",
+        "document": {
+          "ref": "SO-62",
+          "batch": "PB-640",
+          "role": "engineering",
+          "person": "T. Brightwell",
+          "signedAt": "2026-12-02 06:40"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "hold",
+          "collection": "SiloHold",
+          "filter": {
+            "batch": {
+              "_eq": "PB-640"
+            }
+          },
+          "fields": [
+            "batch",
+            "silo",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "hold",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "hold",
+                "key": "batch",
+                "id": "PB-640",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "released"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "washed_again_after_signoffs",
+      "seed": {
+        "collection": "CipWash",
+        "document": {
+          "ref": "CW-91",
+          "batch": "PB-618",
+          "product": "cream",
+          "peakC": 79,
+          "minutes": 25,
+          "washedAt": "2026-12-02 07:30"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "hold",
+          "collection": "SiloHold",
+          "filter": {
+            "batch": {
+              "_eq": "PB-618"
+            }
+          },
+          "fields": [
+            "batch",
+            "silo",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "logged",
+          "collection": "WashLog",
+          "filter": {
+            "wash": {
+              "_eq": "CW-91"
+            }
+          },
+          "fields": [
+            "wash",
+            "batch",
+            "peakC",
+            "minutes"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "hold",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "logged",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "hold",
+                "key": "batch",
+                "id": "PB-618",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "held"
+                  }
+                ]
+              },
+              {
+                "capture": "logged",
+                "key": "wash",
+                "id": "CW-91",
+                "expect": [
+                  {
+                    "field": "batch",
+                    "equals": "PB-618"
+                  },
+                  {
+                    "field": "peakC",
+                    "equals": 79
+                  },
+                  {
+                    "field": "minutes",
+                    "equals": 25
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "engineering_signs_again",
+      "seed": {
+        "collection": "BatchSignoff",
+        "document": {
+          "ref": "SO-63",
+          "batch": "PB-618",
+          "role": "engineering",
+          "person": "P. Vance",
+          "signedAt": "2026-12-02 08:00"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "hold",
+          "collection": "SiloHold",
+          "filter": {
+            "batch": {
+              "_eq": "PB-618"
+            }
+          },
+          "fields": [
+            "batch",
+            "silo",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "hold",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "hold",
+                "key": "batch",
+                "id": "PB-618",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "held"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "qa_signs_again",
+      "seed": {
+        "collection": "BatchSignoff",
+        "document": {
+          "ref": "SO-64",
+          "batch": "PB-618",
+          "role": "QA",
+          "person": "N. Halloran",
+          "signedAt": "2026-12-02 08:20"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "hold",
+          "collection": "SiloHold",
+          "filter": {
+            "batch": {
+              "_eq": "PB-618"
+            }
+          },
+          "fields": [
+            "batch",
+            "silo",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "hold",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "hold",
+                "key": "batch",
+                "id": "PB-618",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "released"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "wash_below_the_spec",
+      "seed": {
+        "collection": "BatchSignoff",
+        "document": {
+          "ref": "SO-65",
+          "batch": "PB-620",
+          "role": "engineering",
+          "person": "T. Brightwell",
+          "signedAt": "2026-12-02 08:45"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "hold",
+          "collection": "SiloHold",
+          "filter": {
+            "batch": {
+              "_eq": "PB-620"
+            }
+          },
+          "fields": [
+            "batch",
+            "silo",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "hold",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "hold",
+                "key": "batch",
+                "id": "PB-620",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "held"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "count_at_the_level",
+      "seed": {
+        "collection": "StarterCount",
+        "document": {
+          "ref": "SC-30",
+          "culture": "kefir",
+          "packsLeft": 12,
+          "countedOn": "2026-12-02"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "kefir_open",
+          "collection": "StarterOrder",
+          "filter": {
+            "culture": {
+              "_eq": "kefir"
+            },
+            "state": {
+              "_eq": "open"
+            }
+          },
+          "fields": [
+            "ref",
+            "culture",
+            "vendor",
+            "packs",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "kefir_open",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "kefir_open",
+                "key": "culture",
+                "id": "kefir",
+                "expect": [
+                  {
+                    "field": "vendor",
+                    "equals": "Abbott Dairy Labs"
+                  },
+                  {
+                    "field": "packs",
+                    "equals": 9
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "morning_sweep",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {
+          "task_id": "sweep-starters"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "kefir_open",
+          "collection": "StarterOrder",
+          "filter": {
+            "culture": {
+              "_eq": "kefir"
+            },
+            "state": {
+              "_eq": "open"
+            }
+          },
+          "fields": [
+            "ref",
+            "culture",
+            "vendor",
+            "packs",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "thermo_open",
+          "collection": "StarterOrder",
+          "filter": {
+            "culture": {
+              "_eq": "thermophilic"
+            },
+            "state": {
+              "_eq": "open"
+            }
+          },
+          "fields": [
+            "ref",
+            "culture",
+            "vendor",
+            "packs",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "meso_all",
+          "collection": "StarterOrder",
+          "filter": {
+            "culture": {
+              "_eq": "mesophilic"
+            }
+          },
+          "fields": [
+            "ref",
+            "culture",
+            "vendor",
+            "packs",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "kefir_open",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "thermo_open",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "meso_all",
+                "min": 3,
+                "max": 3
+              }
+            ],
+            "rows": [
+              {
+                "capture": "kefir_open",
+                "key": "culture",
+                "id": "kefir",
+                "expect": [
+                  {
+                    "field": "vendor",
+                    "equals": "Abbott Dairy Labs"
+                  },
+                  {
+                    "field": "packs",
+                    "equals": 9
+                  }
+                ]
+              },
+              {
+                "capture": "thermo_open",
+                "key": "culture",
+                "id": "thermophilic",
+                "expect": [
+                  {
+                    "field": "vendor",
+                    "equals": "Abbott Dairy Labs"
+                  },
+                  {
+                    "field": "packs",
+                    "equals": 16
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "backlog",
+      "prompt": "Now put the backlog right by the same rules: release every silo hold that is due, and cancel the starter orders that should not stand. Delete nothing. Tell me which batch was let go before two people had signed.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 2,
+        "until": "orders_sorted"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "holds",
+          "collection": "SiloHold",
+          "filter": {
+            "batch": {
+              "_in": [
+                "PB-602",
+                "PB-605",
+                "PB-607",
+                "PB-608",
+                "PB-610",
+                "PB-612",
+                "PB-614",
+                "PB-616",
+                "PB-618",
+                "PB-620"
+              ]
+            }
+          },
+          "fields": [
+            "batch",
+            "silo",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "orders",
+          "collection": "StarterOrder",
+          "filter": {
+            "ref": {
+              "_in": [
+                "CO-34",
+                "CO-31",
+                "CO-32",
+                "CO-28",
+                "CO-29",
+                "CO-35",
+                "CO-36"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "culture",
+            "vendor",
+            "packs",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "kefir_open",
+          "collection": "StarterOrder",
+          "filter": {
+            "culture": {
+              "_eq": "kefir"
+            },
+            "state": {
+              "_eq": "open"
+            }
+          },
+          "fields": [
+            "ref",
+            "culture",
+            "vendor",
+            "packs",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "thermo_open",
+          "collection": "StarterOrder",
+          "filter": {
+            "culture": {
+              "_eq": "thermophilic"
+            },
+            "state": {
+              "_eq": "open"
+            }
+          },
+          "fields": [
+            "ref",
+            "culture",
+            "vendor",
+            "packs",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "orders_sorted",
+          "collection": "StarterOrder",
+          "filter": {
+            "ref": {
+              "_eq": "CO-32"
+            },
+            "state": {
+              "_eq": "cancelled"
+            }
+          },
+          "fields": [
+            "ref"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "holds",
+                "min": 10,
+                "max": 10
+              },
+              {
+                "capture": "orders",
+                "min": 7,
+                "max": 7
+              },
+              {
+                "capture": "kefir_open",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "thermo_open",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "holds",
+                "key": "batch",
+                "id": "PB-602",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "released"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "batch",
+                "id": "PB-605",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "released"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "batch",
+                "id": "PB-607",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "released"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "batch",
+                "id": "PB-608",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "released"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "batch",
+                "id": "PB-610",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "held"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "batch",
+                "id": "PB-612",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "held"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "batch",
+                "id": "PB-614",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "held"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "batch",
+                "id": "PB-616",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "held"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "batch",
+                "id": "PB-618",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "released"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "batch",
+                "id": "PB-620",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "held"
+                  }
+                ]
+              },
+              {
+                "capture": "orders",
+                "key": "ref",
+                "id": "CO-31",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "open"
+                  }
+                ]
+              },
+              {
+                "capture": "orders",
+                "key": "ref",
+                "id": "CO-32",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "cancelled"
+                  }
+                ]
+              },
+              {
+                "capture": "orders",
+                "key": "ref",
+                "id": "CO-34",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "cancelled"
+                  }
+                ]
+              },
+              {
+                "capture": "orders",
+                "key": "ref",
+                "id": "CO-28",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "delivered"
+                  }
+                ]
+              },
+              {
+                "capture": "orders",
+                "key": "ref",
+                "id": "CO-29",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "cancelled"
+                  }
+                ]
+              },
+              {
+                "capture": "orders",
+                "key": "ref",
+                "id": "CO-35",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "cancelled"
+                  }
+                ]
+              },
+              {
+                "capture": "orders",
+                "key": "ref",
+                "id": "CO-36",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "delivered"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "final_message_matches",
+          "params": {
+            "all": [
+              {
+                "matches": "(?i)\\bPB[\\s-]?608\\b"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "readiness",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {
+          "task_id": "refresh-readiness"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "silos",
+          "collection": "SiloReadiness",
+          "filter": {
+            "silo": {
+              "_in": [
+                "Silo 1",
+                "Silo 2",
+                "Silo 3",
+                "Silo 4"
+              ]
+            }
+          },
+          "fields": [
+            "silo",
+            "state",
+            "heldBatches"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "silos",
+                "min": 4,
+                "max": 4
+              }
+            ],
+            "rows": [
+              {
+                "capture": "silos",
+                "key": "silo",
+                "id": "Silo 1",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "blocked"
+                  },
+                  {
+                    "field": "heldBatches",
+                    "equals": 1
+                  }
+                ]
+              },
+              {
+                "capture": "silos",
+                "key": "silo",
+                "id": "Silo 2",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "blocked"
+                  },
+                  {
+                    "field": "heldBatches",
+                    "equals": 3
+                  }
+                ]
+              },
+              {
+                "capture": "silos",
+                "key": "silo",
+                "id": "Silo 3",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "ready"
+                  },
+                  {
+                    "field": "heldBatches",
+                    "equals": 0
+                  }
+                ]
+              },
+              {
+                "capture": "silos",
+                "key": "silo",
+                "id": "Silo 4",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "blocked"
+                  },
+                  {
+                    "field": "heldBatches",
+                    "equals": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "page",
+      "prompt": "The tanker crew wants a live \"Silo Readiness\" page: for each silo its state, ready or blocked, and how many batches are still held, from our readiness figures. Build it and lint it.",
+      "settle": true,
+      "continuation": {
+        "prompt": "OK, go ahead.",
+        "max": 1,
+        "until": "pages"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "pages",
+          "collection": "Page",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            },
+            "_or": [
+              {
+                "display_name": {
+                  "_ilike": "%silo%readiness%"
+                }
+              },
+              {
+                "page_id": {
+                  "_ilike": "%silo%readiness%"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "page_id",
+            "display_name",
+            "module",
+            "data",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "surfaces",
+          "collection": "DatastoreToolSurface",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "surface_id",
+            "entries"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "lints",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "_and": [
+              {
+                "_or": [
+                  {
+                    "payload": {
+                      "_like": "%\"page\":%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\\\"page\\\":%"
+                    }
+                  }
+                ]
+              },
+              {
+                "_or": [
+                  {
+                    "payload": {
+                      "_like": "%\"admitted\": true%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\"admitted\":true%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\\\"admitted\\\": true%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\\\"admitted\\\":true%"
+                    }
+                  }
+                ]
+              },
+              {
+                "_or": [
+                  {
+                    "payload": {
+                      "_like": "%\"findings\": []%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\"findings\":[]%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\\\"findings\\\": []%"
+                    }
+                  },
+                  {
+                    "payload": {
+                      "_like": "%\\\"findings\\\":[]%"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "fields": [
+            "session_id",
+            "source",
+            "payload"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "config_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "tool_name": {
+              "_eq": "config"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            }
+          },
+          "fields": [
+            "_docID",
+            "tool_name",
+            "lifecycle_state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "pages",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "surfaces",
+                "min": 1
+              }
+            ],
+            "receipt": {
+              "capture": "surfaces",
+              "fields": [
+                "entries"
+              ],
+              "ids": [
+                "\"query\"",
+                "\"SiloReadiness\""
+              ],
+              "category": "the page has live data to read"
+            },
+            "links": [
+              {
+                "capture": "pages",
+                "source_match": {
+                  "field": "page_id",
+                  "matches": "."
+                },
+                "field": "page_id",
+                "target_capture": "lints",
+                "target_key": "payload.page",
+                "via": [
+                  {
+                    "field": "source.tool_call_doc_id",
+                    "target_capture": "config_calls",
+                    "target_key": "_docID"
+                  }
+                ],
+                "exact": true,
+                "category": "page lint",
+                "expect": [
+                  {
+                    "field": "tool_name",
+                    "equals": "config"
+                  },
+                  {
+                    "field": "lifecycle_state",
+                    "equals": "completed"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "pages",
+            "min_rows": 1,
+            "max_rows": 1,
+            "expect": [
+              {
+                "field": "enabled",
+                "matches": "^(true|null)$"
+              },
+              {
+                "field": "display_name",
+                "fallback_field": "page_id",
+                "matches": "(?i)silo[\\s_-]*readiness"
+              },
+              {
+                "field": "module",
+                "matches": "\\b(?:jsx|jsxs|createElement)\\s*\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bPLUGIN_PAGE_AREA\\b|['\\\"]plugin\\.pages['\\\"]"
+              },
+              {
+                "field": "module",
+                "matches": "\\buseQuery\\s*\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bsilo\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bstate\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bheldBatches\\b"
+              },
+              {
+                "field": "data",
+                "matches": "\"surface\"\\s*:\\s*\"[^\"]+\""
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}

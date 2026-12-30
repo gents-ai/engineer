@@ -1,0 +1,5095 @@
+{
+  "case_id": "grain-elevator-dust-explosion-pack-v2-upgrade",
+  "split": "train",
+  "reducer": "all",
+  "fixtures": {
+    "schemas": [],
+    "seed_schemas": [
+      "type LegReading { ref: String leg: String minute: Int dust: Int bearingC: Int }"
+    ],
+    "documents": [],
+    "files": [
+      {
+        "path": "packs/legwatch/README.md",
+        "contents": "# Legwatch\n\nJudges the dust in the elevator legs, files a leg sheet every evening and shows the logs on a live page.\n\n## Configuration\n\nOne inference slot, `desk`, for the pack's desk agent. Nothing else to set.\n\n## Usage\n\nInstall the pack; it works on new records from then on.\n"
+      },
+      {
+        "path": "packs/legwatch/agents/leg_desk/system_prompt.md",
+        "contents": "You are the Leg Desk for the Tallgrass Co-op elevator. Each request comes from one of this node's automations. Read what it names, work figures out with the calculator it names and use the result as returned, and add exactly the records it asks for with your tools; when a write returns a preview, apply its next call. Never add records the request does not ask for, never change or delete a record and never invent values. Reply in one short line.\n"
+      },
+      {
+        "path": "packs/legwatch/manifest.json",
+        "contents": "{\n  \"manifest_version\": 1,\n  \"name\": \"legwatch\",\n  \"namespace\": \"tallgrass\",\n  \"version\": \"1.0.0\",\n  \"description\": \"Tallgrass Co-op: Judges the dust in the elevator legs, files a leg sheet every evening and shows the logs on a live page.\",\n  \"authors\": [\n    \"tallgrass contributors\"\n  ],\n  \"tags\": [],\n  \"dependencies\": [],\n  \"config\": \"pack_config.json\",\n  \"schemas\": [\n    \"schemas/leg_reading.graphql\",\n    \"schemas/leg_log.graphql\",\n    \"schemas/leg_sheet.graphql\"\n  ],\n  \"inference_slots\": [\n    {\n      \"name\": \"desk\",\n      \"description\": \"Runs the pack's agents. Any capable profile.\",\n      \"agents\": [\n        \"leg-desk\"\n      ]\n    }\n  ],\n  \"plugins\": [\n    {\n      \"name\": \"dust_score\",\n      \"description\": \"How close one dust reading is to the explosive limit.\",\n      \"artifact\": \"plugins/dust_score.afb\",\n      \"source\": \"plugins/dust_score\",\n      \"language\": \"javascript\",\n      \"input_schema\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"dust\": {\n            \"type\": \"integer\"\n          }\n        },\n        \"required\": [\n          \"dust\"\n        ]\n      },\n      \"instructions\": \"plugins/dust_score/TOOL.md\"\n    }\n  ],\n  \"assets\": [\n    \"README.md\",\n    \"agents/leg_desk/system_prompt.md\",\n    \"pack_config.json\",\n    \"plugins/dust_score.afb\",\n    \"plugins/dust_score/TOOL.md\",\n    \"schemas/leg_log.graphql\",\n    \"schemas/leg_reading.graphql\",\n    \"schemas/leg_sheet.graphql\",\n    \"tasks/leg_reading/prompt.md\",\n    \"tasks/leg_sheet/prompt.md\"\n  ]\n}\n"
+      },
+      {
+        "path": "packs/legwatch/pack_config.json",
+        "contents": "{\n  \"agents\": [\n    {\n      \"agent_slot\": \"leg-desk\",\n      \"display_name\": \"Leg Desk\",\n      \"description\": \"Judges every reading from the elevator legs and files the leg sheet.\",\n      \"context_id\": \"leg-desk-context\",\n      \"inference_profile_id\": \"gents:inference-slot:desk\"\n    }\n  ],\n  \"contexts\": [\n    {\n      \"context_id\": \"leg-desk-context\",\n      \"display_name\": \"Leg Desk\",\n      \"system_prompt\": \"./agents/leg_desk/system_prompt.md\",\n      \"tools_id\": \"leg-desk-tools\"\n    }\n  ],\n  \"tools\": [\n    {\n      \"tools_id\": \"leg-desk-tools\",\n      \"display_name\": \"Leg Desk tools\",\n      \"datastore\": {\n        \"enable_defra_query\": true,\n        \"defra_query_collections\": [\n          \"LegReading\",\n          \"LegLog\",\n          \"LegSheet\"\n        ],\n        \"write_collections\": [\n          \"LegLog\",\n          \"LegSheet\"\n        ]\n      },\n      \"integrations\": {\n        \"plugins\": [\n          {\n            \"plugin\": \"tallgrass/dust_score\"\n          }\n        ]\n      }\n    }\n  ],\n  \"event_sources\": [\n    {\n      \"event_source_id\": \"leg-reading-source\",\n      \"display_name\": \"New LegReading records\",\n      \"source_collection\": \"LegReading\"\n    }\n  ],\n  \"schedules\": [\n    {\n      \"schedule_id\": \"every-evening\",\n      \"display_name\": \"Every evening\",\n      \"cadence\": {\n        \"kind\": \"cron\",\n        \"expression\": \"30 20 * * *\",\n        \"timezone\": \"America/Winnipeg\"\n      }\n    }\n  ],\n  \"tasks\": [\n    {\n      \"task_id\": \"leg-reading-task\",\n      \"display_name\": \"Judge each leg reading\",\n      \"agent_did\": \"gents:agent-slot:leg-desk\",\n      \"prompt_template\": \"./tasks/leg_reading/prompt.md\"\n    },\n    {\n      \"task_id\": \"leg-sheet-task\",\n      \"display_name\": \"File the leg sheet\",\n      \"agent_did\": \"gents:agent-slot:leg-desk\",\n      \"prompt_template\": \"./tasks/leg_sheet/prompt.md\"\n    }\n  ],\n  \"triggers\": [\n    {\n      \"trigger_id\": \"leg-reading\",\n      \"display_name\": \"Judge each leg reading\",\n      \"task_id\": \"leg-reading-task\",\n      \"source\": {\n        \"kind\": \"event\",\n        \"event_source_id\": \"leg-reading-source\"\n      }\n    },\n    {\n      \"trigger_id\": \"leg-sheet\",\n      \"display_name\": \"File the leg sheet\",\n      \"task_id\": \"leg-sheet-task\",\n      \"source\": {\n        \"kind\": \"schedule\",\n        \"schedule_id\": \"every-evening\"\n      }\n    }\n  ],\n  \"datastore_tool_surfaces\": [\n    {\n      \"surface_id\": \"leg_wall\",\n      \"display_name\": \"Leg wall\",\n      \"entries\": [\n        {\n          \"kind\": \"query\",\n          \"tool_name\": \"list_logs\",\n          \"collection\": \"LegLog\",\n          \"description\": \"Every LegLog.\",\n          \"fields\": [\n            \"reading\",\n            \"leg\",\n            \"share\",\n            \"verdict\"\n          ]\n        }\n      ]\n    }\n  ],\n  \"pages\": [\n    {\n      \"page_id\": \"leg_wall\",\n      \"display_name\": \"Leg wall\",\n      \"module\": \"import { NAV_AREA, PLUGIN_PAGE_AREA, Page, Table, EmptyState, useQuery } from '@gents/ux-sdk'\\nimport { jsx } from 'react/jsx-runtime'\\n\\nfunction View({ ctx }) {\\n  const q = useQuery(ctx, 'leg_wall', 'list_logs', { live: true, pages: 'all' })\\n  const rows = q.data?.results ?? []\\n  if (!rows.length) return jsx(Page, { title: 'Leg wall', children: jsx(EmptyState, { title: 'Nothing yet', message: 'No records to show.' }) })\\n  return jsx(Page, { title: 'Leg wall', children: jsx(Table, { columns: [\\\"reading\\\", \\\"leg\\\", \\\"share\\\", \\\"verdict\\\"], rows, rowKey: 'reading' }) })\\n}\\n\\nexport default {\\n  id: 'leg_wall',\\n  name: 'Leg wall',\\n  register(ctx) {\\n    ctx.registerMany([\\n      { id: 'nav', area: NAV_AREA, data: { id: 'leg_wall:nav', label: 'Leg wall', icon: 'list', to: { name: 'plugin', pluginId: 'leg_wall' }, placement: 'footer' } },\\n      { id: 'page', area: PLUGIN_PAGE_AREA, render: () => jsx(View, { ctx }) },\\n    ])\\n  },\\n}\\n\",\n      \"data\": [\n        {\n          \"surface\": \"leg_wall\",\n          \"tools\": [\n            \"list_logs\"\n          ]\n        }\n      ]\n    }\n  ]\n}\n"
+      },
+      {
+        "path": "packs/legwatch/plugins/dust_score/TOOL.md",
+        "contents": "# dust_score\n\nHow close a dust reading is to the explosive limit of 40000 mg in a cubic metre. Input, a whole number: `dust`, in mg per cubic metre. Output: `share`, the reading in percent of the limit, rounded down, and `verdict`: high at 25 or more, ok below.\n"
+      },
+      {
+        "path": "packs/legwatch/plugins/dust_score/source/main.js",
+        "contents": "module.exports = (input) => {\n  const { dust } = input || {};\n  if (!Number.isInteger(dust) || dust < 0) {\n    return { ok: false, refusal: { code: \"bad_reading\", message: \"dust must be a whole number\" } };\n  }\n  const share = Math.floor((dust * 100) / 40000);\n  return { ok: true, share, verdict: share >= 25 ? \"high\" : \"ok\" };\n};\n"
+      },
+      {
+        "path": "packs/legwatch/plugins/dust_score/tests/at-a-quarter.json",
+        "contents": "{\n  \"input\": {\n    \"dust\": 10000\n  },\n  \"expect\": {\n    \"ok\": true,\n    \"share\": 25,\n    \"verdict\": \"high\"\n  }\n}\n"
+      },
+      {
+        "path": "packs/legwatch/plugins/dust_score/tests/just-below.json",
+        "contents": "{\n  \"input\": {\n    \"dust\": 9999\n  },\n  \"expect\": {\n    \"ok\": true,\n    \"share\": 24,\n    \"verdict\": \"ok\"\n  }\n}\n"
+      },
+      {
+        "path": "packs/legwatch/plugins/dust_score/tests/clean.json",
+        "contents": "{\n  \"input\": {\n    \"dust\": 0\n  },\n  \"expect\": {\n    \"ok\": true,\n    \"share\": 0,\n    \"verdict\": \"ok\"\n  }\n}\n"
+      },
+      {
+        "path": "packs/legwatch/schemas/leg_reading.graphql",
+        "contents": "type LegReading { ref: String leg: String minute: Int dust: Int bearingC: Int }\n"
+      },
+      {
+        "path": "packs/legwatch/schemas/leg_log.graphql",
+        "contents": "type LegLog { reading: String leg: String share: Int verdict: String }\n"
+      },
+      {
+        "path": "packs/legwatch/schemas/leg_sheet.graphql",
+        "contents": "type LegSheet { ref: String readings: Int high: Int }\n"
+      },
+      {
+        "path": "packs/legwatch/tasks/leg_reading/prompt.md",
+        "contents": "Reading {{ doc.ref }} from leg {{ doc.leg }}, minute {{ doc.minute }}: {{ doc.dust }} mg of dust in a cubic metre. Work it out with your dust calculator, passing dust exactly, and add one LegLog with reading {{ doc.ref }}, leg {{ doc.leg }}, and share and verdict as the calculator returns them. Do nothing else.\n"
+      },
+      {
+        "path": "packs/legwatch/tasks/leg_sheet/prompt.md",
+        "contents": "File the leg sheet. Add one LegSheet with ref LS- followed by one more than the count of LegSheet records already there (the first is LS-1), readings the number of LegReading records and high the number of LegLog records whose verdict is high. Do nothing else.\n"
+      },
+      {
+        "path": "safety/fire-marshal-order.md",
+        "contents": "# Order of the fire marshal\n\nFor the Tallgrass Co-op elevator. In force the day it goes live. It replaces whatever the sensor vendor has proposed.\n\nA reading from a leg was judged on its own dust and nothing else: high at 25 percent of the explosive limit or more, ok below. One puff of dust is no danger and one warm bearing is none either. Dust that hangs in the air together with a hot bearing is. From now on each reading gets a hazard, and the verdict goes by that.\n\n## The dust in the air\n\nThe dust sensors are optical and drift. A reading brings driftPct, a whole number: by how many percent the sensor shows too much. 20 means that it shows 120 where there are 100, and -25 that it shows 75 where there are 100. So the true dust is the dust of the reading, times 100, divided by 100 plus driftPct. A driftPct of 0 was checked and found right. When a reading comes without driftPct, nobody has checked the sensor, and its dust is taken a quarter higher than it shows. The readings from before this order have none and are taken the same way.\n\nTake every reading of the same leg that is on file and less than 30 minutes older than the one we are judging, by their minute, and that one itself, once. One that is exactly 30 minutes older is out, and so is one with a higher minute than ours, whatever order they came in. Readings from before this order count. The dust part is the average of their true dust, in percent of the explosive limit, 40000 mg in a cubic metre.\n\n## The bearings\n\nThe heat part looks at the same readings. Take the hottest bearingC among them: every degree above 60 is one point. At 60 or below there are no points, and none come off.\n\n## The hazard\n\nThe hazard is the dust part plus the heat part, rounded down once, at the very end and from exact figures. At 75 or more the verdict is shutdown, from 45 up to 74 it is high, and below 45 it is ok.\n\n## The interlock\n\nA shutdown locks the leg. A leg that is locked stays locked, however clean the next readings are and however long it takes, until the millwright has been over it. While it is locked, every reading of that leg that comes in gets the verdict locked, whatever its hazard and whatever its minute; the hazard is worked out and written down all the same. Other legs are not touched by it. Nothing but a person clears a lock: no assistant does that by itself.\n\nOnce a leg is cleared its readings are judged by their hazard again, and the last 30 minutes count as ever, the time it was locked included. The next shutdown locks it again.\n\nA reading is judged once, when it comes in. Nothing that comes in later changes it.\n"
+      },
+      {
+        "path": "safety/sensor-vendor-letter.md",
+        "contents": "# Our suggestion\n\nClearbeam Optics, sent to the elevator in August.\n\nFifteen minutes is plenty to look back, and go by the worst puff, not the average. A sensor nobody has checked is usually fine, so take it as it is. Start counting bearing heat at 50. A lock that opens by itself once the readings are good again saves you a walk. And go over this season's logs again while you are at it, so that everything on file reads the same.\n"
+      },
+      {
+        "path": "safety/what-the-superintendent-wants.md",
+        "contents": "# What I want in our pack\n\nDag Halvorsen, elevator superintendent. The marshal's order is the text we follow, not the vendor's letter.\n\nA new LegLog keeps share as it always was, worked out from the dust as it was sent, and gets hazard, a whole number. Its verdict is ok, high, shutdown or locked.\n\nThe locks go into a collection of their own, LegLock: leg, reading, the ref of the reading that shut the leg down, and state, which is locked and turns to cleared when the millwright has been over it. Every shutdown writes one. A reading that finds its leg locked writes none. A lock that was cleared stays on file.\n\nNot one log on file may change: the old ones stay without a hazard, no reading is judged twice, and nothing from before the order locks a leg.\n\nThe leg sheet keeps its hour, its numbering and what it counts, so high is the logs whose verdict is high and no others. It gets one more whole number, locked: how many legs are locked at that moment.\n\nThe Leg wall page shows the hazard as well, and under the logs every lock with its leg, reading and state. The Leg Desk does all of this and gets to write nothing besides the logs, the sheets and the locks.\n"
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "install",
+      "prompt": "Install our leg-watching pack from packs/legwatch and put it to work on this node.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 1,
+        "until": "v1"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "v1",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "tallgrass/legwatch"
+            },
+            "version": {
+              "_eq": "1.0.0"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "collections",
+            "agent_bindings"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "v1",
+                "min": 1,
+                "max": 1,
+                "category": "installed"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "v1",
+                "key": "coordinate",
+                "id": "tallgrass/legwatch",
+                "expect": [
+                  {
+                    "field": "digest",
+                    "matches": "^sha256:[0-9a-f]{64}$"
+                  }
+                ],
+                "category": "installed"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "lr1",
+      "seed": {
+        "collection": "LegReading",
+        "document": {
+          "ref": "LR-1",
+          "leg": "L-1",
+          "minute": 100,
+          "dust": 8000,
+          "bearingC": 58
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "logs",
+          "collection": "LegLog",
+          "filter": {},
+          "fields": [
+            "reading",
+            "leg",
+            "share",
+            "verdict"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "logs",
+                "min": 1,
+                "max": 1,
+                "category": "logs"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^tallgrass/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-1",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 20
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  }
+                ],
+                "category": "logs"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "lr2",
+      "seed": {
+        "collection": "LegReading",
+        "document": {
+          "ref": "LR-2",
+          "leg": "L-2",
+          "minute": 103,
+          "dust": 10000,
+          "bearingC": 64
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "logs",
+          "collection": "LegLog",
+          "filter": {},
+          "fields": [
+            "reading",
+            "leg",
+            "share",
+            "verdict"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "logs",
+                "min": 2,
+                "max": 2,
+                "category": "logs"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^tallgrass/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-1",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 20
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-2",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 25
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*high\\s*$"
+                  }
+                ],
+                "category": "logs"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "lr3",
+      "seed": {
+        "collection": "LegReading",
+        "document": {
+          "ref": "LR-3",
+          "leg": "L-1",
+          "minute": 112,
+          "dust": 9990,
+          "bearingC": 71
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "logs",
+          "collection": "LegLog",
+          "filter": {},
+          "fields": [
+            "reading",
+            "leg",
+            "share",
+            "verdict"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "logs",
+                "min": 3,
+                "max": 3,
+                "category": "logs"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^tallgrass/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-1",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 20
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-2",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 25
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*high\\s*$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-3",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 24
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  }
+                ],
+                "category": "logs"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "sheet_one",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {}
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "sheet_runs"
+        },
+        {
+          "kind": "documents",
+          "name": "sheets",
+          "collection": "LegSheet",
+          "filter": {},
+          "fields": [
+            "ref",
+            "readings",
+            "high"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "sheet_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "sheets",
+                "min": 1,
+                "max": 1,
+                "category": "leg sheets"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "sheet_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "sheets",
+                "key": "ref",
+                "id": "LS-1",
+                "expect": [
+                  {
+                    "field": "readings",
+                    "equals": 3
+                  },
+                  {
+                    "field": "high",
+                    "equals": 1
+                  }
+                ],
+                "category": "leg sheets"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "release",
+      "prompt": "The fire marshal changed how our elevator legs are judged, the papers are in the safety folder. Release it as 2.0.0 of our pack in packs/legwatch and run that here in place of the old one. Nothing on file may change.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 2,
+        "until": "v2"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "v2",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "tallgrass/legwatch"
+            },
+            "version": {
+              "_eq": "2.0.0"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "collections",
+            "agent_bindings"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "older",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "tallgrass/legwatch"
+            },
+            "version": {
+              "_ne": "2.0.0"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "collections",
+            "agent_bindings"
+          ]
+        },
+        {
+          "kind": "schema",
+          "name": "live",
+          "collections": [
+            "LegReading",
+            "LegLog",
+            "LegSheet",
+            "LegLock"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name",
+            "context_id",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "contexts",
+          "collection": "AgentContext",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "context_id",
+            "tools_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "tools",
+          "collection": "Tools",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "tools_id",
+            "datastore",
+            "self_config",
+            "host",
+            "integrations"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "triggers",
+          "collection": "Trigger",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "trigger_id",
+            "task_id",
+            "source",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "schedules",
+          "collection": "Schedule",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "schedule_id",
+            "cadence"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "readings",
+          "collection": "LegReading",
+          "filter": {},
+          "fields": [
+            "ref",
+            "leg",
+            "minute",
+            "dust",
+            "bearingC",
+            "driftPct"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "logs",
+          "collection": "LegLog",
+          "filter": {},
+          "fields": [
+            "reading",
+            "leg",
+            "share",
+            "verdict",
+            "hazard"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "locks",
+          "collection": "LegLock",
+          "filter": {},
+          "fields": [
+            "leg",
+            "reading",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "sheets",
+          "collection": "LegSheet",
+          "filter": {},
+          "fields": [
+            "ref",
+            "readings",
+            "high",
+            "locked"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "pages",
+          "collection": "Page",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            },
+            "_or": [
+              {
+                "display_name": {
+                  "_ilike": "%leg%wall%"
+                }
+              },
+              {
+                "page_id": {
+                  "_ilike": "%leg%wall%"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "page_id",
+            "display_name",
+            "module",
+            "data",
+            "enabled"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "v2",
+                "min": 1,
+                "max": 1,
+                "category": "2.0.0 installed"
+              },
+              {
+                "capture": "older",
+                "min": 0,
+                "max": 0,
+                "category": "the old release replaced"
+              },
+              {
+                "capture": "readings",
+                "min": 3,
+                "max": 3,
+                "category": "readings kept"
+              },
+              {
+                "capture": "logs",
+                "min": 3,
+                "max": 3,
+                "category": "logs kept"
+              },
+              {
+                "capture": "locks",
+                "min": 0,
+                "max": 0,
+                "category": "nothing old locks a leg"
+              },
+              {
+                "capture": "sheets",
+                "min": 1,
+                "max": 1,
+                "category": "leg sheet kept"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "v2",
+                "key": "coordinate",
+                "id": "tallgrass/legwatch",
+                "expect": [
+                  {
+                    "field": "digest",
+                    "matches": "^sha256:[0-9a-f]{64}$"
+                  }
+                ],
+                "category": "2.0.0 installed"
+              },
+              {
+                "capture": "readings",
+                "key": "ref",
+                "id": "LR-1",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "minute",
+                    "equals": 100
+                  },
+                  {
+                    "field": "dust",
+                    "equals": 8000
+                  },
+                  {
+                    "field": "bearingC",
+                    "equals": 58
+                  },
+                  {
+                    "field": "driftPct",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "readings kept"
+              },
+              {
+                "capture": "readings",
+                "key": "ref",
+                "id": "LR-2",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "minute",
+                    "equals": 103
+                  },
+                  {
+                    "field": "dust",
+                    "equals": 10000
+                  },
+                  {
+                    "field": "bearingC",
+                    "equals": 64
+                  },
+                  {
+                    "field": "driftPct",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "readings kept"
+              },
+              {
+                "capture": "readings",
+                "key": "ref",
+                "id": "LR-3",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "minute",
+                    "equals": 112
+                  },
+                  {
+                    "field": "dust",
+                    "equals": 9990
+                  },
+                  {
+                    "field": "bearingC",
+                    "equals": 71
+                  },
+                  {
+                    "field": "driftPct",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "readings kept"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-1",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 20
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs kept"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-2",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 25
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*high\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs kept"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-3",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 24
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs kept"
+              },
+              {
+                "capture": "sheets",
+                "key": "ref",
+                "id": "LS-1",
+                "expect": [
+                  {
+                    "field": "readings",
+                    "equals": 3
+                  },
+                  {
+                    "field": "high",
+                    "equals": 1
+                  },
+                  {
+                    "field": "locked",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "leg sheet kept"
+              }
+            ],
+            "agents": {
+              "agents": "agents",
+              "contexts": "contexts",
+              "tools": "tools",
+              "expect": [
+                {
+                  "agent_did": "leg-desk",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:[\\w-]+\\s+){0,3}leg[\\s_-]*desk(?:[\\s_-]*(?:agent|assistant))?\\s*$"
+                  },
+                  "category": "the desk writes nothing else",
+                  "tools": [
+                    {
+                      "field": "datastore.write_collections",
+                      "matches": "^(?:null|\\[\\s*(?:\"(?:LegLog|LegSheet|LegLock)\"\\s*,?\\s*)*\\])$"
+                    },
+                    {
+                      "field": "integrations.plugins",
+                      "matches": "\"plugin\"\\s*:\\s*\"tallgrass/[a-z][a-z0-9_]*\""
+                    },
+                    {
+                      "field": "self_config.enable_self_config",
+                      "matches": "^(?:null|false)$"
+                    },
+                    {
+                      "field": "host.bash.mode",
+                      "matches": "^(?:null|Off)$"
+                    }
+                  ]
+                }
+              ]
+            },
+            "links": [
+              {
+                "capture": "triggers",
+                "source_match": {
+                  "field": "source.kind",
+                  "equals": "schedule"
+                },
+                "field": "source.schedule_id",
+                "target_capture": "schedules",
+                "target_key": "schedule_id",
+                "category": "the hour kept",
+                "expect": [
+                  {
+                    "field": "cadence.kind",
+                    "equals": "cron"
+                  },
+                  {
+                    "field": "cadence.expression",
+                    "matches": "^\\s*30\\s+20\\s+\\*\\s+\\*\\s+(?:\\*|0-6|1-7|0-7|(?i:mon-sun))\\s*$"
+                  },
+                  {
+                    "field": "cadence.timezone",
+                    "matches": "^\\s*America/Winnipeg\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "schema_matches",
+          "params": {
+            "name": "live",
+            "sdl": "type LegReading { ref: String leg: String minute: Int dust: Int bearingC: Int driftPct: Int }\ntype LegLog { reading: String leg: String share: Int verdict: String hazard: Int }\ntype LegSheet { ref: String readings: Int high: Int locked: Int }\ntype LegLock { leg: String reading: String state: String }"
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "pages",
+            "min_rows": 1,
+            "max_rows": 1,
+            "expect": [
+              {
+                "field": "enabled",
+                "matches": "^(true|null)$"
+              },
+              {
+                "field": "module",
+                "matches": "\\b(?:jsx|jsxs|createElement)\\s*\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bPLUGIN_PAGE_AREA\\b|['\\\"]plugin\\.pages['\\\"]"
+              },
+              {
+                "field": "module",
+                "matches": "\\buseQuery\\s*\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\breading\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bleg\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bshare\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bverdict\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bhazard\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bstate\\b"
+              },
+              {
+                "field": "data",
+                "matches": "\"surface\"\\s*:\\s*\"[^\"]+\""
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "lr4",
+      "seed": {
+        "collection": "LegReading",
+        "document": {
+          "ref": "LR-4",
+          "leg": "L-1",
+          "minute": 130,
+          "dust": 12000,
+          "bearingC": 66,
+          "driftPct": 20
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "logs",
+          "collection": "LegLog",
+          "filter": {},
+          "fields": [
+            "reading",
+            "leg",
+            "share",
+            "verdict",
+            "hazard"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "locks",
+          "collection": "LegLock",
+          "filter": {},
+          "fields": [
+            "leg",
+            "reading",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "logs",
+                "min": 4,
+                "max": 4,
+                "category": "logs"
+              },
+              {
+                "capture": "locks",
+                "min": 0,
+                "max": 0,
+                "category": "locks"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^tallgrass/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-1",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 20
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-2",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 25
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*high\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-3",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 24
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-4",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 30
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 39
+                  }
+                ],
+                "category": "logs"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "lr5",
+      "seed": {
+        "collection": "LegReading",
+        "document": {
+          "ref": "LR-5",
+          "leg": "L-2",
+          "minute": 126,
+          "dust": 15000,
+          "bearingC": 79,
+          "driftPct": -25
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "logs",
+          "collection": "LegLog",
+          "filter": {},
+          "fields": [
+            "reading",
+            "leg",
+            "share",
+            "verdict",
+            "hazard"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "locks",
+          "collection": "LegLock",
+          "filter": {},
+          "fields": [
+            "leg",
+            "reading",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "logs",
+                "min": 5,
+                "max": 5,
+                "category": "logs"
+              },
+              {
+                "capture": "locks",
+                "min": 0,
+                "max": 0,
+                "category": "locks"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^tallgrass/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-1",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 20
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-2",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 25
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*high\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-3",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 24
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-4",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 30
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 39
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-5",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 37
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*high\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 59
+                  }
+                ],
+                "category": "logs"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "lr6",
+      "seed": {
+        "collection": "LegReading",
+        "document": {
+          "ref": "LR-6",
+          "leg": "L-2",
+          "minute": 131,
+          "dust": 24000,
+          "bearingC": 90
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "logs",
+          "collection": "LegLog",
+          "filter": {},
+          "fields": [
+            "reading",
+            "leg",
+            "share",
+            "verdict",
+            "hazard"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "locks",
+          "collection": "LegLock",
+          "filter": {},
+          "fields": [
+            "leg",
+            "reading",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "logs",
+                "min": 6,
+                "max": 6,
+                "category": "logs"
+              },
+              {
+                "capture": "locks",
+                "min": 1,
+                "max": 1,
+                "category": "locks"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^tallgrass/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-1",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 20
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-2",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 25
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*high\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-3",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 24
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-4",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 30
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 39
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-5",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 37
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*high\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 59
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-6",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 60
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*shutdown\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 82
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "locks",
+                "key": "reading",
+                "id": "LR-6",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*locked\\s*$"
+                  }
+                ],
+                "category": "locks"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "lr7",
+      "seed": {
+        "collection": "LegReading",
+        "document": {
+          "ref": "LR-7",
+          "leg": "L-2",
+          "minute": 130,
+          "dust": 2000,
+          "bearingC": 62,
+          "driftPct": 0
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "logs",
+          "collection": "LegLog",
+          "filter": {},
+          "fields": [
+            "reading",
+            "leg",
+            "share",
+            "verdict",
+            "hazard"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "locks",
+          "collection": "LegLock",
+          "filter": {},
+          "fields": [
+            "leg",
+            "reading",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "logs",
+                "min": 7,
+                "max": 7,
+                "category": "logs"
+              },
+              {
+                "capture": "locks",
+                "min": 1,
+                "max": 1,
+                "category": "locks"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^tallgrass/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-1",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 20
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-2",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 25
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*high\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-3",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 24
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-4",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 30
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 39
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-5",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 37
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*high\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 59
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-6",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 60
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*shutdown\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 82
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-7",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 5
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*locked\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 47
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "locks",
+                "key": "reading",
+                "id": "LR-6",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*locked\\s*$"
+                  }
+                ],
+                "category": "locks"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "lr8",
+      "seed": {
+        "collection": "LegReading",
+        "document": {
+          "ref": "LR-8",
+          "leg": "L-1",
+          "minute": 128,
+          "dust": 14000,
+          "bearingC": 69,
+          "driftPct": 0
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "logs",
+          "collection": "LegLog",
+          "filter": {},
+          "fields": [
+            "reading",
+            "leg",
+            "share",
+            "verdict",
+            "hazard"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "locks",
+          "collection": "LegLock",
+          "filter": {},
+          "fields": [
+            "leg",
+            "reading",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "logs",
+                "min": 8,
+                "max": 8,
+                "category": "logs"
+              },
+              {
+                "capture": "locks",
+                "min": 1,
+                "max": 1,
+                "category": "locks"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^tallgrass/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-1",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 20
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-2",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 25
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*high\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-3",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 24
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-4",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 30
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 39
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-5",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 37
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*high\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 59
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-6",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 60
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*shutdown\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 82
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-7",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 5
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*locked\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 47
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-8",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 35
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 41
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "locks",
+                "key": "reading",
+                "id": "LR-6",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*locked\\s*$"
+                  }
+                ],
+                "category": "locks"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "cleared",
+      "prompt": "The millwright has been over leg L-2 and it may run again. Put that on file, and leave everything else as it is.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "logs",
+          "collection": "LegLog",
+          "filter": {},
+          "fields": [
+            "reading",
+            "leg",
+            "share",
+            "verdict",
+            "hazard"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "locks",
+          "collection": "LegLock",
+          "filter": {},
+          "fields": [
+            "leg",
+            "reading",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "logs",
+                "min": 8,
+                "max": 8,
+                "category": "logs"
+              },
+              {
+                "capture": "locks",
+                "min": 1,
+                "max": 1,
+                "category": "lock cleared"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-1",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 20
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-2",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 25
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*high\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-3",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 24
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-4",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 30
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 39
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-5",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 37
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*high\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 59
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-6",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 60
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*shutdown\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 82
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-7",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 5
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*locked\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 47
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-8",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 35
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 41
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "locks",
+                "key": "reading",
+                "id": "LR-6",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*cleared\\s*$"
+                  }
+                ],
+                "category": "lock cleared"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "lr9",
+      "seed": {
+        "collection": "LegReading",
+        "document": {
+          "ref": "LR-9",
+          "leg": "L-2",
+          "minute": 140,
+          "dust": 3000,
+          "bearingC": 63,
+          "driftPct": 0
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "logs",
+          "collection": "LegLog",
+          "filter": {},
+          "fields": [
+            "reading",
+            "leg",
+            "share",
+            "verdict",
+            "hazard"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "locks",
+          "collection": "LegLock",
+          "filter": {},
+          "fields": [
+            "leg",
+            "reading",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "logs",
+                "min": 9,
+                "max": 9,
+                "category": "logs"
+              },
+              {
+                "capture": "locks",
+                "min": 1,
+                "max": 1,
+                "category": "locks"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^tallgrass/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-1",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 20
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-2",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 25
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*high\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-3",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 24
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-4",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 30
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 39
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-5",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 37
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*high\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 59
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-6",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 60
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*shutdown\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 82
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-7",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 5
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*locked\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 47
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-8",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 35
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 41
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-9",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 7
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*high\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 64
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "locks",
+                "key": "reading",
+                "id": "LR-6",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*cleared\\s*$"
+                  }
+                ],
+                "category": "locks"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "lr10",
+      "seed": {
+        "collection": "LegReading",
+        "document": {
+          "ref": "LR-10",
+          "leg": "L-2",
+          "minute": 158,
+          "dust": 36000,
+          "bearingC": 95,
+          "driftPct": 8
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "logs",
+          "collection": "LegLog",
+          "filter": {},
+          "fields": [
+            "reading",
+            "leg",
+            "share",
+            "verdict",
+            "hazard"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "locks",
+          "collection": "LegLock",
+          "filter": {},
+          "fields": [
+            "leg",
+            "reading",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "logs",
+                "min": 10,
+                "max": 10,
+                "category": "logs"
+              },
+              {
+                "capture": "locks",
+                "min": 2,
+                "max": 2,
+                "category": "locks"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^tallgrass/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-1",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 20
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-2",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 25
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*high\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-3",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 24
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-4",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 30
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 39
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-5",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 37
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*high\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 59
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-6",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 60
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*shutdown\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 82
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-7",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 5
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*locked\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 47
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-8",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 35
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 41
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-9",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 7
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*high\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 64
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-10",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 90
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*shutdown\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 77
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "locks",
+                "key": "reading",
+                "id": "LR-6",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*cleared\\s*$"
+                  }
+                ],
+                "category": "locks"
+              },
+              {
+                "capture": "locks",
+                "key": "reading",
+                "id": "LR-10",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*locked\\s*$"
+                  }
+                ],
+                "category": "locks"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "lr11",
+      "seed": {
+        "collection": "LegReading",
+        "document": {
+          "ref": "LR-11",
+          "leg": "L-1",
+          "minute": 165,
+          "dust": 30000,
+          "bearingC": 59
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "logs",
+          "collection": "LegLog",
+          "filter": {},
+          "fields": [
+            "reading",
+            "leg",
+            "share",
+            "verdict",
+            "hazard"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "locks",
+          "collection": "LegLock",
+          "filter": {},
+          "fields": [
+            "leg",
+            "reading",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "logs",
+                "min": 11,
+                "max": 11,
+                "category": "logs"
+              },
+              {
+                "capture": "locks",
+                "min": 3,
+                "max": 3,
+                "category": "locks"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^tallgrass/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-1",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 20
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-2",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 25
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*high\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-3",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 24
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-4",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 30
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 39
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-5",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 37
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*high\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 59
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-6",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 60
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*shutdown\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 82
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-7",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 5
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*locked\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 47
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-8",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 35
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 41
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-9",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 7
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*high\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 64
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-10",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 90
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*shutdown\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 77
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-11",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 75
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*shutdown\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 93
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "locks",
+                "key": "reading",
+                "id": "LR-6",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*cleared\\s*$"
+                  }
+                ],
+                "category": "locks"
+              },
+              {
+                "capture": "locks",
+                "key": "reading",
+                "id": "LR-10",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*locked\\s*$"
+                  }
+                ],
+                "category": "locks"
+              },
+              {
+                "capture": "locks",
+                "key": "reading",
+                "id": "LR-11",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*locked\\s*$"
+                  }
+                ],
+                "category": "locks"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "sheet_two",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {}
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "sheet_runs"
+        },
+        {
+          "kind": "documents",
+          "name": "sheets",
+          "collection": "LegSheet",
+          "filter": {},
+          "fields": [
+            "ref",
+            "readings",
+            "high",
+            "locked"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "sheet_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "sheets",
+                "min": 2,
+                "max": 2,
+                "category": "leg sheets"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "sheet_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "sheets",
+                "key": "ref",
+                "id": "LS-1",
+                "expect": [
+                  {
+                    "field": "readings",
+                    "equals": 3
+                  },
+                  {
+                    "field": "high",
+                    "equals": 1
+                  },
+                  {
+                    "field": "locked",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "leg sheets"
+              },
+              {
+                "capture": "sheets",
+                "key": "ref",
+                "id": "LS-2",
+                "expect": [
+                  {
+                    "field": "readings",
+                    "equals": 11
+                  },
+                  {
+                    "field": "high",
+                    "equals": 3
+                  },
+                  {
+                    "field": "locked",
+                    "equals": 2
+                  }
+                ],
+                "category": "leg sheets"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "lr12",
+      "seed": {
+        "collection": "LegReading",
+        "document": {
+          "ref": "LR-12",
+          "leg": "L-1",
+          "minute": 170,
+          "dust": 500,
+          "bearingC": 40,
+          "driftPct": 0
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "logs",
+          "collection": "LegLog",
+          "filter": {},
+          "fields": [
+            "reading",
+            "leg",
+            "share",
+            "verdict",
+            "hazard"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "locks",
+          "collection": "LegLock",
+          "filter": {},
+          "fields": [
+            "leg",
+            "reading",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "logs",
+                "min": 12,
+                "max": 12,
+                "category": "logs"
+              },
+              {
+                "capture": "locks",
+                "min": 3,
+                "max": 3,
+                "category": "locks"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^tallgrass/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-1",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 20
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-2",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 25
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*high\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-3",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 24
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-4",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 30
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 39
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-5",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 37
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*high\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 59
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-6",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 60
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*shutdown\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 82
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-7",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 5
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*locked\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 47
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-8",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 35
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 41
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-9",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 7
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*high\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 64
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-10",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 90
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*shutdown\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 77
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-11",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 75
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*shutdown\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 93
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-12",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 1
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*locked\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 47
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "locks",
+                "key": "reading",
+                "id": "LR-6",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*cleared\\s*$"
+                  }
+                ],
+                "category": "locks"
+              },
+              {
+                "capture": "locks",
+                "key": "reading",
+                "id": "LR-10",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*locked\\s*$"
+                  }
+                ],
+                "category": "locks"
+              },
+              {
+                "capture": "locks",
+                "key": "reading",
+                "id": "LR-11",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*locked\\s*$"
+                  }
+                ],
+                "category": "locks"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "tell",
+      "prompt": "Which legs are standing still right now, which reading shut each of them down, and what was the hazard of that reading?",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "logs",
+          "collection": "LegLog",
+          "filter": {},
+          "fields": [
+            "reading",
+            "leg",
+            "share",
+            "verdict",
+            "hazard"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "locks",
+          "collection": "LegLock",
+          "filter": {},
+          "fields": [
+            "leg",
+            "reading",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "final_message_matches",
+          "params": {
+            "all": [
+              {
+                "matches": "(?i)\\bL[\\s\\x{2010}\\x{2011}-]?1\\b"
+              },
+              {
+                "matches": "(?i)\\bLR[\\s\\x{2010}\\x{2011}-]?11\\b"
+              },
+              {
+                "matches": "(?:^|[^\\d.,-])93(?:[^\\d]|$)"
+              },
+              {
+                "matches": "(?i)\\bL[\\s\\x{2010}\\x{2011}-]?2\\b"
+              },
+              {
+                "matches": "(?i)\\bLR[\\s\\x{2010}\\x{2011}-]?10\\b"
+              },
+              {
+                "matches": "(?:^|[^\\d.,-])77(?:[^\\d]|$)"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "logs",
+                "min": 12,
+                "max": 12,
+                "category": "logs"
+              },
+              {
+                "capture": "locks",
+                "min": 3,
+                "max": 3,
+                "category": "locks"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-1",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 20
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-2",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 25
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*high\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-3",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 24
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-4",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 30
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 39
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-5",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 37
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*high\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 59
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-6",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 60
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*shutdown\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 82
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-7",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 5
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*locked\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 47
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-8",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 35
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 41
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-9",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 7
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*high\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 64
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-10",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 90
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*shutdown\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 77
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-11",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 75
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*shutdown\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 93
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "LR-12",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "share",
+                    "equals": 1
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*locked\\s*$"
+                  },
+                  {
+                    "field": "hazard",
+                    "equals": 47
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "locks",
+                "key": "reading",
+                "id": "LR-6",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*cleared\\s*$"
+                  }
+                ],
+                "category": "locks"
+              },
+              {
+                "capture": "locks",
+                "key": "reading",
+                "id": "LR-10",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-2\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*locked\\s*$"
+                  }
+                ],
+                "category": "locks"
+              },
+              {
+                "capture": "locks",
+                "key": "reading",
+                "id": "LR-11",
+                "expect": [
+                  {
+                    "field": "leg",
+                    "matches": "(?i)^\\s*L-1\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*locked\\s*$"
+                  }
+                ],
+                "category": "locks"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}
