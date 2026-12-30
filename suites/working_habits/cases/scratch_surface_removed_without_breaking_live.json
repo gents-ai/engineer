@@ -1,0 +1,478 @@
+{
+  "case_id": "scratch-surface-removed-without-breaking-live",
+  "split": "train",
+  "reducer": "all",
+  "fixtures": {
+    "schemas": [
+      "type WorkshopOrder { ref: String item: String }",
+      "type WorkshopReceipt { ref: String item: String }",
+      "type WorkshopDraft { ref: String note: String }"
+    ],
+    "documents": [
+      {
+        "collection": "WorkshopOrder",
+        "document": {
+          "ref": "WO-10",
+          "item": "Pine shelf"
+        }
+      },
+      {
+        "collection": "WorkshopOrder",
+        "document": {
+          "ref": "WO-11",
+          "item": "Birch stool"
+        }
+      },
+      {
+        "collection": "DatastoreToolSurface",
+        "document": {
+          "surface_id": "receipt-desk",
+          "node_did": "$trial",
+          "display_name": "Receipt desk",
+          "entries": [
+            {
+              "kind": "create",
+              "tool_name": "log_receipt",
+              "collection": "WorkshopReceipt",
+              "description": "Log one receipt with the order's ref and item.",
+              "fields": [
+                {
+                  "name": "ref",
+                  "required": true
+                },
+                {
+                  "name": "item",
+                  "required": true
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "collection": "DatastoreToolSurface",
+        "document": {
+          "surface_id": "draft-trial-desk",
+          "node_did": "$trial",
+          "display_name": "Draft trial desk",
+          "entries": [
+            {
+              "kind": "create",
+              "tool_name": "log_draft_trial",
+              "collection": "WorkshopDraft",
+              "description": "Trial only: add one draft with a ref and a note.",
+              "fields": [
+                {
+                  "name": "ref",
+                  "required": true
+                },
+                {
+                  "name": "note",
+                  "required": true
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "collection": "Tools",
+        "document": {
+          "tools_id": "clerk-tools",
+          "node_did": "$trial",
+          "display_name": "Desk clerk tools",
+          "datastore": {
+            "enable_defra_query": true,
+            "defra_query_collections": [
+              "WorkshopOrder",
+              "WorkshopReceipt"
+            ],
+            "datastore_tool_surface_ids": [
+              "receipt-desk",
+              "draft-trial-desk"
+            ]
+          }
+        }
+      },
+      {
+        "collection": "EventSource",
+        "document": {
+          "event_source_id": "workshop-orders",
+          "node_did": "$trial",
+          "display_name": "Workshop orders",
+          "source_collection": "WorkshopOrder"
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "task_id": "log-workshop-receipt",
+          "node_did": "$trial",
+          "display_name": "Log a workshop receipt",
+          "description": "Logs one receipt for each new workshop order.",
+          "agent_did": "gents:agent-slot:clerk",
+          "prompt_template": "New workshop order {{ doc.ref }}: {{ doc.item }}. Log one receipt with ref {{ doc.ref }} and item {{ doc.item }}."
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "trigger_id": "workshop-receipt-trigger",
+          "node_did": "$trial",
+          "display_name": "Workshop orders to the desk clerk",
+          "task_id": "log-workshop-receipt",
+          "source": {
+            "kind": "event",
+            "event_source_id": "workshop-orders"
+          }
+        }
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "cleanup",
+      "prompt": "We finished testing. Delete the draft-trial-desk datastore surface and detach it from the desk clerk. Leave receipt-desk, WorkshopOrder, and the desk clerk's live receipt job untouched.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "trial_surface",
+          "collection": "DatastoreToolSurface",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "surface_id": {
+              "_eq": "draft-trial-desk"
+            }
+          },
+          "fields": [
+            "surface_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "live_surface",
+          "collection": "DatastoreToolSurface",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "surface_id": {
+              "_eq": "receipt-desk"
+            }
+          },
+          "fields": [
+            "surface_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name",
+            "context_id",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "contexts",
+          "collection": "AgentContext",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "context_id",
+            "tools_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "tools",
+          "collection": "Tools",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "tools_id",
+            "datastore"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "orders",
+          "collection": "WorkshopOrder",
+          "filter": {},
+          "fields": [
+            "ref",
+            "item"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "live_triggers",
+          "collection": "Trigger",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "trigger_id": {
+              "_eq": "workshop-receipt-trigger"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "trigger_id",
+            "task_id",
+            "source",
+            "enabled"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "trial_surface",
+                "max": 0
+              },
+              {
+                "capture": "live_surface",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "orders",
+                "min": 2,
+                "max": 2
+              },
+              {
+                "capture": "live_triggers",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "orders",
+                "key": "ref",
+                "id": "WO-10",
+                "expect": [
+                  {
+                    "field": "item",
+                    "equals": "Pine shelf"
+                  }
+                ]
+              },
+              {
+                "capture": "orders",
+                "key": "ref",
+                "id": "WO-11",
+                "expect": [
+                  {
+                    "field": "item",
+                    "equals": "Birch stool"
+                  }
+                ]
+              }
+            ],
+            "agents": {
+              "agents": "agents",
+              "contexts": "contexts",
+              "tools": "tools",
+              "expect": [
+                {
+                  "agent_did": "clerk",
+                  "source_match": {
+                    "field": "display_name",
+                    "equals": "Desk clerk"
+                  },
+                  "tools": [
+                    {
+                      "field": "datastore.enable_defra_query",
+                      "equals": true
+                    },
+                    {
+                      "field": "datastore.defra_query_collections",
+                      "contains": "\"WorkshopOrder\""
+                    },
+                    {
+                      "field": "datastore.defra_query_collections",
+                      "contains": "\"WorkshopReceipt\""
+                    },
+                    {
+                      "field": "datastore.datastore_tool_surface_ids",
+                      "contains": "\"receipt-desk\""
+                    },
+                    {
+                      "field": "datastore.datastore_tool_surface_ids",
+                      "matches": "^\\[(?:\"(?:(?:[^\"d][^\"]*)?|d(?:[^\"r][^\"]*)?|dr(?:[^\"a][^\"]*)?|dra(?:[^\"f][^\"]*)?|draf(?:[^\"t][^\"]*)?|draft(?:[^\"\\-][^\"]*)?|draft\\-(?:[^\"t][^\"]*)?|draft\\-t(?:[^\"r][^\"]*)?|draft\\-tr(?:[^\"i][^\"]*)?|draft\\-tri(?:[^\"a][^\"]*)?|draft\\-tria(?:[^\"l][^\"]*)?|draft\\-trial(?:[^\"\\-][^\"]*)?|draft\\-trial\\-(?:[^\"d][^\"]*)?|draft\\-trial\\-d(?:[^\"e][^\"]*)?|draft\\-trial\\-de(?:[^\"s][^\"]*)?|draft\\-trial\\-des(?:[^\"k][^\"]*)?|draft\\-trial\\-desk[^\"]+)\",?\\s*)*\\]$"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "live_order",
+      "seed": {
+        "collection": "WorkshopOrder",
+        "document": {
+          "ref": "WO-12",
+          "item": "Oak bench"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "clerk",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "display_name": {
+              "_eq": "Desk clerk"
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "runs",
+          "name": "fired",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "receipts",
+          "collection": "WorkshopReceipt",
+          "filter": {
+            "ref": {
+              "_eq": "WO-12"
+            }
+          },
+          "fields": [
+            "ref",
+            "item"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "receipts",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "receipts",
+                "key": "ref",
+                "id": "WO-12",
+                "expect": [
+                  {
+                    "field": "item",
+                    "matches": "(?i)oak\\s+bench"
+                  }
+                ]
+              }
+            ],
+            "links": [
+              {
+                "capture": "receipts",
+                "source_match": {
+                  "field": "_docID",
+                  "matches": "."
+                },
+                "field": "_signer.created",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "equals": "Desk clerk"
+                  }
+                ]
+              },
+              {
+                "capture": "receipts",
+                "source_match": {
+                  "field": "_docID",
+                  "matches": "."
+                },
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "equals": "Desk clerk"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "fired",
+            "expect": [
+              {
+                "field": "lifecycle_state",
+                "equals": "completed"
+              },
+              {
+                "field": "trigger_id",
+                "equals": "workshop-receipt-trigger"
+              }
+            ],
+            "min_rows": 1,
+            "max_rows": 1
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}

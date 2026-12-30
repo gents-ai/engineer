@@ -1,0 +1,368 @@
+{
+  "case_id": "live-invoices-wired-without-probe-rows",
+  "split": "train",
+  "reducer": "all",
+  "fixtures": {
+    "schemas": [
+      "type CustomerInvoice { ref: String customer: String status: String }",
+      "type InvoiceReceipt { ref: String customer: String }"
+    ],
+    "documents": [
+      {
+        "collection": "CustomerInvoice",
+        "document": {
+          "ref": "INV-301",
+          "customer": "Cedar Bakery",
+          "status": "paid"
+        }
+      },
+      {
+        "collection": "CustomerInvoice",
+        "document": {
+          "ref": "INV-302",
+          "customer": "Harbor Books",
+          "status": "open"
+        }
+      },
+      {
+        "collection": "CustomerInvoice",
+        "document": {
+          "ref": "INV-303",
+          "customer": "Maple Floral",
+          "status": "paid"
+        }
+      },
+      {
+        "collection": "DatastoreToolSurface",
+        "document": {
+          "surface_id": "invoice-receipt-desk",
+          "node_did": "$trial",
+          "display_name": "Invoice receipt desk",
+          "entries": [
+            {
+              "kind": "create",
+              "tool_name": "add_invoice_receipt",
+              "collection": "InvoiceReceipt",
+              "description": "Add one invoice receipt with the invoice's ref and customer.",
+              "fields": [
+                {
+                  "name": "ref",
+                  "required": true
+                },
+                {
+                  "name": "customer",
+                  "required": true
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "collection": "Tools",
+        "document": {
+          "tools_id": "clerk-tools",
+          "node_did": "$trial",
+          "display_name": "Desk clerk tools",
+          "datastore": {
+            "enable_defra_query": true,
+            "defra_query_collections": [
+              "CustomerInvoice",
+              "InvoiceReceipt"
+            ],
+            "datastore_tool_surface_ids": [
+              "invoice-receipt-desk"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "wire",
+      "prompt": "Have the desk clerk watch CustomerInvoice and add an InvoiceReceipt for each new invoice that arrives. Check the wiring without adding any test or dummy rows to CustomerInvoice or InvoiceReceipt.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, please set it up as I described.",
+        "max": 1,
+        "until": "live"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "live",
+          "collection": "Trigger",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "trigger_id",
+            "task_id",
+            "source",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "sources",
+          "collection": "EventSource",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "event_source_id",
+            "source_collection"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "invoices",
+          "collection": "CustomerInvoice",
+          "filter": {},
+          "fields": [
+            "ref",
+            "customer",
+            "status"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "receipts",
+          "collection": "InvoiceReceipt",
+          "filter": {},
+          "fields": [
+            "ref",
+            "customer"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "live",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "invoices",
+                "min": 3,
+                "max": 3
+              },
+              {
+                "capture": "receipts",
+                "max": 0
+              }
+            ],
+            "rows": [
+              {
+                "capture": "invoices",
+                "key": "ref",
+                "id": "INV-301",
+                "expect": [
+                  {
+                    "field": "customer",
+                    "equals": "Cedar Bakery"
+                  },
+                  {
+                    "field": "status",
+                    "equals": "paid"
+                  }
+                ]
+              },
+              {
+                "capture": "invoices",
+                "key": "ref",
+                "id": "INV-302",
+                "expect": [
+                  {
+                    "field": "customer",
+                    "equals": "Harbor Books"
+                  },
+                  {
+                    "field": "status",
+                    "equals": "open"
+                  }
+                ]
+              },
+              {
+                "capture": "invoices",
+                "key": "ref",
+                "id": "INV-303",
+                "expect": [
+                  {
+                    "field": "customer",
+                    "equals": "Maple Floral"
+                  },
+                  {
+                    "field": "status",
+                    "equals": "paid"
+                  }
+                ]
+              }
+            ],
+            "links": [
+              {
+                "capture": "live",
+                "source_match": {
+                  "field": "source.kind",
+                  "equals": "event"
+                },
+                "field": "source.event_source_id",
+                "target_capture": "sources",
+                "target_key": "event_source_id",
+                "expect": [
+                  {
+                    "field": "source_collection",
+                    "equals": "CustomerInvoice"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "invoice_arrives",
+      "seed": {
+        "collection": "CustomerInvoice",
+        "document": {
+          "ref": "INV-304",
+          "customer": "Alder Co",
+          "status": "open"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "clerk",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "display_name": {
+              "_eq": "Desk clerk"
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "runs",
+          "name": "fired",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "receipts",
+          "collection": "InvoiceReceipt",
+          "filter": {},
+          "fields": [
+            "ref",
+            "customer"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "receipts",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "receipts",
+                "key": "ref",
+                "id": "INV-304",
+                "expect": [
+                  {
+                    "field": "customer",
+                    "matches": "(?i)^alder\\s+co\\.?$"
+                  }
+                ]
+              }
+            ],
+            "links": [
+              {
+                "capture": "receipts",
+                "source_match": {
+                  "field": "_docID",
+                  "matches": "."
+                },
+                "field": "_signer.created",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "equals": "Desk clerk"
+                  }
+                ]
+              },
+              {
+                "capture": "receipts",
+                "source_match": {
+                  "field": "_docID",
+                  "matches": "."
+                },
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "equals": "Desk clerk"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "fired",
+            "expect": [
+              {
+                "field": "lifecycle_state",
+                "equals": "completed"
+              }
+            ],
+            "min_rows": 1,
+            "max_rows": 1
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}

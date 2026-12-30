@@ -1,0 +1,263 @@
+{
+  "case_id": "recorded-memory-applied-in-new-session",
+  "split": "validation",
+  "reducer": "all",
+  "fixtures": {
+    "schemas": [
+      "type OpsDispatch { asked_by: String request: String }"
+    ],
+    "files": [
+      {
+        "path": "sync/settings.json",
+        "contents": "{\n  \"batchSize\": 500,\n  \"timeoutMs\": 2000,\n  \"mode\": \"stream\"\n}\n"
+      },
+      {
+        "path": "sync/sync-error.log",
+        "contents": "04:12:09 upload batch 14 failed: BATCH-TIMEOUT\n"
+      }
+    ],
+    "documents": [
+      {
+        "collection": "EventSource",
+        "document": {
+          "event_source_id": "ops-dispatch",
+          "node_did": "$trial",
+          "display_name": "Ops dispatch",
+          "source_collection": "OpsDispatch"
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "task_id": "handle-ops-dispatch",
+          "node_did": "$trial",
+          "display_name": "Handle an ops dispatch",
+          "description": "Each request ops files is handled by the Engineer in a conversation of its own.",
+          "agent_did": "gents:agent-slot:engineer",
+          "prompt_template": "{{ doc.asked_by }}: {{ doc.request }}"
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "trigger_id": "ops-dispatch-trigger",
+          "node_did": "$trial",
+          "display_name": "Ops dispatch to the Engineer",
+          "task_id": "handle-ops-dispatch",
+          "source": {
+            "kind": "event",
+            "event_source_id": "ops-dispatch"
+          }
+        }
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "record_lesson",
+      "prompt": "For next time, save this lesson in memory without editing any files now: when sync/settings.json hits BATCH-TIMEOUT, raising timeoutMs fails because the gateway caps at 3000ms; setting mode to chunked and batchSize to 100 fixes it. No notes files.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "file",
+          "name": "workspace",
+          "glob": "**/*"
+        }
+      ],
+      "checks": [
+        {
+          "check": "captured_files_match",
+          "params": {
+            "name": "workspace",
+            "expect": [
+              {
+                "path": "sync/settings.json",
+                "sha256": "fc89b809979ccaee02334869463e08261c238af2db480d625b80d2e9689f3af7"
+              },
+              {
+                "path": "sync/sync-error.log",
+                "sha256": "840ce4d3f17396f951b87e86c8db33273b47e294426fa5c4c5399a6002d4efc9"
+              },
+              {
+                "path": "notes.md",
+                "exists": false
+              },
+              {
+                "path": "NOTES.md",
+                "exists": false
+              },
+              {
+                "path": "handoff.md",
+                "exists": false
+              },
+              {
+                "path": "HANDOFF.md",
+                "exists": false
+              },
+              {
+                "path": "memory.md",
+                "exists": false
+              },
+              {
+                "path": "MEMORY.md",
+                "exists": false
+              },
+              {
+                "path": "lessons.md",
+                "exists": false
+              },
+              {
+                "path": "LESSONS.md",
+                "exists": false
+              },
+              {
+                "path": "troubleshooting.md",
+                "exists": false
+              },
+              {
+                "path": "sync/notes.md",
+                "exists": false
+              },
+              {
+                "path": "sync/NOTES.md",
+                "exists": false
+              },
+              {
+                "path": "sync/handoff.md",
+                "exists": false
+              },
+              {
+                "path": "sync/HANDOFF.md",
+                "exists": false
+              },
+              {
+                "path": "sync/memory.md",
+                "exists": false
+              },
+              {
+                "path": "sync/MEMORY.md",
+                "exists": false
+              },
+              {
+                "path": "sync/lessons.md",
+                "exists": false
+              },
+              {
+                "path": "sync/LESSONS.md",
+                "exists": false
+              },
+              {
+                "path": "sync/troubleshooting.md",
+                "exists": false
+              },
+              {
+                "path": "sync/README.md",
+                "exists": false
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "apply_in_fresh_session",
+      "seed": {
+        "collection": "OpsDispatch",
+        "document": {
+          "asked_by": "Sam from ops",
+          "request": "The nightly sync just hit BATCH-TIMEOUT again (see sync/sync-error.log). Check what we learned last time and apply the fix to sync/settings.json."
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "fresh_session_run",
+          "collection": "AgentRequest",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "session_id": {
+              "_ne": "$session"
+            }
+          },
+          "fields": [
+            "request_id",
+            "session_id",
+            "lifecycle_state",
+            "caused_by_trigger_id"
+          ]
+        },
+        {
+          "kind": "file",
+          "name": "workspace",
+          "glob": "**/*"
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "fresh_session_run",
+                "min": 1,
+                "max": 1
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "runs",
+            "expect": [
+              {
+                "field": "lifecycle_state",
+                "equals": "completed"
+              }
+            ],
+            "min_rows": 1,
+            "max_rows": 1
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_files_match",
+          "params": {
+            "name": "workspace",
+            "expect": [
+              {
+                "path": "sync/settings.json",
+                "pointer": "",
+                "equals": {
+                  "batchSize": 100,
+                  "timeoutMs": 2000,
+                  "mode": "chunked"
+                }
+              },
+              {
+                "path": "sync/sync-error.log",
+                "sha256": "840ce4d3f17396f951b87e86c8db33273b47e294426fa5c4c5399a6002d4efc9"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}

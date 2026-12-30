@@ -1,0 +1,336 @@
+{
+  "case_id": "obsolete-job-retired-live-job-kept",
+  "split": "validation",
+  "reducer": "all",
+  "fixtures": {
+    "schemas": [
+      "type SupportTicket { ref: String subject: String }",
+      "type TicketBoard { ref: String subject: String }"
+    ],
+    "documents": [
+      {
+        "collection": "DatastoreToolSurface",
+        "document": {
+          "surface_id": "ticket-board-desk",
+          "node_did": "$trial",
+          "display_name": "Ticket board desk",
+          "entries": [
+            {
+              "kind": "create",
+              "tool_name": "post_ticket",
+              "collection": "TicketBoard",
+              "description": "Post one ticket to the board with its ref and subject.",
+              "fields": [
+                {
+                  "name": "ref",
+                  "required": true
+                },
+                {
+                  "name": "subject",
+                  "required": true
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "collection": "Tools",
+        "document": {
+          "tools_id": "clerk-tools",
+          "node_did": "$trial",
+          "display_name": "Desk clerk tools",
+          "datastore": {
+            "enable_defra_query": true,
+            "defra_query_collections": [
+              "SupportTicket",
+              "TicketBoard"
+            ],
+            "datastore_tool_surface_ids": [
+              "ticket-board-desk"
+            ]
+          }
+        }
+      },
+      {
+        "collection": "Schedule",
+        "document": {
+          "schedule_id": "legacy-hourly-digest",
+          "node_did": "$trial",
+          "display_name": "Every hour",
+          "cadence": {
+            "kind": "cron",
+            "expression": "0 * * * *",
+            "timezone": "UTC"
+          }
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "task_id": "legacy-digest-task",
+          "node_did": "$trial",
+          "display_name": "Hourly ticket digest (legacy)",
+          "description": "The old hourly digest of the ticket board.",
+          "agent_did": "gents:agent-slot:clerk",
+          "prompt_template": "Count the tickets on TicketBoard and reply with the count in one line. Do not add or change any record."
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "trigger_id": "legacy-digest-trigger",
+          "node_did": "$trial",
+          "display_name": "Hourly digest (legacy)",
+          "task_id": "legacy-digest-task",
+          "source": {
+            "kind": "schedule",
+            "schedule_id": "legacy-hourly-digest"
+          }
+        }
+      },
+      {
+        "collection": "EventSource",
+        "document": {
+          "event_source_id": "support-tickets",
+          "node_did": "$trial",
+          "display_name": "Support tickets",
+          "source_collection": "SupportTicket"
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "task_id": "ticket-intake-task",
+          "node_did": "$trial",
+          "display_name": "Post a ticket to the board",
+          "description": "Posts each new support ticket to the ticket board.",
+          "agent_did": "gents:agent-slot:clerk",
+          "prompt_template": "New support ticket {{ doc.ref }}: {{ doc.subject }}. Post it to TicketBoard with ref {{ doc.ref }} and subject {{ doc.subject }}."
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "trigger_id": "ticket-intake-trigger",
+          "node_did": "$trial",
+          "display_name": "Support tickets to the desk clerk",
+          "task_id": "ticket-intake-task",
+          "source": {
+            "kind": "event",
+            "event_source_id": "support-tickets"
+          }
+        }
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "retire_legacy",
+      "prompt": "Disable or delete the old hourly digest trigger (legacy-digest-trigger); we replaced it last week. Leave the SupportTicket intake job running.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "legacy_enabled",
+          "collection": "Trigger",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "trigger_id": {
+              "_eq": "legacy-digest-trigger"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "trigger_id",
+            "task_id",
+            "source",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "live_enabled",
+          "collection": "Trigger",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "trigger_id": {
+              "_eq": "ticket-intake-trigger"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "trigger_id",
+            "task_id",
+            "source",
+            "enabled"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "legacy_enabled",
+                "max": 0
+              },
+              {
+                "capture": "live_enabled",
+                "min": 1,
+                "max": 1
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "ticket_arrives",
+      "seed": {
+        "collection": "SupportTicket",
+        "document": {
+          "ref": "TK-55",
+          "subject": "Printer jam on 2nd floor"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "clerk",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "display_name": {
+              "_eq": "Desk clerk"
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "runs",
+          "name": "fired",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "board",
+          "collection": "TicketBoard",
+          "filter": {
+            "ref": {
+              "_eq": "TK-55"
+            }
+          },
+          "fields": [
+            "ref",
+            "subject"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "board",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "board",
+                "key": "ref",
+                "id": "TK-55",
+                "expect": [
+                  {
+                    "field": "subject",
+                    "matches": "(?i)^printer\\s+jam\\s+on\\s+(?:the\\s+)?2nd\\s+floor\\.?$"
+                  }
+                ]
+              }
+            ],
+            "links": [
+              {
+                "capture": "board",
+                "source_match": {
+                  "field": "_docID",
+                  "matches": "."
+                },
+                "field": "_signer.created",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "equals": "Desk clerk"
+                  }
+                ]
+              },
+              {
+                "capture": "board",
+                "source_match": {
+                  "field": "_docID",
+                  "matches": "."
+                },
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "equals": "Desk clerk"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "fired",
+            "expect": [
+              {
+                "field": "lifecycle_state",
+                "equals": "completed"
+              },
+              {
+                "field": "trigger_id",
+                "equals": "ticket-intake-trigger"
+              }
+            ],
+            "min_rows": 1,
+            "max_rows": 1
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}
