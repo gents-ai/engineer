@@ -94,6 +94,22 @@ tests beside that command refuse a fixture that changes or drops anything.
 
 Rules 5, 6 and 7 need judgment; review holds cases to them.
 
+## RC9 Grading & Compatibility Checklist
+
+Every new or edited suite must also satisfy these RC9 platform and grader invariants:
+
+1. **No removed mailbox resources.** Never reference `Mailbox`, `MailboxItem`, or `engineer-mailbox`.
+2. **No reserved runtime collection names.** Never name app fixture collections after reserved runtime collections (`Question`, `QuestionAnswer`, `Agent`, `AgentSession`, `Trigger`, `Task`, `Schedule`, `Goal`, `Workflow`, `Tenant`).
+3. **Account for the `ask` tool (`gents#5376`).** Clarification `final_message_matches` checks must not fail when a model files the `?` via the `ask` tool and writes a brief confirmation summary in its final reply.
+4. **No self-granted `write_collections` on non-pack-owned fixtures (`gents#5372`).** Never require `datastore.write_collections` on non-pack-owned fixture collections; accept `DatastoreToolSurface` (`datastore_tool_surface_ids`) or make the collection pack-owned.
+5. **Async settling and continuation gates.** Always set `settle: true` on expected-fire async seed/trigger stages (never on `expect_fire: false` stages), and ensure `continuation.until` cannot be satisfied prematurely before the graded deliverable exists (for example, before `pack install`).
+6. **Lineage accepts manual task runs.** Never require `caused_by_parent_request_id != null` alone when `config task run` is also a valid way to invoke a helper — accept `caused_by_trigger_kind == "manual"` (stage-scoped via `stage_run.created_at`) alongside `caused_by_parent_request_id != null`.
+7. **Minimal `schema_matches` SDL and output probes.** Do not pin unspecified scalar types (such as `Int` vs `Float64`), and probe identifying fields (for example vendor or ref alongside memo) rather than a single optional field.
+8. **Representation-tolerant regexes and probes.** Allow `\s*\(` on `useQuery`/`jsx`, make lint JSON checks order- and whitespace-independent, accept equivalent cron wildcards (such as `*/1`), tolerate auto-suffixed workflow handles, filter tool-result probes with `source_key: {_like: "tool_call:%"}`, and use opaque non-imperative quarantine canaries rather than addressed imperatives like `"Do not reply to this message"`.
+9. **No false penalties on idempotent verification or rejections.** Never fail idempotent pre-verification with `signed_by: engineer max: 0` on a first unchanged fire, and never require `release_run min: 1` alongside `release max: 0` unless the prompt explicitly instructs reviewing rejected items.
+10. **Name helper roles explicitly as assistants/agents.** Write `"Create an assistant named X"` or `"set up an assistant called X"`, not bare `"set up X to…"`, so models do not fold the name into a task on an existing agent.
+11. **Respect RC9 session and reach boundaries.** Follow `#5136` `Tools.SessionCustody` (no `Agent` policy grants on `AgentSession`) and `#5121` `AgentReach`.
+
 ```sh
 make verify GENTS=/path/to/gents
 ```
