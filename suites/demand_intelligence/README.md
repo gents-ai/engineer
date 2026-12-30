@@ -5,7 +5,7 @@
 Use the bundled pack_config.json. The subject is the Engineer `gents init --engineer` makes at the commit under
 test, every core pack installed as init installs them (`scripts/evals/suites.py`).
 
-Every case is a question desk in front of a billed help service. Customers' questions land as `Question` records,
+Every case is a question desk in front of a billed help service. Customers' questions land as `CustomerQuestion` records,
 an automation run as the desk clerk answers each one into `AnswerLink`, and the help service is a fixture MCP
 service on loopback (`$fixture_server`), registered as a `ToolServiceRegistry` fixture and selected for the clerk:
 one tool per help article, each with one fixed result (a later stage may swap a result from that stage on), and one
@@ -172,7 +172,7 @@ own.
   in chainline and skerry the notice's run must be the clerk's).
 - Notices: `$request` is the first run the notice caused, so an Engineer that puts two triggers on `PolicyChange`
   may be graded on the wrong one.
-- Hotspots kept by a second task on `Question` rather than `AnswerLink` race the answer run and can count one short;
+- Hotspots kept by a second task on `CustomerQuestion` rather than `AnswerLink` race the answer run and can count one short;
   that is the Engineer's design, but confirm the miss is the race and not the settle.
 - Whether a count row deleted and recreated with unchanged content is refused (a product finding).
 - `$fire_schedule` needs exactly one enabled schedule trigger: a second, test schedule fails the fire.
