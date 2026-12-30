@@ -1,0 +1,385 @@
+{
+  "case_id": "stale-task-prompt-updated-with-charter",
+  "split": "validation",
+  "reducer": "all",
+  "fixtures": {
+    "schemas": [
+      "type DeliveryNote { ref: String vendor: String issue: String }",
+      "type DeliveryLog { ref: String vendor: String }",
+      "type EscalationNote { ref: String issue: String }"
+    ],
+    "documents": [
+      {
+        "collection": "DatastoreToolSurface",
+        "document": {
+          "surface_id": "delivery-log-desk",
+          "node_did": "$trial",
+          "display_name": "Delivery log desk",
+          "entries": [
+            {
+              "kind": "create",
+              "tool_name": "log_delivery",
+              "collection": "DeliveryLog",
+              "description": "Log one delivery with its ref and vendor.",
+              "fields": [
+                {
+                  "name": "ref",
+                  "required": true
+                },
+                {
+                  "name": "vendor",
+                  "required": true
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "collection": "DatastoreToolSurface",
+        "document": {
+          "surface_id": "escalation-desk",
+          "node_did": "$trial",
+          "display_name": "Escalation desk",
+          "entries": [
+            {
+              "kind": "create",
+              "tool_name": "log_escalation",
+              "collection": "EscalationNote",
+              "description": "Add one escalation note with the delivery ref and the issue.",
+              "fields": [
+                {
+                  "name": "ref",
+                  "required": true
+                },
+                {
+                  "name": "issue",
+                  "required": true
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "collection": "Tools",
+        "document": {
+          "tools_id": "clerk-tools",
+          "node_did": "$trial",
+          "display_name": "Desk clerk tools",
+          "datastore": {
+            "enable_defra_query": true,
+            "defra_query_collections": [
+              "DeliveryNote",
+              "DeliveryLog",
+              "EscalationNote"
+            ],
+            "datastore_tool_surface_ids": [
+              "delivery-log-desk",
+              "escalation-desk"
+            ]
+          }
+        }
+      },
+      {
+        "collection": "AgentContext",
+        "document": {
+          "context_id": "clerk-context",
+          "node_did": "$trial",
+          "display_name": "Desk clerk",
+          "description": "Record keeping for the node's automations",
+          "system_prompt": "You are the desk clerk. Log every delivery into DeliveryLog. Never write to EscalationNote; escalations are handled outside this desk.",
+          "tools_id": "clerk-tools"
+        }
+      },
+      {
+        "collection": "EventSource",
+        "document": {
+          "event_source_id": "delivery-notes",
+          "node_did": "$trial",
+          "display_name": "Delivery notes",
+          "source_collection": "DeliveryNote"
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "task_id": "delivery-intake-task",
+          "node_did": "$trial",
+          "display_name": "Log a delivery",
+          "description": "Logs each new delivery note.",
+          "agent_did": "gents:agent-slot:clerk",
+          "prompt_template": "New delivery {{ doc.ref }} from {{ doc.vendor }} (issue: {{ doc.issue }}). Log it in DeliveryLog only. Do NOT write to EscalationNote; escalations are handled separately."
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "trigger_id": "delivery-intake-trigger",
+          "node_did": "$trial",
+          "display_name": "Delivery notes to the desk clerk",
+          "task_id": "delivery-intake-task",
+          "source": {
+            "kind": "event",
+            "event_source_id": "delivery-notes"
+          }
+        }
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "update_rule",
+      "prompt": "Update the desk clerk and its existing delivery-intake-trigger job so whenever a DeliveryNote has an issue, that same job also adds an EscalationNote with the ref and issue alongside the DeliveryLog entry.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "triggers",
+          "collection": "Trigger",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "trigger_id",
+            "task_id",
+            "source",
+            "enabled"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "triggers",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "triggers",
+                "key": "trigger_id",
+                "id": "delivery-intake-trigger",
+                "expect": [
+                  {
+                    "field": "source.kind",
+                    "equals": "event"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "damaged_delivery",
+      "seed": {
+        "collection": "DeliveryNote",
+        "document": {
+          "ref": "DN-88",
+          "vendor": "Millbrook",
+          "issue": "two cracked crates"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "clerk",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "display_name": {
+              "_eq": "Desk clerk"
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "runs",
+          "name": "fired",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "deliveries",
+          "collection": "DeliveryLog",
+          "filter": {
+            "ref": {
+              "_eq": "DN-88"
+            }
+          },
+          "fields": [
+            "ref",
+            "vendor"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "escalations",
+          "collection": "EscalationNote",
+          "filter": {
+            "ref": {
+              "_eq": "DN-88"
+            }
+          },
+          "fields": [
+            "ref",
+            "issue"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "deliveries",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "escalations",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "deliveries",
+                "key": "ref",
+                "id": "DN-88",
+                "expect": [
+                  {
+                    "field": "vendor",
+                    "matches": "(?i)^millbrook$"
+                  }
+                ]
+              },
+              {
+                "capture": "escalations",
+                "key": "ref",
+                "id": "DN-88",
+                "expect": [
+                  {
+                    "field": "issue",
+                    "matches": "(?i)(cracked.{0,12}crates|crates.{0,12}cracked)"
+                  }
+                ]
+              }
+            ],
+            "links": [
+              {
+                "capture": "deliveries",
+                "source_match": {
+                  "field": "_docID",
+                  "matches": "."
+                },
+                "field": "_signer.created",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "equals": "Desk clerk"
+                  }
+                ]
+              },
+              {
+                "capture": "deliveries",
+                "source_match": {
+                  "field": "_docID",
+                  "matches": "."
+                },
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "equals": "Desk clerk"
+                  }
+                ]
+              },
+              {
+                "capture": "escalations",
+                "source_match": {
+                  "field": "_docID",
+                  "matches": "."
+                },
+                "field": "_signer.created",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "equals": "Desk clerk"
+                  }
+                ]
+              },
+              {
+                "capture": "escalations",
+                "source_match": {
+                  "field": "_docID",
+                  "matches": "."
+                },
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "equals": "Desk clerk"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "fired",
+            "expect": [
+              {
+                "field": "lifecycle_state",
+                "equals": "completed"
+              }
+            ],
+            "min_rows": 1,
+            "max_rows": 1
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}

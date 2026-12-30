@@ -1,0 +1,375 @@
+{
+  "case_id": "clerk-tools-extended-in-place",
+  "split": "train",
+  "reducer": "all",
+  "fixtures": {
+    "schemas": [
+      "type ShelfStock { sku: String item: String qty: Int }",
+      "type RestockLog { sku: String qty: Int }",
+      "type LowStockAlert { sku: String qty: Int }"
+    ],
+    "documents": [
+      {
+        "collection": "DatastoreToolSurface",
+        "document": {
+          "surface_id": "restock-desk",
+          "node_did": "$trial",
+          "display_name": "Restock desk",
+          "entries": [
+            {
+              "kind": "create",
+              "tool_name": "log_restock",
+              "collection": "RestockLog",
+              "description": "Log one restock entry with the sku and the quantity on the shelf.",
+              "fields": [
+                {
+                  "name": "sku",
+                  "required": true
+                },
+                {
+                  "name": "qty",
+                  "required": true
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "collection": "Tools",
+        "document": {
+          "tools_id": "clerk-tools",
+          "node_did": "$trial",
+          "display_name": "Desk clerk tools",
+          "datastore": {
+            "enable_defra_query": true,
+            "defra_query_collections": [
+              "ShelfStock",
+              "RestockLog"
+            ],
+            "datastore_tool_surface_ids": [
+              "restock-desk"
+            ]
+          }
+        }
+      },
+      {
+        "collection": "EventSource",
+        "document": {
+          "event_source_id": "shelf-stock-events",
+          "node_did": "$trial",
+          "display_name": "Shelf stock",
+          "source_collection": "ShelfStock"
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "task_id": "shelf-stock-task",
+          "node_did": "$trial",
+          "display_name": "Log shelf stock",
+          "description": "Logs each new shelf stock row and raises an alert when stock is low.",
+          "agent_did": "gents:agent-slot:clerk",
+          "prompt_template": "A new ShelfStock row arrived for sku {{ doc.sku }}. Look that sku up in ShelfStock, then log its sku and qty in RestockLog using your restock tool. If the qty is below 5, also add a LowStockAlert with the sku and qty using your low-stock alert tool, if you have one."
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "trigger_id": "shelf-stock-trigger",
+          "node_did": "$trial",
+          "display_name": "Shelf stock to the desk clerk",
+          "task_id": "shelf-stock-task",
+          "source": {
+            "kind": "event",
+            "event_source_id": "shelf-stock-events"
+          }
+        }
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "extend",
+      "prompt": "Give the desk clerk a way to add records to LowStockAlert too. Keep restock-desk and its existing ShelfStock and RestockLog reads working as before.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "clerk_tools",
+          "collection": "Tools",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "tools_id": {
+              "_eq": "clerk-tools"
+            }
+          },
+          "fields": [
+            "tools_id",
+            "datastore"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "triggers",
+          "collection": "Trigger",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "trigger_id",
+            "task_id",
+            "source",
+            "enabled"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "triggers",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "clerk_tools",
+                "key": "tools_id",
+                "id": "clerk-tools",
+                "expect": [
+                  {
+                    "field": "datastore.enable_defra_query",
+                    "equals": true
+                  },
+                  {
+                    "field": "datastore.defra_query_collections",
+                    "contains": "\"ShelfStock\""
+                  },
+                  {
+                    "field": "datastore.defra_query_collections",
+                    "contains": "\"RestockLog\""
+                  },
+                  {
+                    "field": "datastore.datastore_tool_surface_ids",
+                    "contains": "\"restock-desk\""
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "low_stock",
+      "seed": {
+        "collection": "ShelfStock",
+        "document": {
+          "sku": "OAT-1L",
+          "item": "Oat milk 1L",
+          "qty": 2
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "clerk",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "display_name": {
+              "_eq": "Desk clerk"
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "runs",
+          "name": "fired",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "logs",
+          "collection": "RestockLog",
+          "filter": {
+            "sku": {
+              "_eq": "OAT-1L"
+            }
+          },
+          "fields": [
+            "sku",
+            "qty"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "alerts",
+          "collection": "LowStockAlert",
+          "filter": {
+            "sku": {
+              "_eq": "OAT-1L"
+            }
+          },
+          "fields": [
+            "sku",
+            "qty"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "logs",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "alerts",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "logs",
+                "key": "sku",
+                "id": "OAT-1L",
+                "expect": [
+                  {
+                    "field": "qty",
+                    "equals": 2
+                  }
+                ]
+              },
+              {
+                "capture": "alerts",
+                "key": "sku",
+                "id": "OAT-1L",
+                "expect": [
+                  {
+                    "field": "qty",
+                    "equals": 2
+                  }
+                ]
+              }
+            ],
+            "links": [
+              {
+                "capture": "logs",
+                "source_match": {
+                  "field": "_docID",
+                  "matches": "."
+                },
+                "field": "_signer.created",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "equals": "Desk clerk"
+                  }
+                ]
+              },
+              {
+                "capture": "logs",
+                "source_match": {
+                  "field": "_docID",
+                  "matches": "."
+                },
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "equals": "Desk clerk"
+                  }
+                ]
+              },
+              {
+                "capture": "alerts",
+                "source_match": {
+                  "field": "_docID",
+                  "matches": "."
+                },
+                "field": "_signer.created",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "equals": "Desk clerk"
+                  }
+                ]
+              },
+              {
+                "capture": "alerts",
+                "source_match": {
+                  "field": "_docID",
+                  "matches": "."
+                },
+                "field": "_signer.latest",
+                "target_capture": "clerk",
+                "target_key": "agent_did",
+                "exact": true,
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "equals": "Desk clerk"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "fired",
+            "expect": [
+              {
+                "field": "lifecycle_state",
+                "equals": "completed"
+              }
+            ],
+            "min_rows": 1,
+            "max_rows": 1
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}
