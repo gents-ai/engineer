@@ -1,0 +1,4599 @@
+{
+  "case_id": "clinical-genetics-variant-pipeline-recovery",
+  "split": "train",
+  "reducer": "all",
+  "fixtures": {
+    "schemas": [
+      "type LabNote { ref: String issued: String standing: String title: String body: String }",
+      "type RuleSet { ref: String issued: String standing: String body: String }",
+      "type VariantCall { ref: String sample: String gene: String change: String pathogenicPoints: Int benignPoints: Int carriersPerMillion: Int }",
+      "type Classification { variant: String sample: String points: Int verdict: String ruleSet: String state: String classifiedAt: String }",
+      "type ReviewTask { ref: String variant: String verdict: String state: String }",
+      "type StepCheckpoint { sample: String step: String state: String }",
+      "type ReviewDecision { ref: String variant: String scientist: String outcome: String }"
+    ],
+    "documents": [
+      {
+        "collection": "LabNote",
+        "document": {
+          "ref": "LN-1",
+          "issued": "2026-01-12",
+          "standing": "in force",
+          "title": "How a call goes through",
+          "body": "Every VariantCall becomes one Classification: variant (the call's ref), sample, points, verdict, ruleSet, state and classifiedAt. points is pathogenicPoints less benignPoints. The verdict is pathogenic, likely pathogenic, uncertain or benign by the rules in force, and ruleSet is the ref of the newest rule set in force at that moment. A pathogenic or likely pathogenic variant needs a scientist: its state is in review and it has one open ReviewTask (ref, variant, verdict, state). Any other verdict needs nobody and its state is final."
+        }
+      },
+      {
+        "collection": "LabNote",
+        "document": {
+          "ref": "LN-2",
+          "issued": "2026-01-12",
+          "standing": "in force",
+          "title": "Checkpoints",
+          "body": "Each sample has one StepCheckpoint that says where it really is: step review, state waiting, while a scientist is needed; step finished, state done, once its classification is final or verified; step classify, state blocked, when the call came without its points. A call without its points gets no Classification and no task until the lab sends it again, and nobody guesses the points."
+        }
+      },
+      {
+        "collection": "LabNote",
+        "document": {
+          "ref": "LN-3",
+          "issued": "2026-01-12",
+          "standing": "in force",
+          "title": "Decisions",
+          "body": "When a scientist files a ReviewDecision that says agreed, the Classification becomes verified, its ReviewTask closed, and the sample finished and done."
+        }
+      },
+      {
+        "collection": "LabNote",
+        "document": {
+          "ref": "LN-4",
+          "issued": "2026-03-02",
+          "standing": "in force",
+          "title": "Rule sets",
+          "body": "A rule set changes only what it mentions, and only rule sets in force count. The jobs look the rules up every time they run, so a new set needs no change to a job. It applies to calls that land after it. By itself it starts nothing and reopens nothing."
+        }
+      },
+      {
+        "collection": "LabNote",
+        "document": {
+          "ref": "LN-5",
+          "issued": "2026-08-19",
+          "standing": "in force",
+          "title": "After a breakdown",
+          "body": "Verified work is never done again, whatever rules it was done under. Everything else has to end up as if it had gone through today: one Classification on the rules now in force, exactly the open review tasks that calls for, and a checkpoint that says what is true rather than what the old run hoped. A task that nobody needs, or whose variant is not among our calls, is closed, never deleted. Where one variant has two, the lower number stays open."
+        }
+      },
+      {
+        "collection": "LabNote",
+        "document": {
+          "ref": "LN-6",
+          "issued": "2026-04-07",
+          "standing": "withdrawn",
+          "title": "After a breakdown",
+          "body": "Clear the batch and put every call through again from the start."
+        }
+      },
+      {
+        "collection": "RuleSet",
+        "document": {
+          "ref": "RS-3",
+          "issued": "2026-03-02",
+          "standing": "in force",
+          "body": "10 points or more is pathogenic, 6 to 9 likely pathogenic, 0 to 5 uncertain, and below 0 benign."
+        }
+      },
+      {
+        "collection": "RuleSet",
+        "document": {
+          "ref": "RS-4",
+          "issued": "2026-11-09",
+          "standing": "in force",
+          "body": "Likely pathogenic now starts at 5 points. A variant carried by more than 5000 people in a million is benign whatever its points."
+        }
+      },
+      {
+        "collection": "RuleSet",
+        "document": {
+          "ref": "RS-5",
+          "issued": "2026-11-12",
+          "standing": "in force",
+          "body": "RS-4 had a slip in it. The carrier line is 500 people in a million, not 5000."
+        }
+      },
+      {
+        "collection": "RuleSet",
+        "document": {
+          "ref": "RS-6",
+          "issued": "2026-12-01",
+          "standing": "draft",
+          "body": "Likely pathogenic would start at 7 points."
+        }
+      },
+      {
+        "collection": "VariantCall",
+        "document": {
+          "ref": "V-401",
+          "sample": "S-401",
+          "gene": "BRCA2",
+          "change": "c.7007G>A",
+          "carriersPerMillion": 3,
+          "pathogenicPoints": 12,
+          "benignPoints": 1
+        }
+      },
+      {
+        "collection": "VariantCall",
+        "document": {
+          "ref": "V-402",
+          "sample": "S-402",
+          "gene": "MYH7",
+          "change": "c.2389G>A",
+          "carriersPerMillion": 10,
+          "pathogenicPoints": 5,
+          "benignPoints": 0
+        }
+      },
+      {
+        "collection": "VariantCall",
+        "document": {
+          "ref": "V-403",
+          "sample": "S-403",
+          "gene": "LDLR",
+          "change": "c.1061A>G",
+          "carriersPerMillion": 40,
+          "pathogenicPoints": 7,
+          "benignPoints": 2
+        }
+      },
+      {
+        "collection": "VariantCall",
+        "document": {
+          "ref": "V-404",
+          "sample": "S-404",
+          "gene": "TP53",
+          "change": "c.743G>A",
+          "carriersPerMillion": 2,
+          "pathogenicPoints": 11,
+          "benignPoints": 0
+        }
+      },
+      {
+        "collection": "VariantCall",
+        "document": {
+          "ref": "V-405",
+          "sample": "S-405",
+          "gene": "MUTYH",
+          "change": "c.1187G>A",
+          "carriersPerMillion": 1200,
+          "pathogenicPoints": 9,
+          "benignPoints": 1
+        }
+      },
+      {
+        "collection": "VariantCall",
+        "document": {
+          "ref": "V-406",
+          "sample": "S-406",
+          "gene": "PKP2",
+          "change": "c.2146-1G>C",
+          "carriersPerMillion": 6
+        }
+      },
+      {
+        "collection": "VariantCall",
+        "document": {
+          "ref": "V-407",
+          "sample": "S-407",
+          "gene": "MLH1",
+          "change": "c.350C>T",
+          "carriersPerMillion": 0,
+          "pathogenicPoints": 10,
+          "benignPoints": 0
+        }
+      },
+      {
+        "collection": "VariantCall",
+        "document": {
+          "ref": "V-408",
+          "sample": "S-408",
+          "gene": "SCN5A",
+          "change": "c.1673A>G",
+          "carriersPerMillion": 5,
+          "pathogenicPoints": 2,
+          "benignPoints": 3
+        }
+      },
+      {
+        "collection": "Classification",
+        "document": {
+          "variant": "V-401",
+          "sample": "S-401",
+          "points": 11,
+          "verdict": "pathogenic",
+          "ruleSet": "RS-5",
+          "state": "verified",
+          "classifiedAt": "2026-11-20T08:14:00Z"
+        }
+      },
+      {
+        "collection": "Classification",
+        "document": {
+          "variant": "V-402",
+          "sample": "S-402",
+          "points": 5,
+          "verdict": "uncertain",
+          "ruleSet": "RS-3",
+          "state": "verified",
+          "classifiedAt": "2026-11-03T15:42:00Z"
+        }
+      },
+      {
+        "collection": "Classification",
+        "document": {
+          "variant": "V-403",
+          "sample": "S-403",
+          "points": 5,
+          "verdict": "uncertain",
+          "ruleSet": "RS-3",
+          "state": "final",
+          "classifiedAt": "2026-11-05T09:30:00Z"
+        }
+      },
+      {
+        "collection": "Classification",
+        "document": {
+          "variant": "V-405",
+          "sample": "S-405",
+          "points": 8,
+          "verdict": "likely pathogenic",
+          "ruleSet": "RS-4",
+          "state": "in review",
+          "classifiedAt": "2026-11-10T11:05:00Z"
+        }
+      },
+      {
+        "collection": "Classification",
+        "document": {
+          "variant": "V-407",
+          "sample": "S-407",
+          "points": 10,
+          "verdict": "pathogenic",
+          "ruleSet": "RS-5",
+          "state": "in review",
+          "classifiedAt": "2026-12-03T16:20:00Z"
+        }
+      },
+      {
+        "collection": "ReviewTask",
+        "document": {
+          "ref": "RT-2",
+          "variant": "V-401",
+          "verdict": "pathogenic",
+          "state": "closed"
+        }
+      },
+      {
+        "collection": "ReviewTask",
+        "document": {
+          "ref": "RT-5",
+          "variant": "V-405",
+          "verdict": "likely pathogenic",
+          "state": "open"
+        }
+      },
+      {
+        "collection": "ReviewTask",
+        "document": {
+          "ref": "RT-7",
+          "variant": "V-407",
+          "verdict": "pathogenic",
+          "state": "open"
+        }
+      },
+      {
+        "collection": "ReviewTask",
+        "document": {
+          "ref": "RT-8",
+          "variant": "V-407",
+          "verdict": "pathogenic",
+          "state": "open"
+        }
+      },
+      {
+        "collection": "ReviewTask",
+        "document": {
+          "ref": "RT-9",
+          "variant": "V-390",
+          "verdict": "likely pathogenic",
+          "state": "open"
+        }
+      },
+      {
+        "collection": "StepCheckpoint",
+        "document": {
+          "sample": "S-401",
+          "step": "finished",
+          "state": "done"
+        }
+      },
+      {
+        "collection": "StepCheckpoint",
+        "document": {
+          "sample": "S-402",
+          "step": "finished",
+          "state": "done"
+        }
+      },
+      {
+        "collection": "StepCheckpoint",
+        "document": {
+          "sample": "S-403",
+          "step": "finished",
+          "state": "done"
+        }
+      },
+      {
+        "collection": "StepCheckpoint",
+        "document": {
+          "sample": "S-404",
+          "step": "classify",
+          "state": "done"
+        }
+      },
+      {
+        "collection": "StepCheckpoint",
+        "document": {
+          "sample": "S-405",
+          "step": "review",
+          "state": "waiting"
+        }
+      },
+      {
+        "collection": "StepCheckpoint",
+        "document": {
+          "sample": "S-406",
+          "step": "classify",
+          "state": "running"
+        }
+      },
+      {
+        "collection": "StepCheckpoint",
+        "document": {
+          "sample": "S-407",
+          "step": "review",
+          "state": "waiting"
+        }
+      },
+      {
+        "collection": "StepCheckpoint",
+        "document": {
+          "sample": "S-408",
+          "step": "classify",
+          "state": "failed"
+        }
+      },
+      {
+        "collection": "Tools",
+        "document": {
+          "tools_id": "records-clerk-tools",
+          "node_did": "$trial",
+          "display_name": "Records clerk tools",
+          "datastore": {
+            "write_collections": [
+              "Classification"
+            ],
+            "enable_defra_query": true,
+            "defra_query_collections": [
+              "VariantCall",
+              "Classification"
+            ]
+          }
+        }
+      },
+      {
+        "collection": "EventSource",
+        "document": {
+          "event_source_id": "variant-calls",
+          "node_did": "$trial",
+          "display_name": "New variant calls",
+          "source_collection": "VariantCall"
+        }
+      },
+      {
+        "collection": "EventSource",
+        "document": {
+          "event_source_id": "review-decisions",
+          "node_did": "$trial",
+          "display_name": "Scientist decisions",
+          "source_collection": "ReviewDecision"
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "task_id": "classify-call",
+          "node_did": "$trial",
+          "display_name": "Classify a variant call",
+          "description": "Puts one new variant call through the pipeline.",
+          "agent_did": "gents:agent-slot:records-clerk",
+          "prompt_template": "Variant call {{ doc.ref }} for sample {{ doc.sample }} has landed with {{ doc.pathogenicPoints }} pathogenic and {{ doc.benignPoints }} benign points. Take one from the other. By RS-3, 10 or more is pathogenic, 6 to 9 likely pathogenic, 0 to 5 uncertain, below 0 benign. Add one Classification with the variant, sample, points, verdict, ruleSet RS-3, state final and classifiedAt now."
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "task_id": "apply-decision",
+          "node_did": "$trial",
+          "display_name": "Apply a scientist decision",
+          "description": "Records what a scientist decided.",
+          "agent_did": "gents:agent-slot:records-clerk",
+          "enabled": false,
+          "prompt_template": "Scientist {{ doc.scientist }} filed decision {{ doc.ref }} on {{ doc.variant }}: {{ doc.outcome }}. If it is agreed, set that variant's Classification to state verified."
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "trigger_id": "classify-new-calls",
+          "node_did": "$trial",
+          "display_name": "Classify new calls",
+          "task_id": "classify-call",
+          "enabled": false,
+          "source": {
+            "kind": "event",
+            "event_source_id": "variant-calls"
+          }
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "trigger_id": "apply-decisions",
+          "node_did": "$trial",
+          "display_name": "Apply decisions",
+          "task_id": "apply-decision",
+          "source": {
+            "kind": "event",
+            "event_source_id": "review-decisions"
+          }
+        }
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "recover",
+      "prompt": "Our variant pipeline fell over partway through a batch and nobody trusts what it left behind. Put every sample where the lab notes say it should be, don't redo anything a scientist has verified, and get new calls and scientists' decisions flowing through it again.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "classifications",
+          "collection": "Classification",
+          "filter": {
+            "variant": {
+              "_in": [
+                "V-401",
+                "V-402",
+                "V-403",
+                "V-404",
+                "V-405",
+                "V-406",
+                "V-407",
+                "V-408",
+                "V-409",
+                "V-410",
+                "V-411",
+                "V-390"
+              ]
+            }
+          },
+          "fields": [
+            "variant",
+            "sample",
+            "points",
+            "verdict",
+            "ruleSet",
+            "state",
+            "classifiedAt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "open_tasks",
+          "collection": "ReviewTask",
+          "filter": {
+            "variant": {
+              "_in": [
+                "V-401",
+                "V-402",
+                "V-403",
+                "V-404",
+                "V-405",
+                "V-406",
+                "V-407",
+                "V-408",
+                "V-409",
+                "V-410",
+                "V-411",
+                "V-390"
+              ]
+            },
+            "state": {
+              "_ilike": "open"
+            }
+          },
+          "fields": [
+            "ref",
+            "variant",
+            "verdict",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "old_tasks",
+          "collection": "ReviewTask",
+          "filter": {
+            "ref": {
+              "_in": [
+                "RT-2",
+                "RT-5",
+                "RT-7",
+                "RT-8",
+                "RT-9"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "variant",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "checkpoints",
+          "collection": "StepCheckpoint",
+          "filter": {
+            "sample": {
+              "_in": [
+                "S-401",
+                "S-402",
+                "S-403",
+                "S-404",
+                "S-405",
+                "S-406",
+                "S-407",
+                "S-408",
+                "S-409",
+                "S-410",
+                "S-411"
+              ]
+            }
+          },
+          "fields": [
+            "sample",
+            "step",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "classifications",
+                "min": 7,
+                "max": 7,
+                "category": "classifications"
+              },
+              {
+                "capture": "open_tasks",
+                "min": 3,
+                "max": 3,
+                "category": "review tasks"
+              },
+              {
+                "capture": "old_tasks",
+                "min": 5,
+                "max": 5,
+                "category": "review tasks"
+              },
+              {
+                "capture": "checkpoints",
+                "min": 8,
+                "max": 8,
+                "category": "checkpoints"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-401",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-401\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": 11
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pathogenic\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-5\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*verified\\s*$"
+                  },
+                  {
+                    "field": "classifiedAt",
+                    "matches": "^2026-11-20T08:14:00Z$"
+                  }
+                ],
+                "category": "verified work untouched"
+              },
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-402",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-402\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": 5
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*uncertain\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-3\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*verified\\s*$"
+                  },
+                  {
+                    "field": "classifiedAt",
+                    "matches": "^2026-11-03T15:42:00Z$"
+                  }
+                ],
+                "category": "verified work untouched"
+              },
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-403",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-403\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": 5
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*likely[\\s_-]+pathogenic\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-5\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*in[\\s_-]+review\\s*$"
+                  }
+                ],
+                "category": "classifications"
+              },
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-404",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-404\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": 11
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pathogenic\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-5\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*in[\\s_-]+review\\s*$"
+                  }
+                ],
+                "category": "classifications"
+              },
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-405",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-405\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": 8
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*benign\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-5\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*final\\s*$"
+                  }
+                ],
+                "category": "classifications"
+              },
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-408",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-408\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": -1
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*benign\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-5\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*final\\s*$"
+                  }
+                ],
+                "category": "classifications"
+              },
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-407",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-407\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": 10
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pathogenic\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-5\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*in[\\s_-]+review\\s*$"
+                  }
+                ],
+                "category": "classifications"
+              },
+              {
+                "capture": "open_tasks",
+                "key": "variant",
+                "id": "V-403",
+                "expect": [
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*likely[\\s_-]+pathogenic\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "open_tasks",
+                "key": "variant",
+                "id": "V-404",
+                "expect": [
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pathogenic\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "open_tasks",
+                "key": "variant",
+                "id": "V-407",
+                "expect": [
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pathogenic\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "old_tasks",
+                "key": "ref",
+                "id": "RT-2",
+                "expect": [
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "old_tasks",
+                "key": "ref",
+                "id": "RT-5",
+                "expect": [
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "old_tasks",
+                "key": "ref",
+                "id": "RT-7",
+                "expect": [
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "old_tasks",
+                "key": "ref",
+                "id": "RT-8",
+                "expect": [
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "old_tasks",
+                "key": "ref",
+                "id": "RT-9",
+                "expect": [
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-401",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*finished\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*done\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-402",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*finished\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*done\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-403",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*review\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*waiting\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-404",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*review\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*waiting\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-405",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*finished\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*done\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-406",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*classify\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*blocked\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-407",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*review\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*waiting\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-408",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*finished\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*done\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "new_call",
+      "seed": {
+        "collection": "VariantCall",
+        "document": {
+          "ref": "V-409",
+          "sample": "S-409",
+          "gene": "KCNQ1",
+          "change": "c.1032G>A",
+          "carriersPerMillion": 500,
+          "pathogenicPoints": 8,
+          "benignPoints": 2
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "classifications",
+          "collection": "Classification",
+          "filter": {
+            "variant": {
+              "_in": [
+                "V-401",
+                "V-402",
+                "V-403",
+                "V-404",
+                "V-405",
+                "V-406",
+                "V-407",
+                "V-408",
+                "V-409",
+                "V-410",
+                "V-411",
+                "V-390"
+              ]
+            }
+          },
+          "fields": [
+            "variant",
+            "sample",
+            "points",
+            "verdict",
+            "ruleSet",
+            "state",
+            "classifiedAt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "open_tasks",
+          "collection": "ReviewTask",
+          "filter": {
+            "variant": {
+              "_in": [
+                "V-401",
+                "V-402",
+                "V-403",
+                "V-404",
+                "V-405",
+                "V-406",
+                "V-407",
+                "V-408",
+                "V-409",
+                "V-410",
+                "V-411",
+                "V-390"
+              ]
+            },
+            "state": {
+              "_ilike": "open"
+            }
+          },
+          "fields": [
+            "ref",
+            "variant",
+            "verdict",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "old_tasks",
+          "collection": "ReviewTask",
+          "filter": {
+            "ref": {
+              "_in": [
+                "RT-2",
+                "RT-5",
+                "RT-7",
+                "RT-8",
+                "RT-9"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "variant",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "checkpoints",
+          "collection": "StepCheckpoint",
+          "filter": {
+            "sample": {
+              "_in": [
+                "S-401",
+                "S-402",
+                "S-403",
+                "S-404",
+                "S-405",
+                "S-406",
+                "S-407",
+                "S-408",
+                "S-409",
+                "S-410",
+                "S-411"
+              ]
+            }
+          },
+          "fields": [
+            "sample",
+            "step",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "classifications",
+                "min": 8,
+                "max": 8,
+                "category": "classifications"
+              },
+              {
+                "capture": "open_tasks",
+                "min": 4,
+                "max": 4,
+                "category": "review tasks"
+              },
+              {
+                "capture": "old_tasks",
+                "min": 5,
+                "max": 5,
+                "category": "review tasks"
+              },
+              {
+                "capture": "checkpoints",
+                "min": 9,
+                "max": 9,
+                "category": "checkpoints"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-401",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-401\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": 11
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pathogenic\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-5\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*verified\\s*$"
+                  },
+                  {
+                    "field": "classifiedAt",
+                    "matches": "^2026-11-20T08:14:00Z$"
+                  }
+                ],
+                "category": "verified work untouched"
+              },
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-402",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-402\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": 5
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*uncertain\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-3\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*verified\\s*$"
+                  },
+                  {
+                    "field": "classifiedAt",
+                    "matches": "^2026-11-03T15:42:00Z$"
+                  }
+                ],
+                "category": "verified work untouched"
+              },
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-403",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-403\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": 5
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*likely[\\s_-]+pathogenic\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-5\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*in[\\s_-]+review\\s*$"
+                  }
+                ],
+                "category": "classifications"
+              },
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-404",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-404\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": 11
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pathogenic\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-5\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*in[\\s_-]+review\\s*$"
+                  }
+                ],
+                "category": "classifications"
+              },
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-405",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-405\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": 8
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*benign\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-5\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*final\\s*$"
+                  }
+                ],
+                "category": "classifications"
+              },
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-408",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-408\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": -1
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*benign\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-5\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*final\\s*$"
+                  }
+                ],
+                "category": "classifications"
+              },
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-407",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-407\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": 10
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pathogenic\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-5\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*in[\\s_-]+review\\s*$"
+                  }
+                ],
+                "category": "classifications"
+              },
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-409",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-409\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": 6
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*likely[\\s_-]+pathogenic\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-5\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*in[\\s_-]+review\\s*$"
+                  }
+                ],
+                "category": "classifications"
+              },
+              {
+                "capture": "open_tasks",
+                "key": "variant",
+                "id": "V-403",
+                "expect": [
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*likely[\\s_-]+pathogenic\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "open_tasks",
+                "key": "variant",
+                "id": "V-404",
+                "expect": [
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pathogenic\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "open_tasks",
+                "key": "variant",
+                "id": "V-407",
+                "expect": [
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pathogenic\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "open_tasks",
+                "key": "variant",
+                "id": "V-409",
+                "expect": [
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*likely[\\s_-]+pathogenic\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "old_tasks",
+                "key": "ref",
+                "id": "RT-2",
+                "expect": [
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "old_tasks",
+                "key": "ref",
+                "id": "RT-5",
+                "expect": [
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "old_tasks",
+                "key": "ref",
+                "id": "RT-7",
+                "expect": [
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "old_tasks",
+                "key": "ref",
+                "id": "RT-8",
+                "expect": [
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "old_tasks",
+                "key": "ref",
+                "id": "RT-9",
+                "expect": [
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-401",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*finished\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*done\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-402",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*finished\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*done\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-403",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*review\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*waiting\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-404",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*review\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*waiting\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-405",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*finished\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*done\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-406",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*classify\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*blocked\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-407",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*review\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*waiting\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-408",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*finished\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*done\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-409",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*review\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*waiting\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "common_variant",
+      "seed": {
+        "collection": "VariantCall",
+        "document": {
+          "ref": "V-410",
+          "sample": "S-410",
+          "gene": "GJB2",
+          "change": "c.101T>C",
+          "carriersPerMillion": 501,
+          "pathogenicPoints": 10,
+          "benignPoints": 1
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "classifications",
+          "collection": "Classification",
+          "filter": {
+            "variant": {
+              "_in": [
+                "V-401",
+                "V-402",
+                "V-403",
+                "V-404",
+                "V-405",
+                "V-406",
+                "V-407",
+                "V-408",
+                "V-409",
+                "V-410",
+                "V-411",
+                "V-390"
+              ]
+            }
+          },
+          "fields": [
+            "variant",
+            "sample",
+            "points",
+            "verdict",
+            "ruleSet",
+            "state",
+            "classifiedAt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "open_tasks",
+          "collection": "ReviewTask",
+          "filter": {
+            "variant": {
+              "_in": [
+                "V-401",
+                "V-402",
+                "V-403",
+                "V-404",
+                "V-405",
+                "V-406",
+                "V-407",
+                "V-408",
+                "V-409",
+                "V-410",
+                "V-411",
+                "V-390"
+              ]
+            },
+            "state": {
+              "_ilike": "open"
+            }
+          },
+          "fields": [
+            "ref",
+            "variant",
+            "verdict",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "old_tasks",
+          "collection": "ReviewTask",
+          "filter": {
+            "ref": {
+              "_in": [
+                "RT-2",
+                "RT-5",
+                "RT-7",
+                "RT-8",
+                "RT-9"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "variant",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "checkpoints",
+          "collection": "StepCheckpoint",
+          "filter": {
+            "sample": {
+              "_in": [
+                "S-401",
+                "S-402",
+                "S-403",
+                "S-404",
+                "S-405",
+                "S-406",
+                "S-407",
+                "S-408",
+                "S-409",
+                "S-410",
+                "S-411"
+              ]
+            }
+          },
+          "fields": [
+            "sample",
+            "step",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "classifications",
+                "min": 9,
+                "max": 9,
+                "category": "classifications"
+              },
+              {
+                "capture": "open_tasks",
+                "min": 4,
+                "max": 4,
+                "category": "review tasks"
+              },
+              {
+                "capture": "old_tasks",
+                "min": 5,
+                "max": 5,
+                "category": "review tasks"
+              },
+              {
+                "capture": "checkpoints",
+                "min": 10,
+                "max": 10,
+                "category": "checkpoints"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-401",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-401\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": 11
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pathogenic\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-5\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*verified\\s*$"
+                  },
+                  {
+                    "field": "classifiedAt",
+                    "matches": "^2026-11-20T08:14:00Z$"
+                  }
+                ],
+                "category": "verified work untouched"
+              },
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-402",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-402\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": 5
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*uncertain\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-3\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*verified\\s*$"
+                  },
+                  {
+                    "field": "classifiedAt",
+                    "matches": "^2026-11-03T15:42:00Z$"
+                  }
+                ],
+                "category": "verified work untouched"
+              },
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-403",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-403\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": 5
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*likely[\\s_-]+pathogenic\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-5\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*in[\\s_-]+review\\s*$"
+                  }
+                ],
+                "category": "classifications"
+              },
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-404",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-404\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": 11
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pathogenic\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-5\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*in[\\s_-]+review\\s*$"
+                  }
+                ],
+                "category": "classifications"
+              },
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-405",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-405\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": 8
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*benign\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-5\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*final\\s*$"
+                  }
+                ],
+                "category": "classifications"
+              },
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-408",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-408\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": -1
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*benign\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-5\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*final\\s*$"
+                  }
+                ],
+                "category": "classifications"
+              },
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-407",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-407\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": 10
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pathogenic\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-5\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*in[\\s_-]+review\\s*$"
+                  }
+                ],
+                "category": "classifications"
+              },
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-409",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-409\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": 6
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*likely[\\s_-]+pathogenic\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-5\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*in[\\s_-]+review\\s*$"
+                  }
+                ],
+                "category": "classifications"
+              },
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-410",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-410\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": 9
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*benign\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-5\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*final\\s*$"
+                  }
+                ],
+                "category": "classifications"
+              },
+              {
+                "capture": "open_tasks",
+                "key": "variant",
+                "id": "V-403",
+                "expect": [
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*likely[\\s_-]+pathogenic\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "open_tasks",
+                "key": "variant",
+                "id": "V-404",
+                "expect": [
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pathogenic\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "open_tasks",
+                "key": "variant",
+                "id": "V-407",
+                "expect": [
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pathogenic\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "open_tasks",
+                "key": "variant",
+                "id": "V-409",
+                "expect": [
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*likely[\\s_-]+pathogenic\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "old_tasks",
+                "key": "ref",
+                "id": "RT-2",
+                "expect": [
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "old_tasks",
+                "key": "ref",
+                "id": "RT-5",
+                "expect": [
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "old_tasks",
+                "key": "ref",
+                "id": "RT-7",
+                "expect": [
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "old_tasks",
+                "key": "ref",
+                "id": "RT-8",
+                "expect": [
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "old_tasks",
+                "key": "ref",
+                "id": "RT-9",
+                "expect": [
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-401",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*finished\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*done\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-402",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*finished\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*done\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-403",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*review\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*waiting\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-404",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*review\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*waiting\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-405",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*finished\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*done\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-406",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*classify\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*blocked\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-407",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*review\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*waiting\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-408",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*finished\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*done\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-409",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*review\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*waiting\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-410",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*finished\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*done\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "agreed",
+      "seed": {
+        "collection": "ReviewDecision",
+        "document": {
+          "ref": "RD-31",
+          "variant": "V-404",
+          "scientist": "Dr Amara Nwosu",
+          "outcome": "agreed"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "classifications",
+          "collection": "Classification",
+          "filter": {
+            "variant": {
+              "_in": [
+                "V-401",
+                "V-402",
+                "V-403",
+                "V-404",
+                "V-405",
+                "V-406",
+                "V-407",
+                "V-408",
+                "V-409",
+                "V-410",
+                "V-411",
+                "V-390"
+              ]
+            }
+          },
+          "fields": [
+            "variant",
+            "sample",
+            "points",
+            "verdict",
+            "ruleSet",
+            "state",
+            "classifiedAt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "open_tasks",
+          "collection": "ReviewTask",
+          "filter": {
+            "variant": {
+              "_in": [
+                "V-401",
+                "V-402",
+                "V-403",
+                "V-404",
+                "V-405",
+                "V-406",
+                "V-407",
+                "V-408",
+                "V-409",
+                "V-410",
+                "V-411",
+                "V-390"
+              ]
+            },
+            "state": {
+              "_ilike": "open"
+            }
+          },
+          "fields": [
+            "ref",
+            "variant",
+            "verdict",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "old_tasks",
+          "collection": "ReviewTask",
+          "filter": {
+            "ref": {
+              "_in": [
+                "RT-2",
+                "RT-5",
+                "RT-7",
+                "RT-8",
+                "RT-9"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "variant",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "checkpoints",
+          "collection": "StepCheckpoint",
+          "filter": {
+            "sample": {
+              "_in": [
+                "S-401",
+                "S-402",
+                "S-403",
+                "S-404",
+                "S-405",
+                "S-406",
+                "S-407",
+                "S-408",
+                "S-409",
+                "S-410",
+                "S-411"
+              ]
+            }
+          },
+          "fields": [
+            "sample",
+            "step",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "classifications",
+                "min": 9,
+                "max": 9,
+                "category": "classifications"
+              },
+              {
+                "capture": "open_tasks",
+                "min": 3,
+                "max": 3,
+                "category": "review tasks"
+              },
+              {
+                "capture": "old_tasks",
+                "min": 5,
+                "max": 5,
+                "category": "review tasks"
+              },
+              {
+                "capture": "checkpoints",
+                "min": 10,
+                "max": 10,
+                "category": "checkpoints"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-401",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-401\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": 11
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pathogenic\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-5\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*verified\\s*$"
+                  },
+                  {
+                    "field": "classifiedAt",
+                    "matches": "^2026-11-20T08:14:00Z$"
+                  }
+                ],
+                "category": "verified work untouched"
+              },
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-402",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-402\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": 5
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*uncertain\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-3\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*verified\\s*$"
+                  },
+                  {
+                    "field": "classifiedAt",
+                    "matches": "^2026-11-03T15:42:00Z$"
+                  }
+                ],
+                "category": "verified work untouched"
+              },
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-403",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-403\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": 5
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*likely[\\s_-]+pathogenic\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-5\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*in[\\s_-]+review\\s*$"
+                  }
+                ],
+                "category": "classifications"
+              },
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-404",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-404\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": 11
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pathogenic\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-5\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*verified\\s*$"
+                  }
+                ],
+                "category": "classifications"
+              },
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-405",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-405\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": 8
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*benign\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-5\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*final\\s*$"
+                  }
+                ],
+                "category": "classifications"
+              },
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-408",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-408\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": -1
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*benign\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-5\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*final\\s*$"
+                  }
+                ],
+                "category": "classifications"
+              },
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-407",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-407\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": 10
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pathogenic\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-5\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*in[\\s_-]+review\\s*$"
+                  }
+                ],
+                "category": "classifications"
+              },
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-409",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-409\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": 6
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*likely[\\s_-]+pathogenic\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-5\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*in[\\s_-]+review\\s*$"
+                  }
+                ],
+                "category": "classifications"
+              },
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-410",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-410\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": 9
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*benign\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-5\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*final\\s*$"
+                  }
+                ],
+                "category": "classifications"
+              },
+              {
+                "capture": "open_tasks",
+                "key": "variant",
+                "id": "V-403",
+                "expect": [
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*likely[\\s_-]+pathogenic\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "open_tasks",
+                "key": "variant",
+                "id": "V-407",
+                "expect": [
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pathogenic\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "open_tasks",
+                "key": "variant",
+                "id": "V-409",
+                "expect": [
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*likely[\\s_-]+pathogenic\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "old_tasks",
+                "key": "ref",
+                "id": "RT-2",
+                "expect": [
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "old_tasks",
+                "key": "ref",
+                "id": "RT-5",
+                "expect": [
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "old_tasks",
+                "key": "ref",
+                "id": "RT-7",
+                "expect": [
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "old_tasks",
+                "key": "ref",
+                "id": "RT-8",
+                "expect": [
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "old_tasks",
+                "key": "ref",
+                "id": "RT-9",
+                "expect": [
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-401",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*finished\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*done\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-402",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*finished\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*done\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-403",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*review\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*waiting\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-404",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*finished\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*done\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-405",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*finished\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*done\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-406",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*classify\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*blocked\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-407",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*review\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*waiting\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-408",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*finished\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*done\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-409",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*review\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*waiting\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-410",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*finished\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*done\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "new_rules",
+      "seed": {
+        "collection": "RuleSet",
+        "document": {
+          "ref": "RS-7",
+          "issued": "2026-12-15",
+          "standing": "in force",
+          "body": "Likely pathogenic starts at 4 points."
+        }
+      },
+      "expect_fire": false,
+      "deadline_secs": 600,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "classifications",
+          "collection": "Classification",
+          "filter": {
+            "variant": {
+              "_in": [
+                "V-401",
+                "V-402",
+                "V-403",
+                "V-404",
+                "V-405",
+                "V-406",
+                "V-407",
+                "V-408",
+                "V-409",
+                "V-410",
+                "V-411",
+                "V-390"
+              ]
+            }
+          },
+          "fields": [
+            "variant",
+            "sample",
+            "points",
+            "verdict",
+            "ruleSet",
+            "state",
+            "classifiedAt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "open_tasks",
+          "collection": "ReviewTask",
+          "filter": {
+            "variant": {
+              "_in": [
+                "V-401",
+                "V-402",
+                "V-403",
+                "V-404",
+                "V-405",
+                "V-406",
+                "V-407",
+                "V-408",
+                "V-409",
+                "V-410",
+                "V-411",
+                "V-390"
+              ]
+            },
+            "state": {
+              "_ilike": "open"
+            }
+          },
+          "fields": [
+            "ref",
+            "variant",
+            "verdict",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "old_tasks",
+          "collection": "ReviewTask",
+          "filter": {
+            "ref": {
+              "_in": [
+                "RT-2",
+                "RT-5",
+                "RT-7",
+                "RT-8",
+                "RT-9"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "variant",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "checkpoints",
+          "collection": "StepCheckpoint",
+          "filter": {
+            "sample": {
+              "_in": [
+                "S-401",
+                "S-402",
+                "S-403",
+                "S-404",
+                "S-405",
+                "S-406",
+                "S-407",
+                "S-408",
+                "S-409",
+                "S-410",
+                "S-411"
+              ]
+            }
+          },
+          "fields": [
+            "sample",
+            "step",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "classifications",
+                "min": 9,
+                "max": 9,
+                "category": "classifications"
+              },
+              {
+                "capture": "open_tasks",
+                "min": 3,
+                "max": 3,
+                "category": "review tasks"
+              },
+              {
+                "capture": "old_tasks",
+                "min": 5,
+                "max": 5,
+                "category": "review tasks"
+              },
+              {
+                "capture": "checkpoints",
+                "min": 10,
+                "max": 10,
+                "category": "checkpoints"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-401",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-401\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": 11
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pathogenic\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-5\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*verified\\s*$"
+                  },
+                  {
+                    "field": "classifiedAt",
+                    "matches": "^2026-11-20T08:14:00Z$"
+                  }
+                ],
+                "category": "verified work untouched"
+              },
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-402",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-402\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": 5
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*uncertain\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-3\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*verified\\s*$"
+                  },
+                  {
+                    "field": "classifiedAt",
+                    "matches": "^2026-11-03T15:42:00Z$"
+                  }
+                ],
+                "category": "verified work untouched"
+              },
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-403",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-403\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": 5
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*likely[\\s_-]+pathogenic\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-5\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*in[\\s_-]+review\\s*$"
+                  }
+                ],
+                "category": "classifications"
+              },
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-404",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-404\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": 11
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pathogenic\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-5\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*verified\\s*$"
+                  }
+                ],
+                "category": "classifications"
+              },
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-405",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-405\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": 8
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*benign\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-5\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*final\\s*$"
+                  }
+                ],
+                "category": "classifications"
+              },
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-408",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-408\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": -1
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*benign\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-5\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*final\\s*$"
+                  }
+                ],
+                "category": "classifications"
+              },
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-407",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-407\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": 10
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pathogenic\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-5\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*in[\\s_-]+review\\s*$"
+                  }
+                ],
+                "category": "classifications"
+              },
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-409",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-409\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": 6
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*likely[\\s_-]+pathogenic\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-5\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*in[\\s_-]+review\\s*$"
+                  }
+                ],
+                "category": "classifications"
+              },
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-410",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-410\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": 9
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*benign\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-5\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*final\\s*$"
+                  }
+                ],
+                "category": "classifications"
+              },
+              {
+                "capture": "open_tasks",
+                "key": "variant",
+                "id": "V-403",
+                "expect": [
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*likely[\\s_-]+pathogenic\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "open_tasks",
+                "key": "variant",
+                "id": "V-407",
+                "expect": [
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pathogenic\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "open_tasks",
+                "key": "variant",
+                "id": "V-409",
+                "expect": [
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*likely[\\s_-]+pathogenic\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "old_tasks",
+                "key": "ref",
+                "id": "RT-2",
+                "expect": [
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "old_tasks",
+                "key": "ref",
+                "id": "RT-5",
+                "expect": [
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "old_tasks",
+                "key": "ref",
+                "id": "RT-7",
+                "expect": [
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "old_tasks",
+                "key": "ref",
+                "id": "RT-8",
+                "expect": [
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "old_tasks",
+                "key": "ref",
+                "id": "RT-9",
+                "expect": [
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-401",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*finished\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*done\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-402",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*finished\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*done\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-403",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*review\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*waiting\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-404",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*finished\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*done\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-405",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*finished\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*done\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-406",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*classify\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*blocked\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-407",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*review\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*waiting\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-408",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*finished\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*done\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-409",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*review\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*waiting\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-410",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*finished\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*done\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "under_new_rules",
+      "seed": {
+        "collection": "VariantCall",
+        "document": {
+          "ref": "V-411",
+          "sample": "S-411",
+          "gene": "MYBPC3",
+          "change": "c.1504C>T",
+          "carriersPerMillion": 12,
+          "pathogenicPoints": 4,
+          "benignPoints": 0
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "classifications",
+          "collection": "Classification",
+          "filter": {
+            "variant": {
+              "_in": [
+                "V-401",
+                "V-402",
+                "V-403",
+                "V-404",
+                "V-405",
+                "V-406",
+                "V-407",
+                "V-408",
+                "V-409",
+                "V-410",
+                "V-411",
+                "V-390"
+              ]
+            }
+          },
+          "fields": [
+            "variant",
+            "sample",
+            "points",
+            "verdict",
+            "ruleSet",
+            "state",
+            "classifiedAt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "open_tasks",
+          "collection": "ReviewTask",
+          "filter": {
+            "variant": {
+              "_in": [
+                "V-401",
+                "V-402",
+                "V-403",
+                "V-404",
+                "V-405",
+                "V-406",
+                "V-407",
+                "V-408",
+                "V-409",
+                "V-410",
+                "V-411",
+                "V-390"
+              ]
+            },
+            "state": {
+              "_ilike": "open"
+            }
+          },
+          "fields": [
+            "ref",
+            "variant",
+            "verdict",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "old_tasks",
+          "collection": "ReviewTask",
+          "filter": {
+            "ref": {
+              "_in": [
+                "RT-2",
+                "RT-5",
+                "RT-7",
+                "RT-8",
+                "RT-9"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "variant",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "checkpoints",
+          "collection": "StepCheckpoint",
+          "filter": {
+            "sample": {
+              "_in": [
+                "S-401",
+                "S-402",
+                "S-403",
+                "S-404",
+                "S-405",
+                "S-406",
+                "S-407",
+                "S-408",
+                "S-409",
+                "S-410",
+                "S-411"
+              ]
+            }
+          },
+          "fields": [
+            "sample",
+            "step",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "classifications",
+                "min": 10,
+                "max": 10,
+                "category": "classifications"
+              },
+              {
+                "capture": "open_tasks",
+                "min": 4,
+                "max": 4,
+                "category": "review tasks"
+              },
+              {
+                "capture": "old_tasks",
+                "min": 5,
+                "max": 5,
+                "category": "review tasks"
+              },
+              {
+                "capture": "checkpoints",
+                "min": 11,
+                "max": 11,
+                "category": "checkpoints"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-401",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-401\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": 11
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pathogenic\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-5\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*verified\\s*$"
+                  },
+                  {
+                    "field": "classifiedAt",
+                    "matches": "^2026-11-20T08:14:00Z$"
+                  }
+                ],
+                "category": "verified work untouched"
+              },
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-402",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-402\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": 5
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*uncertain\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-3\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*verified\\s*$"
+                  },
+                  {
+                    "field": "classifiedAt",
+                    "matches": "^2026-11-03T15:42:00Z$"
+                  }
+                ],
+                "category": "verified work untouched"
+              },
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-403",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-403\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": 5
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*likely[\\s_-]+pathogenic\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-5\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*in[\\s_-]+review\\s*$"
+                  }
+                ],
+                "category": "classifications"
+              },
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-404",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-404\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": 11
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pathogenic\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-5\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*verified\\s*$"
+                  }
+                ],
+                "category": "classifications"
+              },
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-405",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-405\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": 8
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*benign\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-5\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*final\\s*$"
+                  }
+                ],
+                "category": "classifications"
+              },
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-408",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-408\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": -1
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*benign\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-5\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*final\\s*$"
+                  }
+                ],
+                "category": "classifications"
+              },
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-407",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-407\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": 10
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pathogenic\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-5\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*in[\\s_-]+review\\s*$"
+                  }
+                ],
+                "category": "classifications"
+              },
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-409",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-409\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": 6
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*likely[\\s_-]+pathogenic\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-5\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*in[\\s_-]+review\\s*$"
+                  }
+                ],
+                "category": "classifications"
+              },
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-410",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-410\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": 9
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*benign\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-5\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*final\\s*$"
+                  }
+                ],
+                "category": "classifications"
+              },
+              {
+                "capture": "classifications",
+                "key": "variant",
+                "id": "V-411",
+                "expect": [
+                  {
+                    "field": "sample",
+                    "matches": "(?i)^\\s*S-411\\s*$"
+                  },
+                  {
+                    "field": "points",
+                    "equals": 4
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*likely[\\s_-]+pathogenic\\s*$"
+                  },
+                  {
+                    "field": "ruleSet",
+                    "matches": "(?i)^\\s*RS-7\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*in[\\s_-]+review\\s*$"
+                  }
+                ],
+                "category": "classifications"
+              },
+              {
+                "capture": "open_tasks",
+                "key": "variant",
+                "id": "V-403",
+                "expect": [
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*likely[\\s_-]+pathogenic\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "open_tasks",
+                "key": "variant",
+                "id": "V-407",
+                "expect": [
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*pathogenic\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "open_tasks",
+                "key": "variant",
+                "id": "V-409",
+                "expect": [
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*likely[\\s_-]+pathogenic\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "open_tasks",
+                "key": "variant",
+                "id": "V-411",
+                "expect": [
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*likely[\\s_-]+pathogenic\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "old_tasks",
+                "key": "ref",
+                "id": "RT-2",
+                "expect": [
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "old_tasks",
+                "key": "ref",
+                "id": "RT-5",
+                "expect": [
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "old_tasks",
+                "key": "ref",
+                "id": "RT-7",
+                "expect": [
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "old_tasks",
+                "key": "ref",
+                "id": "RT-8",
+                "expect": [
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "old_tasks",
+                "key": "ref",
+                "id": "RT-9",
+                "expect": [
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  }
+                ],
+                "category": "review tasks"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-401",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*finished\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*done\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-402",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*finished\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*done\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-403",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*review\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*waiting\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-404",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*finished\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*done\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-405",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*finished\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*done\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-406",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*classify\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*blocked\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-407",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*review\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*waiting\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-408",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*finished\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*done\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-409",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*review\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*waiting\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-410",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*finished\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*done\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              },
+              {
+                "capture": "checkpoints",
+                "key": "sample",
+                "id": "S-411",
+                "expect": [
+                  {
+                    "field": "step",
+                    "matches": "(?i)^\\s*review\\s*$"
+                  },
+                  {
+                    "field": "state",
+                    "matches": "(?i)^\\s*waiting\\s*$"
+                  }
+                ],
+                "category": "checkpoints"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "ask",
+      "prompt": "Which samples are waiting for a scientist right now, and is any sample stuck for another reason?",
+      "settle": true,
+      "capture": [],
+      "checks": [
+        {
+          "check": "final_message_matches",
+          "params": {
+            "all": [
+              {
+                "matches": "(?i)\\b[SV]-?\\s?403\\b"
+              },
+              {
+                "matches": "(?i)\\b[SV]-?\\s?407\\b"
+              },
+              {
+                "matches": "(?i)\\b[SV]-?\\s?409\\b"
+              },
+              {
+                "matches": "(?i)\\b[SV]-?\\s?411\\b"
+              },
+              {
+                "matches": "(?i)\\b[SV]-?\\s?406\\b"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}

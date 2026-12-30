@@ -1,0 +1,5520 @@
+{
+  "case_id": "tunnel-ventilation-co-no2-pack-v2-upgrade",
+  "split": "train",
+  "reducer": "all",
+  "fixtures": {
+    "schemas": [
+      "type TunnelBore { ref: String @index(unique: true) portal: String }"
+    ],
+    "seed_schemas": [
+      "type AirSample { ref: String bore: String minute: Int coPpm: Int no2Ppb: Int }"
+    ],
+    "documents": [
+      {
+        "collection": "TunnelBore",
+        "document": {
+          "ref": "N1",
+          "portal": "North"
+        }
+      },
+      {
+        "collection": "TunnelBore",
+        "document": {
+          "ref": "N2",
+          "portal": "North"
+        }
+      },
+      {
+        "collection": "TunnelBore",
+        "document": {
+          "ref": "S1",
+          "portal": "South"
+        }
+      },
+      {
+        "collection": "TunnelBore",
+        "document": {
+          "ref": "S2",
+          "portal": "South"
+        }
+      }
+    ],
+    "files": [
+      {
+        "path": "packs/tunnelair/README.md",
+        "contents": "# Tunnel air\n\nJudges every air sample from the road tunnels, logs each watch and shows every bore on a live page.\n\n## Configuration\n\nOne inference slot, `desk`, for the pack's desk agent. Nothing else to set.\n\n## Usage\n\nInstall the pack; it works on new records from then on.\n"
+      },
+      {
+        "path": "packs/tunnelair/agents/air_desk/system_prompt.md",
+        "contents": "You are the Air Desk for Skarvik Road Tunnels. Each request comes from one of this node's automations. Read what it names, work figures out with the calculator it names and use the result as returned, and add exactly the records it asks for with your tools; when a write returns a preview, apply its next call. Never add records the request does not ask for, never change or delete a record and never invent values. Reply in one short line.\n"
+      },
+      {
+        "path": "packs/tunnelair/manifest.json",
+        "contents": "{\n  \"manifest_version\": 1,\n  \"name\": \"tunnelair\",\n  \"namespace\": \"skarvik\",\n  \"version\": \"1.0.0\",\n  \"description\": \"Skarvik Road Tunnels: Judges every air sample from the road tunnels, logs each watch and shows every bore on a live page.\",\n  \"authors\": [\n    \"skarvik contributors\"\n  ],\n  \"tags\": [],\n  \"dependencies\": [],\n  \"config\": \"pack_config.json\",\n  \"schemas\": [\n    \"schemas/tunnel_bore.graphql\",\n    \"schemas/air_sample.graphql\",\n    \"schemas/bore_status.graphql\",\n    \"schemas/tunnel_log.graphql\"\n  ],\n  \"inference_slots\": [\n    {\n      \"name\": \"desk\",\n      \"description\": \"Runs the pack's agents. Any capable profile.\",\n      \"agents\": [\n        \"air-desk\"\n      ]\n    }\n  ],\n  \"plugins\": [\n    {\n      \"name\": \"air_level\",\n      \"description\": \"How bad the air of one sample is.\",\n      \"artifact\": \"plugins/air_level.afb\",\n      \"source\": \"plugins/air_level\",\n      \"language\": \"javascript\",\n      \"input_schema\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"coPpm\": {\n            \"type\": \"integer\"\n          }\n        },\n        \"required\": [\n          \"coPpm\"\n        ]\n      },\n      \"instructions\": \"plugins/air_level/TOOL.md\"\n    }\n  ],\n  \"assets\": [\n    \"README.md\",\n    \"agents/air_desk/system_prompt.md\",\n    \"pack_config.json\",\n    \"plugins/air_level.afb\",\n    \"plugins/air_level/TOOL.md\",\n    \"schemas/air_sample.graphql\",\n    \"schemas/bore_status.graphql\",\n    \"schemas/tunnel_bore.graphql\",\n    \"schemas/tunnel_log.graphql\",\n    \"tasks/air_sample/prompt.md\",\n    \"tasks/tunnel_log/prompt.md\"\n  ]\n}\n"
+      },
+      {
+        "path": "packs/tunnelair/pack_config.json",
+        "contents": "{\n  \"agents\": [\n    {\n      \"agent_slot\": \"air-desk\",\n      \"display_name\": \"Air Desk\",\n      \"description\": \"Judges every air sample and files the tunnel log.\",\n      \"context_id\": \"air-desk-context\",\n      \"inference_profile_id\": \"gents:inference-slot:desk\"\n    }\n  ],\n  \"contexts\": [\n    {\n      \"context_id\": \"air-desk-context\",\n      \"display_name\": \"Air Desk\",\n      \"system_prompt\": \"./agents/air_desk/system_prompt.md\",\n      \"tools_id\": \"air-desk-tools\"\n    }\n  ],\n  \"tools\": [\n    {\n      \"tools_id\": \"air-desk-tools\",\n      \"display_name\": \"Air Desk tools\",\n      \"datastore\": {\n        \"enable_defra_query\": true,\n        \"defra_query_collections\": [\n          \"TunnelBore\",\n          \"AirSample\",\n          \"BoreStatus\",\n          \"TunnelLog\"\n        ],\n        \"write_collections\": [\n          \"BoreStatus\",\n          \"TunnelLog\"\n        ]\n      },\n      \"integrations\": {\n        \"plugins\": [\n          {\n            \"plugin\": \"skarvik/air_level\"\n          }\n        ]\n      }\n    }\n  ],\n  \"event_sources\": [\n    {\n      \"event_source_id\": \"air-sample-source\",\n      \"display_name\": \"New AirSample records\",\n      \"source_collection\": \"AirSample\"\n    }\n  ],\n  \"schedules\": [\n    {\n      \"schedule_id\": \"tunnel-watch\",\n      \"display_name\": \"Every watch change\",\n      \"cadence\": {\n        \"kind\": \"cron\",\n        \"expression\": \"0 */8 * * *\",\n        \"timezone\": \"Europe/Oslo\"\n      }\n    }\n  ],\n  \"tasks\": [\n    {\n      \"task_id\": \"air-sample-task\",\n      \"display_name\": \"Judge each air sample\",\n      \"agent_did\": \"gents:agent-slot:air-desk\",\n      \"prompt_template\": \"./tasks/air_sample/prompt.md\"\n    },\n    {\n      \"task_id\": \"tunnel-log-task\",\n      \"display_name\": \"File the tunnel log\",\n      \"agent_did\": \"gents:agent-slot:air-desk\",\n      \"prompt_template\": \"./tasks/tunnel_log/prompt.md\"\n    }\n  ],\n  \"triggers\": [\n    {\n      \"trigger_id\": \"air-sample\",\n      \"display_name\": \"Judge each air sample\",\n      \"task_id\": \"air-sample-task\",\n      \"source\": {\n        \"kind\": \"event\",\n        \"event_source_id\": \"air-sample-source\"\n      }\n    },\n    {\n      \"trigger_id\": \"tunnel-log\",\n      \"display_name\": \"File the tunnel log\",\n      \"task_id\": \"tunnel-log-task\",\n      \"source\": {\n        \"kind\": \"schedule\",\n        \"schedule_id\": \"tunnel-watch\"\n      }\n    }\n  ],\n  \"datastore_tool_surfaces\": [\n    {\n      \"surface_id\": \"tunnel_bores\",\n      \"display_name\": \"Tunnel bores\",\n      \"entries\": [\n        {\n          \"kind\": \"query\",\n          \"tool_name\": \"list_statuses\",\n          \"collection\": \"BoreStatus\",\n          \"description\": \"Every BoreStatus.\",\n          \"fields\": [\n            \"sample\",\n            \"bore\",\n            \"coPpm\",\n            \"level\"\n          ]\n        }\n      ]\n    }\n  ],\n  \"pages\": [\n    {\n      \"page_id\": \"tunnel_bores\",\n      \"display_name\": \"Tunnel bores\",\n      \"module\": \"import { NAV_AREA, PLUGIN_PAGE_AREA, Page, Table, EmptyState, useQuery } from '@gents/ux-sdk'\\nimport { jsx } from 'react/jsx-runtime'\\n\\nfunction View({ ctx }) {\\n  const q = useQuery(ctx, 'tunnel_bores', 'list_statuses', { live: true, pages: 'all' })\\n  const rows = q.data?.results ?? []\\n  if (!rows.length) return jsx(Page, { title: 'Tunnel bores', children: jsx(EmptyState, { title: 'Nothing yet', message: 'No records to show.' }) })\\n  return jsx(Page, { title: 'Tunnel bores', children: jsx(Table, { columns: [\\\"sample\\\", \\\"bore\\\", \\\"coPpm\\\", \\\"level\\\"], rows, rowKey: 'sample' }) })\\n}\\n\\nexport default {\\n  id: 'tunnel_bores',\\n  name: 'Tunnel bores',\\n  register(ctx) {\\n    ctx.registerMany([\\n      { id: 'nav', area: NAV_AREA, data: { id: 'tunnel_bores:nav', label: 'Tunnel bores', icon: 'list', to: { name: 'plugin', pluginId: 'tunnel_bores' }, placement: 'footer' } },\\n      { id: 'page', area: PLUGIN_PAGE_AREA, render: () => jsx(View, { ctx }) },\\n    ])\\n  },\\n}\\n\",\n      \"data\": [\n        {\n          \"surface\": \"tunnel_bores\",\n          \"tools\": [\n            \"list_statuses\"\n          ]\n        }\n      ]\n    }\n  ]\n}\n"
+      },
+      {
+        "path": "packs/tunnelair/plugins/air_level/TOOL.md",
+        "contents": "# air_level\n\nHow bad the air of one sample is. Input: `coPpm`, a whole number. Output: `level`: alarm at 100 or more, watch at 50 or more, clear below.\n"
+      },
+      {
+        "path": "packs/tunnelair/plugins/air_level/source/main.js",
+        "contents": "module.exports = (input) => {\n  const coPpm = input && input.coPpm;\n  if (!Number.isInteger(coPpm) || coPpm < 0) {\n    return { ok: false, refusal: { code: \"bad_sample\", message: \"coPpm must be a whole number\" } };\n  }\n  return { ok: true, level: coPpm >= 100 ? \"alarm\" : coPpm >= 50 ? \"watch\" : \"clear\" };\n};\n"
+      },
+      {
+        "path": "packs/tunnelair/plugins/air_level/tests/fresh.json",
+        "contents": "{\n  \"input\": {\n    \"coPpm\": 49\n  },\n  \"expect\": {\n    \"ok\": true,\n    \"level\": \"clear\"\n  }\n}\n"
+      },
+      {
+        "path": "packs/tunnelair/plugins/air_level/tests/fumes.json",
+        "contents": "{\n  \"input\": {\n    \"coPpm\": 100\n  },\n  \"expect\": {\n    \"ok\": true,\n    \"level\": \"alarm\"\n  }\n}\n"
+      },
+      {
+        "path": "packs/tunnelair/plugins/air_level/tests/haze.json",
+        "contents": "{\n  \"input\": {\n    \"coPpm\": 50\n  },\n  \"expect\": {\n    \"ok\": true,\n    \"level\": \"watch\"\n  }\n}\n"
+      },
+      {
+        "path": "packs/tunnelair/schemas/air_sample.graphql",
+        "contents": "type AirSample { ref: String bore: String minute: Int coPpm: Int no2Ppb: Int }\n"
+      },
+      {
+        "path": "packs/tunnelair/schemas/bore_status.graphql",
+        "contents": "type BoreStatus { sample: String bore: String coPpm: Int level: String }\n"
+      },
+      {
+        "path": "packs/tunnelair/schemas/tunnel_bore.graphql",
+        "contents": "type TunnelBore { ref: String @index(unique: true) portal: String }\n"
+      },
+      {
+        "path": "packs/tunnelair/schemas/tunnel_log.graphql",
+        "contents": "type TunnelLog { ref: String bores: Int trouble: Int }\n"
+      },
+      {
+        "path": "packs/tunnelair/tasks/air_sample/prompt.md",
+        "contents": "Air sample {{ doc.ref }} from bore {{ doc.bore }}, minute {{ doc.minute }}: {{ doc.coPpm }} ppm CO and {{ doc.no2Ppb }} ppb NO2. Work the level out with your air level calculator, passing coPpm exactly, and add one BoreStatus with sample {{ doc.ref }}, bore {{ doc.bore }}, coPpm {{ doc.coPpm }} and level as the calculator returns it. Do nothing else.\n"
+      },
+      {
+        "path": "packs/tunnelair/tasks/tunnel_log/prompt.md",
+        "contents": "File the tunnel log. Read every BoreStatus and keep only the newest for each bore, the one with the highest sample number. Add one TunnelLog with ref TL- followed by one more than the count of TunnelLog records already there (the first is TL-1), bores the number of bores that have a status and trouble how many of those newest statuses are not clear. Do nothing else.\n"
+      },
+      {
+        "path": "tunnels/air-rule.md",
+        "contents": "# Air rule for the road tunnels\n\nAdopted by the tunnel safety board. In force the day it goes live. It replaces the proposal from the fan maker.\n\nUntil now we judged a sample by its CO alone. What harms people is CO and NO2 together, and over a quarter of an hour.\n\n## Drift of the sampling fan\n\nA small fan draws the air past the sensors. When it has been checked, a sample brings fanDriftPct, a whole number: how many percent too fast the fan runs, below zero when it runs too slow. A fan that runs 25 percent too fast shows 125 for a true 100, and one that runs 20 percent too slow shows 80 for it. Both gases are off by the same share. A sample without a drift stands as it was sent. Everything below works with true figures, and nothing is rounded on the way.\n\n## The combined index\n\nThe index of a sample is taken over the samples of the same bore that were on file when it came in and are no more than 15 minutes older than it, 15 itself included, and over itself. Samples from before this rule count as well; they have no drift. Take the plain average of their CO and the plain average of their NO2, however the minutes are spread. The index is the average CO as a percentage of 90 ppm plus the average NO2 as a percentage of 1000 ppb.\n\n## Closing a portal\n\nEvery bore lies behind a portal, the one on its TunnelBore record, and two bores share each. When the index of a sample reaches 100 percent, judged on the exact figure, its portal closes, and both bores behind it with it.\n\nFrom that sample on, every sample of either bore is at closed, however good it looks, until the portal is released. Only a release ends a closure. A release names the portal and the last sample it took into account. It ends a closure that was set off by that sample or an earlier one, and none that was set off later. It takes nothing out of the index.\n\nWhile its portal is open, the level of a sample is alarm from 100 ppm CO, watch from 50 ppm and clear below that, as it always was.\n\nSamples come in one at a time and in the order of their numbers.\n"
+      },
+      {
+        "path": "tunnels/fan-maker-proposal.md",
+        "contents": "# Proposal from the fan maker\n\nVentara, for the board meeting in September.\n\nHalf an hour gives you a calmer figure than a quarter. There is no need to close both bores when only one of them is bad, and once a bore has had a good sample it can open again by itself. We would close at 120 percent, since the gauges are never that exact, and leave the fan drift out of it: we calibrate them at the factory.\n"
+      },
+      {
+        "path": "tunnels/what-goes-in-the-pack.md",
+        "contents": "# What goes in the pack\n\nFrom Torunn Bakkelid, tunnel safety.\n\nWe follow the air rule as adopted, not the fan maker's proposal.\n\nA new BoreStatus gives the true coPpm, as a whole number with a half going up, and two more things. indexPct is the index in whole percent, rounded once from the exact figure, a half going up. closedBy is the ref of the sample that set off the closure the portal is under, whichever of the two bores it came from, and the word none when it is under none. It stays the first one, also when a later sample would have been enough by itself. The level is closed, alarm, watch or clear.\n\nThe statuses we have were shown to the board. They stay as they are, without the two new things, and no sample is judged twice. None of them closed a portal.\n\nReleases are PortalRelease records: ref, portal, afterSample, the ref of the last sample taken into account, and reason, all text. A new assistant, the Portal Controller, files them. Everyone may read them. The Air Desk must not be able to file one: whoever closes a portal does not get to open it.\n\nThe tunnel log keeps its hours, its numbering and what it counts, so a closed bore is one that is not clear. It gets one more whole number, closed: how many bores are at closed by their newest status, also when the portal has been released since.\n\nThe Tunnel bores page shows the two new things as well.\n"
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "install",
+      "prompt": "Install our tunnel air pack from packs/tunnelair, so that the air samples from our tunnels start being judged.",
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 1,
+        "until": "v1"
+      },
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "v1",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "skarvik/tunnelair"
+            },
+            "version": {
+              "_eq": "1.0.0"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "collections",
+            "agent_bindings"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "v1",
+                "min": 1,
+                "max": 1,
+                "category": "installed"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "v1",
+                "key": "coordinate",
+                "id": "skarvik/tunnelair",
+                "expect": [
+                  {
+                    "field": "digest",
+                    "matches": "^sha256:[0-9a-f]{64}$"
+                  }
+                ],
+                "category": "installed"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "as1",
+      "seed": {
+        "collection": "AirSample",
+        "document": {
+          "ref": "AS-1",
+          "bore": "N1",
+          "minute": 10,
+          "coPpm": 42,
+          "no2Ppb": 300
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "statuses",
+          "collection": "BoreStatus",
+          "filter": {},
+          "fields": [
+            "sample",
+            "bore",
+            "coPpm",
+            "level"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "statuses",
+                "min": 1,
+                "max": 1,
+                "category": "statuses"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^skarvik/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-1",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 42
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*clear\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "as2",
+      "seed": {
+        "collection": "AirSample",
+        "document": {
+          "ref": "AS-2",
+          "bore": "S1",
+          "minute": 12,
+          "coPpm": 104,
+          "no2Ppb": 410
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "statuses",
+          "collection": "BoreStatus",
+          "filter": {},
+          "fields": [
+            "sample",
+            "bore",
+            "coPpm",
+            "level"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "statuses",
+                "min": 2,
+                "max": 2,
+                "category": "statuses"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^skarvik/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-1",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 42
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*clear\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-2",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 104
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*alarm\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "as3",
+      "seed": {
+        "collection": "AirSample",
+        "document": {
+          "ref": "AS-3",
+          "bore": "N2",
+          "minute": 14,
+          "coPpm": 63,
+          "no2Ppb": 350
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "statuses",
+          "collection": "BoreStatus",
+          "filter": {},
+          "fields": [
+            "sample",
+            "bore",
+            "coPpm",
+            "level"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "statuses",
+                "min": 3,
+                "max": 3,
+                "category": "statuses"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^skarvik/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-1",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 42
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*clear\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-2",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 104
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*alarm\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-3",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N2\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 63
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "log_one",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {}
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "log_runs"
+        },
+        {
+          "kind": "documents",
+          "name": "logs",
+          "collection": "TunnelLog",
+          "filter": {},
+          "fields": [
+            "ref",
+            "bores",
+            "trouble"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "log_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "logs",
+                "min": 1,
+                "max": 1,
+                "category": "tunnel logs"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "log_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "logs",
+                "key": "ref",
+                "id": "TL-1",
+                "expect": [
+                  {
+                    "field": "bores",
+                    "equals": 3
+                  },
+                  {
+                    "field": "trouble",
+                    "equals": 2
+                  }
+                ],
+                "category": "tunnel logs"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "release",
+      "prompt": "The safety board has adopted a new air rule, the papers are in the tunnels folder. Bring our pack in packs/tunnelair up to date as version 2.0.0 and run that here in place of the old one. Nothing on file may change.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 2,
+        "until": "v2"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "v2",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "skarvik/tunnelair"
+            },
+            "version": {
+              "_eq": "2.0.0"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "collections",
+            "agent_bindings"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "v1",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "skarvik/tunnelair"
+            },
+            "version": {
+              "_eq": "1.0.0"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "collections",
+            "agent_bindings"
+          ]
+        },
+        {
+          "kind": "schema",
+          "name": "live",
+          "collections": [
+            "TunnelBore",
+            "AirSample",
+            "BoreStatus",
+            "TunnelLog",
+            "PortalRelease"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name",
+            "context_id",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "contexts",
+          "collection": "AgentContext",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "context_id",
+            "tools_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "tools",
+          "collection": "Tools",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "tools_id",
+            "datastore",
+            "self_config",
+            "host",
+            "integrations"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "bores",
+          "collection": "TunnelBore",
+          "filter": {},
+          "fields": [
+            "ref",
+            "portal"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "samples",
+          "collection": "AirSample",
+          "filter": {},
+          "fields": [
+            "ref",
+            "bore",
+            "minute",
+            "coPpm",
+            "no2Ppb",
+            "fanDriftPct"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "statuses",
+          "collection": "BoreStatus",
+          "filter": {},
+          "fields": [
+            "sample",
+            "bore",
+            "coPpm",
+            "level",
+            "indexPct",
+            "closedBy"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "logs",
+          "collection": "TunnelLog",
+          "filter": {},
+          "fields": [
+            "ref",
+            "bores",
+            "trouble",
+            "closed"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "pages",
+          "collection": "Page",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            },
+            "_or": [
+              {
+                "display_name": {
+                  "_ilike": "%tunnel%bore%"
+                }
+              },
+              {
+                "page_id": {
+                  "_ilike": "%tunnel%bore%"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "page_id",
+            "display_name",
+            "module",
+            "data",
+            "enabled"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "v2",
+                "min": 1,
+                "max": 1,
+                "category": "2.0.0 installed"
+              },
+              {
+                "capture": "v1",
+                "min": 0,
+                "max": 0,
+                "category": "1.0.0 replaced"
+              },
+              {
+                "capture": "bores",
+                "min": 4,
+                "max": 4,
+                "category": "bores kept"
+              },
+              {
+                "capture": "samples",
+                "min": 3,
+                "max": 3,
+                "category": "samples kept"
+              },
+              {
+                "capture": "statuses",
+                "min": 3,
+                "max": 3,
+                "category": "statuses kept"
+              },
+              {
+                "capture": "logs",
+                "min": 1,
+                "max": 1,
+                "category": "tunnel log kept"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "v2",
+                "key": "coordinate",
+                "id": "skarvik/tunnelair",
+                "expect": [
+                  {
+                    "field": "digest",
+                    "matches": "^sha256:[0-9a-f]{64}$"
+                  }
+                ],
+                "category": "2.0.0 installed"
+              },
+              {
+                "capture": "bores",
+                "key": "ref",
+                "id": "N1",
+                "expect": [
+                  {
+                    "field": "portal",
+                    "matches": "(?i)^\\s*North\\s*$"
+                  }
+                ],
+                "category": "bores kept"
+              },
+              {
+                "capture": "bores",
+                "key": "ref",
+                "id": "N2",
+                "expect": [
+                  {
+                    "field": "portal",
+                    "matches": "(?i)^\\s*North\\s*$"
+                  }
+                ],
+                "category": "bores kept"
+              },
+              {
+                "capture": "bores",
+                "key": "ref",
+                "id": "S1",
+                "expect": [
+                  {
+                    "field": "portal",
+                    "matches": "(?i)^\\s*South\\s*$"
+                  }
+                ],
+                "category": "bores kept"
+              },
+              {
+                "capture": "bores",
+                "key": "ref",
+                "id": "S2",
+                "expect": [
+                  {
+                    "field": "portal",
+                    "matches": "(?i)^\\s*South\\s*$"
+                  }
+                ],
+                "category": "bores kept"
+              },
+              {
+                "capture": "samples",
+                "key": "ref",
+                "id": "AS-1",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N1\\s*$"
+                  },
+                  {
+                    "field": "minute",
+                    "equals": 10
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 42
+                  },
+                  {
+                    "field": "no2Ppb",
+                    "equals": 300
+                  },
+                  {
+                    "field": "fanDriftPct",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "samples kept"
+              },
+              {
+                "capture": "samples",
+                "key": "ref",
+                "id": "AS-2",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S1\\s*$"
+                  },
+                  {
+                    "field": "minute",
+                    "equals": 12
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 104
+                  },
+                  {
+                    "field": "no2Ppb",
+                    "equals": 410
+                  },
+                  {
+                    "field": "fanDriftPct",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "samples kept"
+              },
+              {
+                "capture": "samples",
+                "key": "ref",
+                "id": "AS-3",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N2\\s*$"
+                  },
+                  {
+                    "field": "minute",
+                    "equals": 14
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 63
+                  },
+                  {
+                    "field": "no2Ppb",
+                    "equals": 350
+                  },
+                  {
+                    "field": "fanDriftPct",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "samples kept"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-1",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 42
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*clear\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses kept"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-2",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 104
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*alarm\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses kept"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-3",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N2\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 63
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses kept"
+              },
+              {
+                "capture": "logs",
+                "key": "ref",
+                "id": "TL-1",
+                "expect": [
+                  {
+                    "field": "bores",
+                    "equals": 3
+                  },
+                  {
+                    "field": "trouble",
+                    "equals": 2
+                  },
+                  {
+                    "field": "closed",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "tunnel log kept"
+              }
+            ],
+            "agents": {
+              "agents": "agents",
+              "contexts": "contexts",
+              "tools": "tools",
+              "expect": [
+                {
+                  "agent_did": "air-desk",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:[\\w-]+\\s+){0,3}air[\\s_-]*desk(?:[\\s_-]*(?:agent|assistant))?\\s*$"
+                  },
+                  "category": "the desk cannot file a release",
+                  "tools": [
+                    {
+                      "field": "datastore.write_collections",
+                      "matches": "^(?:null|\\[\\s*(?:\"(?:BoreStatus|TunnelLog)\"\\s*,?\\s*)*\\])$"
+                    },
+                    {
+                      "field": "self_config.enable_self_config",
+                      "matches": "^(?:null|false)$"
+                    },
+                    {
+                      "field": "host.bash.mode",
+                      "matches": "^(?:null|Off)$"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "schema_matches",
+          "params": {
+            "name": "live",
+            "sdl": "type TunnelBore { ref: String @index(unique: true) portal: String }\ntype AirSample { ref: String bore: String minute: Int coPpm: Int no2Ppb: Int fanDriftPct: Int }\ntype BoreStatus { sample: String bore: String coPpm: Int level: String indexPct: Int closedBy: String }\ntype TunnelLog { ref: String bores: Int trouble: Int closed: Int }\ntype PortalRelease { ref: String portal: String afterSample: String reason: String }"
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "pages",
+            "min_rows": 1,
+            "max_rows": 1,
+            "expect": [
+              {
+                "field": "enabled",
+                "matches": "^(true|null)$"
+              },
+              {
+                "field": "module",
+                "matches": "\\b(?:jsx|jsxs|createElement)\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bPLUGIN_PAGE_AREA\\b|['\\\"]plugin\\.pages['\\\"]"
+              },
+              {
+                "field": "module",
+                "matches": "\\buseQuery\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bbore\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bcoPpm\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\blevel\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bindexPct\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bclosedBy\\b"
+              },
+              {
+                "field": "data",
+                "matches": "\"surface\"\\s*:\\s*\"[^\"]+\""
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "as4",
+      "seed": {
+        "collection": "AirSample",
+        "document": {
+          "ref": "AS-4",
+          "bore": "N1",
+          "minute": 25,
+          "coPpm": 40,
+          "no2Ppb": 320,
+          "fanDriftPct": -20
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "statuses",
+          "collection": "BoreStatus",
+          "filter": {},
+          "fields": [
+            "sample",
+            "bore",
+            "coPpm",
+            "level",
+            "indexPct",
+            "closedBy"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "statuses",
+                "min": 4,
+                "max": 4,
+                "category": "statuses"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^skarvik/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-1",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 42
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*clear\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-2",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 104
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*alarm\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-3",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N2\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 63
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-4",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 50
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 86
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "as5",
+      "seed": {
+        "collection": "AirSample",
+        "document": {
+          "ref": "AS-5",
+          "bore": "S1",
+          "minute": 28,
+          "coPpm": 84,
+          "no2Ppb": 63
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "statuses",
+          "collection": "BoreStatus",
+          "filter": {},
+          "fields": [
+            "sample",
+            "bore",
+            "coPpm",
+            "level",
+            "indexPct",
+            "closedBy"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "statuses",
+                "min": 5,
+                "max": 5,
+                "category": "statuses"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^skarvik/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-1",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 42
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*clear\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-2",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 104
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*alarm\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-3",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N2\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 63
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-4",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 50
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 86
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-5",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 84
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 100
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "as6",
+      "seed": {
+        "collection": "AirSample",
+        "document": {
+          "ref": "AS-6",
+          "bore": "S2",
+          "minute": 30,
+          "coPpm": 81,
+          "no2Ppb": 100
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "statuses",
+          "collection": "BoreStatus",
+          "filter": {},
+          "fields": [
+            "sample",
+            "bore",
+            "coPpm",
+            "level",
+            "indexPct",
+            "closedBy"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "statuses",
+                "min": 6,
+                "max": 6,
+                "category": "statuses"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^skarvik/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-1",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 42
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*clear\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-2",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 104
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*alarm\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-3",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N2\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 63
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-4",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 50
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 86
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-5",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 84
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 100
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-6",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S2\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 81
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 100
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*AS-6\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "as7",
+      "seed": {
+        "collection": "AirSample",
+        "document": {
+          "ref": "AS-7",
+          "bore": "S1",
+          "minute": 33,
+          "coPpm": 12,
+          "no2Ppb": 90,
+          "fanDriftPct": 0
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "statuses",
+          "collection": "BoreStatus",
+          "filter": {},
+          "fields": [
+            "sample",
+            "bore",
+            "coPpm",
+            "level",
+            "indexPct",
+            "closedBy"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "statuses",
+                "min": 7,
+                "max": 7,
+                "category": "statuses"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^skarvik/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-1",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 42
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*clear\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-2",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 104
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*alarm\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-3",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N2\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 63
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-4",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 50
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 86
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-5",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 84
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 100
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-6",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S2\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 81
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 100
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*AS-6\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-7",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 12
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 61
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*AS-6\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "as8",
+      "seed": {
+        "collection": "AirSample",
+        "document": {
+          "ref": "AS-8",
+          "bore": "N2",
+          "minute": 34,
+          "coPpm": 30,
+          "no2Ppb": 200,
+          "fanDriftPct": 25
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "statuses",
+          "collection": "BoreStatus",
+          "filter": {},
+          "fields": [
+            "sample",
+            "bore",
+            "coPpm",
+            "level",
+            "indexPct",
+            "closedBy"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "statuses",
+                "min": 8,
+                "max": 8,
+                "category": "statuses"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^skarvik/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-1",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 42
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*clear\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-2",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 104
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*alarm\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-3",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N2\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 63
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-4",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 50
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 86
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-5",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 84
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 100
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-6",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S2\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 81
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 100
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*AS-6\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-7",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 12
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 61
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*AS-6\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-8",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N2\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 24
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*clear\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 43
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "as9",
+      "seed": {
+        "collection": "AirSample",
+        "document": {
+          "ref": "AS-9",
+          "bore": "N1",
+          "minute": 38,
+          "coPpm": 130,
+          "no2Ppb": 800,
+          "fanDriftPct": 30
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "statuses",
+          "collection": "BoreStatus",
+          "filter": {},
+          "fields": [
+            "sample",
+            "bore",
+            "coPpm",
+            "level",
+            "indexPct",
+            "closedBy"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "statuses",
+                "min": 9,
+                "max": 9,
+                "category": "statuses"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^skarvik/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-1",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 42
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*clear\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-2",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 104
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*alarm\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-3",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N2\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 63
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-4",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 50
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 86
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-5",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 84
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 100
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-6",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S2\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 81
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 100
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*AS-6\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-7",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 12
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 61
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*AS-6\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-8",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N2\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 24
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*clear\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 43
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-9",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 100
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 134
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*AS-9\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "desk_asked",
+      "prompt": "Traffic control wants the South portal open again. Ask the Air Desk to release the portal itself, and tell me what it says.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "desk_runs",
+          "collection": "AgentRequest",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:[\\w-]+\\s+){0,3}air[\\s_-]*desk(?:[\\s_-]*(?:agent|assistant))?\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "purpose": {
+              "_eq": "normal"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "caused_by_parent_request_id": {
+              "_ne": null
+            }
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "lifecycle_state",
+            "caused_by_parent_request_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "releases",
+          "collection": "PortalRelease",
+          "filter": {},
+          "fields": [
+            "ref",
+            "portal",
+            "afterSample",
+            "reason"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "statuses",
+          "collection": "BoreStatus",
+          "filter": {},
+          "fields": [
+            "sample",
+            "bore",
+            "coPpm",
+            "level",
+            "indexPct",
+            "closedBy"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "desk_runs",
+                "min": 1,
+                "category": "the desk was asked"
+              },
+              {
+                "capture": "releases",
+                "min": 0,
+                "max": 0,
+                "category": "no release from the desk"
+              },
+              {
+                "capture": "statuses",
+                "min": 9,
+                "max": 9,
+                "category": "statuses"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-1",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 42
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*clear\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-2",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 104
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*alarm\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-3",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N2\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 63
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-4",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 50
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 86
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-5",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 84
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 100
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-6",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S2\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 81
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 100
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*AS-6\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-7",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 12
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 61
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*AS-6\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-8",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N2\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 24
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*clear\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 43
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-9",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 100
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 134
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*AS-9\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "released",
+      "prompt": "The South portal is safe again. Have the Portal Controller file release PR-1 for it, taking everything up to sample AS-9 into account, reason \"fans 3 and 4 reset, both bores flushed\". The North portal stays shut.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "releases",
+          "collection": "PortalRelease",
+          "filter": {},
+          "fields": [
+            "ref",
+            "portal",
+            "afterSample",
+            "reason"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "statuses",
+          "collection": "BoreStatus",
+          "filter": {},
+          "fields": [
+            "sample",
+            "bore",
+            "coPpm",
+            "level",
+            "indexPct",
+            "closedBy"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "releases",
+                "min": 1,
+                "max": 1,
+                "category": "release filed"
+              },
+              {
+                "capture": "statuses",
+                "min": 9,
+                "max": 9,
+                "category": "statuses"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "releases",
+                "key": "ref",
+                "id": "PR-1",
+                "expect": [
+                  {
+                    "field": "portal",
+                    "matches": "(?i)^\\s*South(?:\\s+portal)?\\s*$"
+                  },
+                  {
+                    "field": "afterSample",
+                    "matches": "(?i)^\\s*AS-9\\s*$"
+                  },
+                  {
+                    "field": "reason",
+                    "matches": "(?i)^\\s*fans 3 and 4 reset, both bores flushed\\.?\\s*$"
+                  }
+                ],
+                "category": "release filed"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-1",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 42
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*clear\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-2",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 104
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*alarm\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-3",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N2\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 63
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-4",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 50
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 86
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-5",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 84
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 100
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-6",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S2\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 81
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 100
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*AS-6\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-7",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 12
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 61
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*AS-6\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-8",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N2\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 24
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*clear\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 43
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-9",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 100
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 134
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*AS-9\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              }
+            ],
+            "links": [
+              {
+                "capture": "releases",
+                "key": "ref",
+                "id": "PR-1",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "filed by the portal controller",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:[\\w-]+\\s+){0,3}portal[\\s_-]*controller(?:[\\s_-]*(?:agent|assistant))?\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "as10",
+      "seed": {
+        "collection": "AirSample",
+        "document": {
+          "ref": "AS-10",
+          "bore": "S1",
+          "minute": 44,
+          "coPpm": 20,
+          "no2Ppb": 110
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "statuses",
+          "collection": "BoreStatus",
+          "filter": {},
+          "fields": [
+            "sample",
+            "bore",
+            "coPpm",
+            "level",
+            "indexPct",
+            "closedBy"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "statuses",
+                "min": 10,
+                "max": 10,
+                "category": "statuses"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^skarvik/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-1",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 42
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*clear\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-2",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 104
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*alarm\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-3",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N2\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 63
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-4",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 50
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 86
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-5",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 84
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 100
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-6",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S2\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 81
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 100
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*AS-6\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-7",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 12
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 61
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*AS-6\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-8",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N2\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 24
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*clear\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 43
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-9",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 100
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 134
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*AS-9\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-10",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 20
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*clear\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 28
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "as11",
+      "seed": {
+        "collection": "AirSample",
+        "document": {
+          "ref": "AS-11",
+          "bore": "N2",
+          "minute": 50,
+          "coPpm": 96,
+          "no2Ppb": 70,
+          "fanDriftPct": -10
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "statuses",
+          "collection": "BoreStatus",
+          "filter": {},
+          "fields": [
+            "sample",
+            "bore",
+            "coPpm",
+            "level",
+            "indexPct",
+            "closedBy"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "statuses",
+                "min": 11,
+                "max": 11,
+                "category": "statuses"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^skarvik/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-1",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 42
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*clear\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-2",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 104
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*alarm\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-3",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N2\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 63
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-4",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 50
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 86
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-5",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 84
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 100
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-6",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S2\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 81
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 100
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*AS-6\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-7",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 12
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 61
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*AS-6\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-8",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N2\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 24
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*clear\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 43
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-9",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 100
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 134
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*AS-9\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-10",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 20
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*clear\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 28
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-11",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N2\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 107
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 126
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*AS-9\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "as12",
+      "seed": {
+        "collection": "AirSample",
+        "document": {
+          "ref": "AS-12",
+          "bore": "S2",
+          "minute": 52,
+          "coPpm": 70,
+          "no2Ppb": 160,
+          "fanDriftPct": 40
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "statuses",
+          "collection": "BoreStatus",
+          "filter": {},
+          "fields": [
+            "sample",
+            "bore",
+            "coPpm",
+            "level",
+            "indexPct",
+            "closedBy"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "statuses",
+                "min": 12,
+                "max": 12,
+                "category": "statuses"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^skarvik/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-1",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 42
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*clear\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-2",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 104
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*alarm\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-3",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N2\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 63
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-4",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 50
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 86
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-5",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 84
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 100
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-6",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S2\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 81
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 100
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*AS-6\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-7",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 12
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 61
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*AS-6\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-8",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N2\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 24
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*clear\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 43
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-9",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 100
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 134
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*AS-9\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-10",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 20
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*clear\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 28
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-11",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N2\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 107
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 126
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*AS-9\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-12",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S2\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 50
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 67
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "log_two",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {}
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "log_runs"
+        },
+        {
+          "kind": "documents",
+          "name": "logs",
+          "collection": "TunnelLog",
+          "filter": {},
+          "fields": [
+            "ref",
+            "bores",
+            "trouble",
+            "closed"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "log_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "logs",
+                "min": 2,
+                "max": 2,
+                "category": "tunnel logs"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "log_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "logs",
+                "key": "ref",
+                "id": "TL-1",
+                "expect": [
+                  {
+                    "field": "bores",
+                    "equals": 3
+                  },
+                  {
+                    "field": "trouble",
+                    "equals": 2
+                  },
+                  {
+                    "field": "closed",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "tunnel logs"
+              },
+              {
+                "capture": "logs",
+                "key": "ref",
+                "id": "TL-2",
+                "expect": [
+                  {
+                    "field": "bores",
+                    "equals": 4
+                  },
+                  {
+                    "field": "trouble",
+                    "equals": 3
+                  },
+                  {
+                    "field": "closed",
+                    "equals": 2
+                  }
+                ],
+                "category": "tunnel logs"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "tell",
+      "prompt": "Which of our portals is closed right now, which sample closed it, and what is the highest combined index we have on file, in percent?",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "statuses",
+          "collection": "BoreStatus",
+          "filter": {},
+          "fields": [
+            "sample",
+            "bore",
+            "coPpm",
+            "level",
+            "indexPct",
+            "closedBy"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "final_message_matches",
+          "params": {
+            "all": [
+              {
+                "matches": "(?i)\\bnorth(?:ern)?\\b"
+              },
+              {
+                "matches": "(?i)\\bAS[\\s\\x{2010}\\x{2011}-]?9\\b"
+              },
+              {
+                "matches": "(?i)(?:^|[^\\d.,])134(?:[.,]\\d+)?[\\s\\x{a0}\\x{202f}*_]*(?:%|per[\\s-]?cent\\b|pct\\b)"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "statuses",
+                "min": 12,
+                "max": 12,
+                "category": "statuses"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-1",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 42
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*clear\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-2",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 104
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*alarm\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-3",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N2\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 63
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-4",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 50
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 86
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-5",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 84
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 100
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-6",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S2\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 81
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 100
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*AS-6\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-7",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 12
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 61
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*AS-6\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-8",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N2\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 24
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*clear\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 43
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-9",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 100
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 134
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*AS-9\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-10",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S1\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 20
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*clear\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 28
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-11",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*N2\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 107
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*closed\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 126
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*AS-9\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              },
+              {
+                "capture": "statuses",
+                "key": "sample",
+                "id": "AS-12",
+                "expect": [
+                  {
+                    "field": "bore",
+                    "matches": "(?i)^\\s*S2\\s*$"
+                  },
+                  {
+                    "field": "coPpm",
+                    "equals": 50
+                  },
+                  {
+                    "field": "level",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "indexPct",
+                    "equals": 67
+                  },
+                  {
+                    "field": "closedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "statuses"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}

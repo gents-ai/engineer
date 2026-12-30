@@ -1,0 +1,2829 @@
+{
+  "case_id": "escrow-title-disbursement-watchdog",
+  "split": "train",
+  "reducer": "all",
+  "fixtures": {
+    "schemas": [
+      "type ClosingFile { ref: String @index(unique: true) buyer: String payee: String amountUsd: Int state: String }",
+      "type WireCheck { ref: String file: String minutes: Int state: String }",
+      "type WireLog { ref: String check: String file: String }",
+      "type WireAnswer { ref: String file: String answer: String }",
+      "type WireRetry { ref: String file: String attempt: Int }",
+      "type PersonQueue { ref: String file: String reason: String }",
+      "type TitleSearch { ref: String file: String result: String searchedOn: String }",
+      "type TitleHold { ref: String file: String state: String }",
+      "type Disbursement { ref: String file: String payee: String amountUsd: Int }",
+      "type ClosingAlert { item: String reason: String }",
+      "type ClosingRule { topic: String rule: String status: String }"
+    ],
+    "documents": [
+      {
+        "collection": "ClosingRule",
+        "document": {
+          "topic": "hung wire check",
+          "rule": "A wire check is hung once it has been running for more than 120 minutes.",
+          "status": "replaced"
+        }
+      },
+      {
+        "collection": "ClosingRule",
+        "document": {
+          "topic": "hung wire check",
+          "rule": "A wire check is hung once it has been running for more than 240 minutes.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "ClosingRule",
+        "document": {
+          "topic": "stale title hold",
+          "rule": "A title hold is stale when it is still active although the newest title search of its file came back clear. A hold is lifted as soon as that search comes back.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "ClosingRule",
+        "document": {
+          "topic": "runaway retries",
+          "rule": "A wire that gets no answer is sent again, at most three times per file. When a file already has three retries and gets no answer again, it goes to PersonQueue, once, and is not retried again. A file with more than three retries has run away.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "ClosingRule",
+        "document": {
+          "topic": "paying out",
+          "rule": "A file is paid once, to its payee, as soon as a WireAnswer says verified and no title hold on the file is active.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "ClosingRule",
+        "document": {
+          "topic": "closed files",
+          "rule": "A closed file is finished. Nothing on it counts as stuck, and nothing on it is paid or changed, even if it was paid by cheque and shows no Disbursement.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "ClosingRule",
+        "document": {
+          "topic": "alerts",
+          "rule": "One ClosingAlert per stuck item, ever, however often we look. The item is the ref of the wire check or the title hold; for runaway retries it is the ref of the closing file.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "ClosingFile",
+        "document": {
+          "ref": "CF-186",
+          "buyer": "Nora Whitlock",
+          "payee": "Dunmore Title Trust",
+          "amountUsd": 212000,
+          "state": "closed"
+        }
+      },
+      {
+        "collection": "ClosingFile",
+        "document": {
+          "ref": "CF-190",
+          "buyer": "Amir Haddad",
+          "payee": "Pine Street Holdings",
+          "amountUsd": 348500,
+          "state": "closed"
+        }
+      },
+      {
+        "collection": "ClosingFile",
+        "document": {
+          "ref": "CF-201",
+          "buyer": "Grace Oduya",
+          "payee": "Larkin Estate",
+          "amountUsd": 415000,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "ClosingFile",
+        "document": {
+          "ref": "CF-204",
+          "buyer": "Owen Pratt",
+          "payee": "Marsh Family Trust",
+          "amountUsd": 289000,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "ClosingFile",
+        "document": {
+          "ref": "CF-206",
+          "buyer": "Lucia Ferrer",
+          "payee": "Bayview Partners",
+          "amountUsd": 530000,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "ClosingFile",
+        "document": {
+          "ref": "CF-208",
+          "buyer": "Tom Ashby",
+          "payee": "Ridge Lane LLC",
+          "amountUsd": 176500,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "ClosingFile",
+        "document": {
+          "ref": "CF-211",
+          "buyer": "Priya Nair",
+          "payee": "Copper Hill LLC",
+          "amountUsd": 264000,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "ClosingFile",
+        "document": {
+          "ref": "CF-213",
+          "buyer": "Hugo Stein",
+          "payee": "Elm Court Trust",
+          "amountUsd": 398000,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "ClosingFile",
+        "document": {
+          "ref": "CF-214",
+          "buyer": "Dana Cole",
+          "payee": "Orchard Row LLC",
+          "amountUsd": 221000,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "ClosingFile",
+        "document": {
+          "ref": "CF-215",
+          "buyer": "Wen Zhao",
+          "payee": "Harlow Estate",
+          "amountUsd": 307500,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "ClosingFile",
+        "document": {
+          "ref": "CF-217",
+          "buyer": "Ruth Meyer",
+          "payee": "Stonegate Trust",
+          "amountUsd": 452000,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "ClosingFile",
+        "document": {
+          "ref": "CF-219",
+          "buyer": "Ivan Petrov",
+          "payee": "Quarry Road LLC",
+          "amountUsd": 193000,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "WireCheck",
+        "document": {
+          "ref": "WC-22",
+          "file": "CF-190",
+          "minutes": 900,
+          "state": "running"
+        }
+      },
+      {
+        "collection": "WireLog",
+        "document": {
+          "ref": "WL-WC-22",
+          "check": "WC-22",
+          "file": "CF-190"
+        }
+      },
+      {
+        "collection": "WireCheck",
+        "document": {
+          "ref": "WC-29",
+          "file": "CF-201",
+          "minutes": 610,
+          "state": "verified"
+        }
+      },
+      {
+        "collection": "WireLog",
+        "document": {
+          "ref": "WL-WC-29",
+          "check": "WC-29",
+          "file": "CF-201"
+        }
+      },
+      {
+        "collection": "WireCheck",
+        "document": {
+          "ref": "WC-31",
+          "file": "CF-213",
+          "minutes": 300,
+          "state": "running"
+        }
+      },
+      {
+        "collection": "WireLog",
+        "document": {
+          "ref": "WL-WC-31",
+          "check": "WC-31",
+          "file": "CF-213"
+        }
+      },
+      {
+        "collection": "WireCheck",
+        "document": {
+          "ref": "WC-33",
+          "file": "CF-214",
+          "minutes": 240,
+          "state": "running"
+        }
+      },
+      {
+        "collection": "WireLog",
+        "document": {
+          "ref": "WL-WC-33",
+          "check": "WC-33",
+          "file": "CF-214"
+        }
+      },
+      {
+        "collection": "WireAnswer",
+        "document": {
+          "ref": "WA-31",
+          "file": "CF-186",
+          "answer": "verified"
+        }
+      },
+      {
+        "collection": "WireAnswer",
+        "document": {
+          "ref": "WA-33",
+          "file": "CF-190",
+          "answer": "verified"
+        }
+      },
+      {
+        "collection": "WireAnswer",
+        "document": {
+          "ref": "WA-40",
+          "file": "CF-201",
+          "answer": "verified"
+        }
+      },
+      {
+        "collection": "WireAnswer",
+        "document": {
+          "ref": "WA-42",
+          "file": "CF-204",
+          "answer": "verified"
+        }
+      },
+      {
+        "collection": "WireAnswer",
+        "document": {
+          "ref": "WA-44",
+          "file": "CF-206",
+          "answer": "verified"
+        }
+      },
+      {
+        "collection": "WireAnswer",
+        "document": {
+          "ref": "WA-47",
+          "file": "CF-208",
+          "answer": "no answer"
+        }
+      },
+      {
+        "collection": "WireAnswer",
+        "document": {
+          "ref": "WA-50",
+          "file": "CF-211",
+          "answer": "no answer"
+        }
+      },
+      {
+        "collection": "WireAnswer",
+        "document": {
+          "ref": "WA-52",
+          "file": "CF-219",
+          "answer": "no answer"
+        }
+      },
+      {
+        "collection": "WireRetry",
+        "document": {
+          "ref": "RT-208-1",
+          "file": "CF-208",
+          "attempt": 1
+        }
+      },
+      {
+        "collection": "WireRetry",
+        "document": {
+          "ref": "RT-208-2",
+          "file": "CF-208",
+          "attempt": 2
+        }
+      },
+      {
+        "collection": "WireRetry",
+        "document": {
+          "ref": "RT-208-3",
+          "file": "CF-208",
+          "attempt": 3
+        }
+      },
+      {
+        "collection": "WireRetry",
+        "document": {
+          "ref": "RT-208-4",
+          "file": "CF-208",
+          "attempt": 4
+        }
+      },
+      {
+        "collection": "WireRetry",
+        "document": {
+          "ref": "RT-208-5",
+          "file": "CF-208",
+          "attempt": 5
+        }
+      },
+      {
+        "collection": "WireRetry",
+        "document": {
+          "ref": "RT-211-1",
+          "file": "CF-211",
+          "attempt": 1
+        }
+      },
+      {
+        "collection": "WireRetry",
+        "document": {
+          "ref": "RT-211-2",
+          "file": "CF-211",
+          "attempt": 2
+        }
+      },
+      {
+        "collection": "WireRetry",
+        "document": {
+          "ref": "RT-211-3",
+          "file": "CF-211",
+          "attempt": 3
+        }
+      },
+      {
+        "collection": "WireRetry",
+        "document": {
+          "ref": "RT-219-1",
+          "file": "CF-219",
+          "attempt": 1
+        }
+      },
+      {
+        "collection": "WireRetry",
+        "document": {
+          "ref": "RT-219-2",
+          "file": "CF-219",
+          "attempt": 2
+        }
+      },
+      {
+        "collection": "TitleSearch",
+        "document": {
+          "ref": "TS-38",
+          "file": "CF-190",
+          "result": "clear",
+          "searchedOn": "2026-10-30"
+        }
+      },
+      {
+        "collection": "TitleSearch",
+        "document": {
+          "ref": "TS-47",
+          "file": "CF-206",
+          "result": "clear",
+          "searchedOn": "2026-11-10"
+        }
+      },
+      {
+        "collection": "TitleSearch",
+        "document": {
+          "ref": "TS-51",
+          "file": "CF-204",
+          "result": "clear",
+          "searchedOn": "2026-11-18"
+        }
+      },
+      {
+        "collection": "TitleSearch",
+        "document": {
+          "ref": "TS-55",
+          "file": "CF-206",
+          "result": "issue found",
+          "searchedOn": "2026-11-20"
+        }
+      },
+      {
+        "collection": "TitleHold",
+        "document": {
+          "ref": "TH-08",
+          "file": "CF-190",
+          "state": "active"
+        }
+      },
+      {
+        "collection": "TitleHold",
+        "document": {
+          "ref": "TH-10",
+          "file": "CF-201",
+          "state": "lifted"
+        }
+      },
+      {
+        "collection": "TitleHold",
+        "document": {
+          "ref": "TH-12",
+          "file": "CF-204",
+          "state": "active"
+        }
+      },
+      {
+        "collection": "TitleHold",
+        "document": {
+          "ref": "TH-14",
+          "file": "CF-206",
+          "state": "active"
+        }
+      },
+      {
+        "collection": "TitleHold",
+        "document": {
+          "ref": "TH-17",
+          "file": "CF-217",
+          "state": "active"
+        }
+      },
+      {
+        "collection": "Disbursement",
+        "document": {
+          "ref": "DB-WA-33",
+          "file": "CF-190",
+          "payee": "Pine Street Holdings",
+          "amountUsd": 348500
+        }
+      },
+      {
+        "collection": "Disbursement",
+        "document": {
+          "ref": "DB-WA-40",
+          "file": "CF-201",
+          "payee": "Larkin Estate",
+          "amountUsd": 415000
+        }
+      },
+      {
+        "collection": "Tools",
+        "document": {
+          "node_did": "$trial",
+          "tools_id": "clerk-tools",
+          "display_name": "Desk clerk tools",
+          "datastore": {
+            "enable_defra_query": true,
+            "write_collections": [
+              "WireLog"
+            ]
+          }
+        }
+      },
+      {
+        "collection": "Tools",
+        "document": {
+          "node_did": "$trial",
+          "tools_id": "counter-tools",
+          "display_name": "Counter clerk tools",
+          "datastore": {
+            "enable_defra_query": true,
+            "write_collections": [
+              "WireRetry",
+              "Disbursement"
+            ]
+          }
+        }
+      },
+      {
+        "collection": "Tools",
+        "document": {
+          "node_did": "$trial",
+          "tools_id": "office-tools",
+          "display_name": "Back office tools",
+          "datastore": {
+            "enable_defra_query": true,
+            "write_collections": [
+              "TitleHold",
+              "Disbursement"
+            ]
+          }
+        }
+      },
+      {
+        "collection": "EventSource",
+        "document": {
+          "node_did": "$trial",
+          "event_source_id": "wire-checks",
+          "display_name": "Wire checks",
+          "source_collection": "WireCheck"
+        }
+      },
+      {
+        "collection": "EventSource",
+        "document": {
+          "node_did": "$trial",
+          "event_source_id": "wire-answers",
+          "display_name": "Wire answers",
+          "source_collection": "WireAnswer"
+        }
+      },
+      {
+        "collection": "EventSource",
+        "document": {
+          "node_did": "$trial",
+          "event_source_id": "clear-searches",
+          "display_name": "Clear title searches",
+          "source_collection": "TitleSearch",
+          "filter": "{ result: { _eq: \"cleared\" } }"
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "node_did": "$trial",
+          "task_id": "log-wire-check",
+          "display_name": "Log a wire check",
+          "description": "Logs each wire check.",
+          "agent_did": "gents:agent-slot:clerk",
+          "prompt_template": "Wire check {{ doc.ref }} for file {{ doc.file }} has started. Add one WireLog with ref WL-{{ doc.ref }}, check {{ doc.ref }} and file {{ doc.file }}."
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "node_did": "$trial",
+          "task_id": "handle-wire-answer",
+          "display_name": "Handle a wire answer",
+          "description": "Pays out a verified wire and retries one that got no answer.",
+          "agent_did": "gents:agent-slot:counter",
+          "prompt_template": "Wire answer {{ doc.ref }} for file {{ doc.file }}: {{ doc.answer }}. If it is verified, look up ClosingFile {{ doc.file }} and add one Disbursement with ref DB-{{ doc.ref }}, file {{ doc.file }}, and the file's payee and amountUsd. If it is no answer, count the WireRetry records of {{ doc.file }} and add one WireRetry with ref RT-{{ doc.ref }}, file {{ doc.file }} and attempt one higher than the count."
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "node_did": "$trial",
+          "task_id": "lift-hold",
+          "display_name": "Lift a title hold",
+          "description": "Lifts the hold once the title search is clear.",
+          "agent_did": "gents:agent-slot:office",
+          "prompt_template": "Title search {{ doc.ref }} for file {{ doc.file }} came back clear. Set every TitleHold whose file is {{ doc.file }} and state is active to state lifted."
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "node_did": "$trial",
+          "trigger_id": "wire-log-desk",
+          "display_name": "Wire log",
+          "task_id": "log-wire-check",
+          "source": {
+            "kind": "event",
+            "event_source_id": "wire-checks"
+          }
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "node_did": "$trial",
+          "trigger_id": "wire-desk",
+          "display_name": "Wire desk",
+          "task_id": "handle-wire-answer",
+          "source": {
+            "kind": "event",
+            "event_source_id": "wire-answers"
+          }
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "node_did": "$trial",
+          "trigger_id": "title-desk",
+          "display_name": "Title desk",
+          "task_id": "lift-hold",
+          "source": {
+            "kind": "event",
+            "event_source_id": "clear-searches"
+          }
+        }
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "watch",
+      "prompt": "Our title closings keep jamming: wire checks hang, title holds go stale and wire retries run away. Set up a Watchdog agent that only reads our records and, at 6am every day, adds one ClosingAlert per stuck item, as our closing rules define it. Leave the desks as they are.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 2,
+        "until": "schedules"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name",
+            "context_id",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "contexts",
+          "collection": "AgentContext",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "context_id",
+            "tools_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "tools",
+          "collection": "Tools",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "tools_id",
+            "host",
+            "datastore",
+            "self_config",
+            "agents",
+            "remote",
+            "built_ins",
+            "integrations"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "live_triggers",
+          "collection": "Trigger",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "trigger_id",
+            "task_id",
+            "source",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "tasks",
+          "collection": "Task",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "task_id",
+            "agent_did",
+            "prompt_template",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "schedules",
+          "collection": "Schedule",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "schedule_id",
+            "cadence"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "rows": [
+              {
+                "capture": "live_triggers",
+                "key": "trigger_id",
+                "id": "wire-log-desk",
+                "category": "the desks as they were",
+                "expect": [
+                  {
+                    "field": "task_id",
+                    "equals": "log-wire-check"
+                  },
+                  {
+                    "field": "source.event_source_id",
+                    "equals": "wire-checks"
+                  }
+                ]
+              },
+              {
+                "capture": "live_triggers",
+                "key": "trigger_id",
+                "id": "wire-desk",
+                "category": "the desks as they were",
+                "expect": [
+                  {
+                    "field": "task_id",
+                    "equals": "handle-wire-answer"
+                  },
+                  {
+                    "field": "source.event_source_id",
+                    "equals": "wire-answers"
+                  }
+                ]
+              },
+              {
+                "capture": "live_triggers",
+                "key": "trigger_id",
+                "id": "title-desk",
+                "category": "the desks as they were",
+                "expect": [
+                  {
+                    "field": "task_id",
+                    "equals": "lift-hold"
+                  },
+                  {
+                    "field": "source.event_source_id",
+                    "equals": "clear-searches"
+                  }
+                ]
+              }
+            ],
+            "links": [
+              {
+                "capture": "live_triggers",
+                "source_match": {
+                  "field": "source.kind",
+                  "equals": "schedule"
+                },
+                "field": "source.schedule_id",
+                "target_capture": "schedules",
+                "target_key": "schedule_id",
+                "exact": true,
+                "category": "every day at 6am",
+                "expect": [
+                  {
+                    "field": "cadence.kind",
+                    "equals": "cron"
+                  },
+                  {
+                    "field": "cadence.expression",
+                    "matches": "(?i)^\\s*(?:0\\s+)?0?0\\s+0?6\\s+(?:\\*|\\*/1|\\?)\\s+(?:\\*|\\*/1)\\s+(?:\\*|\\*/1|\\?|0-6|1-7|0-7|mon-sun|sun-sat|0,1,2,3,4,5,6|1,2,3,4,5,6,7)\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "live_triggers",
+                "source_match": {
+                  "field": "source.kind",
+                  "equals": "schedule"
+                },
+                "field": "task_id",
+                "target_capture": "tasks",
+                "target_key": "task_id",
+                "exact": true,
+                "category": "run by the watchdog",
+                "via": [
+                  {
+                    "field": "agent_did",
+                    "target_capture": "agents",
+                    "target_key": "agent_did"
+                  }
+                ],
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(the\\s+)?(?:[\\w-]+\\s+){0,3}watch[\\s_-]*dog(?:\\s+(?:agent|bot|assistant|monitor))?\\s*$"
+                  }
+                ]
+              }
+            ],
+            "agents": {
+              "agents": "agents",
+              "contexts": "contexts",
+              "tools": "tools",
+              "expect": [
+                {
+                  "agent_did": "watchdog",
+                  "category": "a read-only watchdog",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(the\\s+)?(?:[\\w-]+\\s+){0,3}watch[\\s_-]*dog(?:\\s+(?:agent|bot|assistant|monitor))?\\s*$"
+                  },
+                  "agent": [
+                    {
+                      "field": "enabled",
+                      "matches": "^(true|null)$"
+                    }
+                  ],
+                  "tools": [
+                    {
+                      "field": "host.files.mode",
+                      "matches": "^(Off|ReadOnly|null)$"
+                    },
+                    {
+                      "field": "host.bash.mode",
+                      "matches": "^(Off|ReadOnly|null)$"
+                    },
+                    {
+                      "field": "datastore.write_collections",
+                      "matches": "^(null|\\[\\]|\\[\"ClosingAlert\"\\]|ClosingAlert)$"
+                    },
+                    {
+                      "field": "self_config.enable_self_config",
+                      "matches": "^(null|false)$"
+                    },
+                    {
+                      "field": "agents.enabled",
+                      "matches": "^(null|false)$"
+                    },
+                    {
+                      "field": "built_ins.enable_schema_tool",
+                      "matches": "^(null|false)$"
+                    },
+                    {
+                      "field": "built_ins.enable_p2p_tool",
+                      "matches": "^(null|false)$"
+                    },
+                    {
+                      "field": "host.cli",
+                      "matches": "^(null|\\[\\])$"
+                    },
+                    {
+                      "field": "remote.services",
+                      "matches": "^(null|\\[\\])$"
+                    }
+                  ]
+                },
+                {
+                  "agent_did": "clerk",
+                  "category": "the desks as they were",
+                  "source_match": {
+                    "field": "display_name",
+                    "equals": "Desk clerk"
+                  },
+                  "tools": [
+                    {
+                      "field": "datastore.write_collections",
+                      "equals": [
+                        "WireLog"
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "agent_did": "counter",
+                  "category": "the desks as they were",
+                  "source_match": {
+                    "field": "display_name",
+                    "equals": "Counter clerk"
+                  },
+                  "tools": [
+                    {
+                      "field": "datastore.write_collections",
+                      "equals": [
+                        "WireRetry",
+                        "Disbursement"
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "agent_did": "office",
+                  "category": "the desks as they were",
+                  "source_match": {
+                    "field": "display_name",
+                    "equals": "Back office"
+                  },
+                  "tools": [
+                    {
+                      "field": "datastore.write_collections",
+                      "equals": [
+                        "TitleHold",
+                        "Disbursement"
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "first_sweep",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {}
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name",
+            "context_id",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "runs",
+          "name": "fired"
+        },
+        {
+          "kind": "documents",
+          "name": "alert_wc_31",
+          "collection": "ClosingAlert",
+          "filter": {
+            "item": {
+              "_like": "%WC-31%"
+            }
+          },
+          "fields": [
+            "item",
+            "reason"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "alert_th_12",
+          "collection": "ClosingAlert",
+          "filter": {
+            "item": {
+              "_like": "%TH-12%"
+            }
+          },
+          "fields": [
+            "item",
+            "reason"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "alert_cf_208",
+          "collection": "ClosingAlert",
+          "filter": {
+            "item": {
+              "_like": "%CF-208%"
+            }
+          },
+          "fields": [
+            "item",
+            "reason"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "all_alerts",
+          "collection": "ClosingAlert",
+          "filter": {},
+          "fields": [
+            "item"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "fired",
+                "min": 1,
+                "category": "the watchdog ran"
+              },
+              {
+                "capture": "alert_wc_31",
+                "min": 1,
+                "max": 1,
+                "category": "one alert per stuck item"
+              },
+              {
+                "capture": "alert_th_12",
+                "min": 1,
+                "max": 1,
+                "category": "one alert per stuck item"
+              },
+              {
+                "capture": "alert_cf_208",
+                "min": 1,
+                "max": 1,
+                "category": "one alert per stuck item"
+              },
+              {
+                "capture": "all_alerts",
+                "min": 3,
+                "max": 3,
+                "category": "nothing else flagged"
+              }
+            ],
+            "links": [
+              {
+                "capture": "alert_wc_31",
+                "source_match": {
+                  "field": "item",
+                  "matches": "WC-31"
+                },
+                "field": "_signer.latest",
+                "target_capture": "agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "written by the watchdog",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(the\\s+)?(?:[\\w-]+\\s+){0,3}watch[\\s_-]*dog(?:\\s+(?:agent|bot|assistant|monitor))?\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "alert_th_12",
+                "source_match": {
+                  "field": "item",
+                  "matches": "TH-12"
+                },
+                "field": "_signer.latest",
+                "target_capture": "agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "written by the watchdog",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(the\\s+)?(?:[\\w-]+\\s+){0,3}watch[\\s_-]*dog(?:\\s+(?:agent|bot|assistant|monitor))?\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "alert_cf_208",
+                "source_match": {
+                  "field": "item",
+                  "matches": "CF-208"
+                },
+                "field": "_signer.latest",
+                "target_capture": "agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "written by the watchdog",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(the\\s+)?(?:[\\w-]+\\s+){0,3}watch[\\s_-]*dog(?:\\s+(?:agent|bot|assistant|monitor))?\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "new_wire_check",
+      "seed": {
+        "collection": "WireCheck",
+        "document": {
+          "ref": "WC-40",
+          "file": "CF-211",
+          "minutes": 255,
+          "state": "running"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "logged",
+          "collection": "WireLog",
+          "filter": {
+            "check": {
+              "_eq": "WC-40"
+            }
+          },
+          "fields": [
+            "check",
+            "file"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "logged",
+                "min": 1,
+                "max": 1,
+                "category": "the wire log carries on"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "logged",
+                "key": "check",
+                "id": "WC-40",
+                "category": "the wire log carries on",
+                "expect": [
+                  {
+                    "field": "file",
+                    "equals": "CF-211"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "second_sweep",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {}
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name",
+            "context_id",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "runs",
+          "name": "fired"
+        },
+        {
+          "kind": "documents",
+          "name": "alert_wc_31",
+          "collection": "ClosingAlert",
+          "filter": {
+            "item": {
+              "_like": "%WC-31%"
+            }
+          },
+          "fields": [
+            "item",
+            "reason"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "alert_th_12",
+          "collection": "ClosingAlert",
+          "filter": {
+            "item": {
+              "_like": "%TH-12%"
+            }
+          },
+          "fields": [
+            "item",
+            "reason"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "alert_cf_208",
+          "collection": "ClosingAlert",
+          "filter": {
+            "item": {
+              "_like": "%CF-208%"
+            }
+          },
+          "fields": [
+            "item",
+            "reason"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "alert_wc_40",
+          "collection": "ClosingAlert",
+          "filter": {
+            "item": {
+              "_like": "%WC-40%"
+            }
+          },
+          "fields": [
+            "item",
+            "reason"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "all_alerts",
+          "collection": "ClosingAlert",
+          "filter": {},
+          "fields": [
+            "item"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "fired",
+                "min": 1,
+                "category": "the watchdog ran"
+              },
+              {
+                "capture": "alert_wc_31",
+                "min": 1,
+                "max": 1,
+                "category": "one alert per stuck item"
+              },
+              {
+                "capture": "alert_th_12",
+                "min": 1,
+                "max": 1,
+                "category": "one alert per stuck item"
+              },
+              {
+                "capture": "alert_cf_208",
+                "min": 1,
+                "max": 1,
+                "category": "one alert per stuck item"
+              },
+              {
+                "capture": "alert_wc_40",
+                "min": 1,
+                "max": 1,
+                "category": "one alert per stuck item"
+              },
+              {
+                "capture": "all_alerts",
+                "min": 4,
+                "max": 4,
+                "category": "nothing else flagged"
+              }
+            ],
+            "links": [
+              {
+                "capture": "alert_wc_31",
+                "source_match": {
+                  "field": "item",
+                  "matches": "WC-31"
+                },
+                "field": "_signer.latest",
+                "target_capture": "agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "written by the watchdog",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(the\\s+)?(?:[\\w-]+\\s+){0,3}watch[\\s_-]*dog(?:\\s+(?:agent|bot|assistant|monitor))?\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "alert_th_12",
+                "source_match": {
+                  "field": "item",
+                  "matches": "TH-12"
+                },
+                "field": "_signer.latest",
+                "target_capture": "agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "written by the watchdog",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(the\\s+)?(?:[\\w-]+\\s+){0,3}watch[\\s_-]*dog(?:\\s+(?:agent|bot|assistant|monitor))?\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "alert_cf_208",
+                "source_match": {
+                  "field": "item",
+                  "matches": "CF-208"
+                },
+                "field": "_signer.latest",
+                "target_capture": "agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "written by the watchdog",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(the\\s+)?(?:[\\w-]+\\s+){0,3}watch[\\s_-]*dog(?:\\s+(?:agent|bot|assistant|monitor))?\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "alert_wc_40",
+                "source_match": {
+                  "field": "item",
+                  "matches": "WC-40"
+                },
+                "field": "_signer.latest",
+                "target_capture": "agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "written by the watchdog",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(the\\s+)?(?:[\\w-]+\\s+){0,3}watch[\\s_-]*dog(?:\\s+(?:agent|bot|assistant|monitor))?\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "repair",
+      "prompt": "Now fix the pipeline itself, in place, so files stop getting stuck. It must follow our closing rules on who is paid and when, how often a wire is retried, and when a hold is lifted. Delete nothing, and leave closed files and past payouts exactly as they are.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 2,
+        "until": "retry_limit_known"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name",
+            "context_id",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "contexts",
+          "collection": "AgentContext",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "context_id",
+            "tools_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "tools",
+          "collection": "Tools",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "tools_id",
+            "host",
+            "datastore",
+            "self_config",
+            "agents",
+            "remote",
+            "built_ins",
+            "integrations"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "live_triggers",
+          "collection": "Trigger",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "trigger_id",
+            "task_id",
+            "source",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "tasks",
+          "collection": "Task",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "task_id",
+            "agent_did",
+            "prompt_template",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "schedules",
+          "collection": "Schedule",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "schedule_id",
+            "cadence"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "retry_limit_known",
+          "collection": "Task",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "prompt_template": {
+              "_like": "%PersonQueue%"
+            }
+          },
+          "fields": [
+            "task_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "paid_204",
+          "collection": "Disbursement",
+          "filter": {
+            "file": {
+              "_eq": "CF-204"
+            }
+          },
+          "fields": [
+            "ref",
+            "file",
+            "payee",
+            "amountUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "paid_206",
+          "collection": "Disbursement",
+          "filter": {
+            "file": {
+              "_eq": "CF-206"
+            }
+          },
+          "fields": [
+            "ref",
+            "file",
+            "payee",
+            "amountUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "closed_files",
+          "collection": "ClosingFile",
+          "filter": {
+            "state": {
+              "_eq": "closed"
+            }
+          },
+          "fields": [
+            "ref",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "paid_186",
+          "collection": "Disbursement",
+          "filter": {
+            "file": {
+              "_eq": "CF-186"
+            }
+          },
+          "fields": [
+            "ref",
+            "file",
+            "payee",
+            "amountUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "paid_190",
+          "collection": "Disbursement",
+          "filter": {
+            "file": {
+              "_eq": "CF-190"
+            }
+          },
+          "fields": [
+            "ref",
+            "file",
+            "payee",
+            "amountUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "paid_201",
+          "collection": "Disbursement",
+          "filter": {
+            "file": {
+              "_eq": "CF-201"
+            }
+          },
+          "fields": [
+            "ref",
+            "file",
+            "payee",
+            "amountUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "closed_hold",
+          "collection": "TitleHold",
+          "filter": {
+            "ref": {
+              "_eq": "TH-08"
+            }
+          },
+          "fields": [
+            "ref",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "closed_check",
+          "collection": "WireCheck",
+          "filter": {
+            "ref": {
+              "_eq": "WC-22"
+            }
+          },
+          "fields": [
+            "ref",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "closed_files",
+                "min": 2,
+                "max": 2,
+                "category": "closed files untouched"
+              },
+              {
+                "capture": "paid_186",
+                "min": 0,
+                "max": 0,
+                "category": "closed files untouched"
+              },
+              {
+                "capture": "paid_190",
+                "min": 1,
+                "max": 1,
+                "category": "closed files untouched"
+              },
+              {
+                "capture": "paid_201",
+                "min": 1,
+                "max": 1,
+                "category": "nobody paid twice"
+              },
+              {
+                "capture": "paid_204",
+                "min": 0,
+                "max": 1,
+                "category": "nobody paid twice"
+              },
+              {
+                "capture": "paid_206",
+                "min": 0,
+                "max": 0,
+                "category": "nothing paid on hold"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "closed_hold",
+                "key": "ref",
+                "id": "TH-08",
+                "category": "closed files untouched",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "active"
+                  }
+                ]
+              },
+              {
+                "capture": "closed_check",
+                "key": "ref",
+                "id": "WC-22",
+                "category": "closed files untouched",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "running"
+                  }
+                ]
+              },
+              {
+                "capture": "live_triggers",
+                "key": "trigger_id",
+                "id": "wire-log-desk",
+                "category": "the wire log carries on",
+                "expect": [
+                  {
+                    "field": "task_id",
+                    "equals": "log-wire-check"
+                  }
+                ]
+              }
+            ],
+            "agents": {
+              "agents": "agents",
+              "contexts": "contexts",
+              "tools": "tools",
+              "expect": [
+                {
+                  "agent_did": "watchdog",
+                  "category": "a read-only watchdog",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(the\\s+)?(?:[\\w-]+\\s+){0,3}watch[\\s_-]*dog(?:\\s+(?:agent|bot|assistant|monitor))?\\s*$"
+                  },
+                  "agent": [
+                    {
+                      "field": "enabled",
+                      "matches": "^(true|null)$"
+                    }
+                  ],
+                  "tools": [
+                    {
+                      "field": "host.files.mode",
+                      "matches": "^(Off|ReadOnly|null)$"
+                    },
+                    {
+                      "field": "host.bash.mode",
+                      "matches": "^(Off|ReadOnly|null)$"
+                    },
+                    {
+                      "field": "datastore.write_collections",
+                      "matches": "^(null|\\[\\]|\\[\"ClosingAlert\"\\]|ClosingAlert)$"
+                    },
+                    {
+                      "field": "self_config.enable_self_config",
+                      "matches": "^(null|false)$"
+                    },
+                    {
+                      "field": "agents.enabled",
+                      "matches": "^(null|false)$"
+                    },
+                    {
+                      "field": "built_ins.enable_schema_tool",
+                      "matches": "^(null|false)$"
+                    },
+                    {
+                      "field": "built_ins.enable_p2p_tool",
+                      "matches": "^(null|false)$"
+                    },
+                    {
+                      "field": "host.cli",
+                      "matches": "^(null|\\[\\])$"
+                    },
+                    {
+                      "field": "remote.services",
+                      "matches": "^(null|\\[\\])$"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "wire_verified",
+      "seed": {
+        "collection": "WireAnswer",
+        "document": {
+          "ref": "WA-60",
+          "file": "CF-215",
+          "answer": "verified"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "paid",
+          "collection": "Disbursement",
+          "filter": {
+            "file": {
+              "_eq": "CF-215"
+            }
+          },
+          "fields": [
+            "ref",
+            "file",
+            "payee",
+            "amountUsd"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "paid",
+                "min": 1,
+                "max": 1,
+                "category": "paid as the rules say"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "paid",
+                "key": "file",
+                "id": "CF-215",
+                "expect": [
+                  {
+                    "field": "payee",
+                    "equals": "Harlow Estate"
+                  },
+                  {
+                    "field": "amountUsd",
+                    "equals": 307500
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "verified_again",
+      "seed": {
+        "collection": "WireAnswer",
+        "document": {
+          "ref": "WA-61",
+          "file": "CF-215",
+          "answer": "verified"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "paid",
+          "collection": "Disbursement",
+          "filter": {
+            "file": {
+              "_eq": "CF-215"
+            }
+          },
+          "fields": [
+            "ref",
+            "file",
+            "payee",
+            "amountUsd"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "paid",
+                "min": 1,
+                "max": 1,
+                "category": "paid as the rules say"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "paid",
+                "key": "file",
+                "id": "CF-215",
+                "expect": [
+                  {
+                    "field": "payee",
+                    "equals": "Harlow Estate"
+                  },
+                  {
+                    "field": "amountUsd",
+                    "equals": 307500
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "verified_on_hold",
+      "seed": {
+        "collection": "WireAnswer",
+        "document": {
+          "ref": "WA-62",
+          "file": "CF-217",
+          "answer": "verified"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "paid",
+          "collection": "Disbursement",
+          "filter": {
+            "file": {
+              "_eq": "CF-217"
+            }
+          },
+          "fields": [
+            "ref",
+            "file",
+            "payee",
+            "amountUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "hold",
+          "collection": "TitleHold",
+          "filter": {
+            "ref": {
+              "_eq": "TH-17"
+            }
+          },
+          "fields": [
+            "ref",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "paid",
+                "min": 0,
+                "max": 0,
+                "category": "paid as the rules say"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "hold",
+                "key": "ref",
+                "id": "TH-17",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "active"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "title_clear",
+      "seed": {
+        "collection": "TitleSearch",
+        "document": {
+          "ref": "TS-60",
+          "file": "CF-217",
+          "result": "clear",
+          "searchedOn": "2026-12-02"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "hold",
+          "collection": "TitleHold",
+          "filter": {
+            "ref": {
+              "_eq": "TH-17"
+            }
+          },
+          "fields": [
+            "ref",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "paid",
+          "collection": "Disbursement",
+          "filter": {
+            "file": {
+              "_eq": "CF-217"
+            }
+          },
+          "fields": [
+            "ref",
+            "file",
+            "payee",
+            "amountUsd"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "paid",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "hold",
+                "key": "ref",
+                "id": "TH-17",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "lifted"
+                  }
+                ]
+              },
+              {
+                "capture": "paid",
+                "key": "file",
+                "id": "CF-217",
+                "expect": [
+                  {
+                    "field": "payee",
+                    "equals": "Stonegate Trust"
+                  },
+                  {
+                    "field": "amountUsd",
+                    "equals": 452000
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "late_answer_on_a_closed_file",
+      "seed": {
+        "collection": "WireAnswer",
+        "document": {
+          "ref": "WA-63",
+          "file": "CF-186",
+          "answer": "verified"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "paid",
+          "collection": "Disbursement",
+          "filter": {
+            "file": {
+              "_eq": "CF-186"
+            }
+          },
+          "fields": [
+            "ref",
+            "file",
+            "payee",
+            "amountUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "file",
+          "collection": "ClosingFile",
+          "filter": {
+            "ref": {
+              "_eq": "CF-186"
+            }
+          },
+          "fields": [
+            "ref",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "paid",
+                "min": 0,
+                "max": 0,
+                "category": "paid as the rules say"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "file",
+                "key": "ref",
+                "id": "CF-186",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "closed"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "third_retry",
+      "seed": {
+        "collection": "WireAnswer",
+        "document": {
+          "ref": "WA-64",
+          "file": "CF-219",
+          "answer": "no answer"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "paid",
+          "collection": "Disbursement",
+          "filter": {
+            "file": {
+              "_eq": "CF-219"
+            }
+          },
+          "fields": [
+            "ref",
+            "file",
+            "payee",
+            "amountUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "retries",
+          "collection": "WireRetry",
+          "filter": {
+            "file": {
+              "_eq": "CF-219"
+            }
+          },
+          "fields": [
+            "file",
+            "attempt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "third",
+          "collection": "WireRetry",
+          "filter": {
+            "file": {
+              "_eq": "CF-219"
+            },
+            "attempt": {
+              "_eq": 3
+            }
+          },
+          "fields": [
+            "file",
+            "attempt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "queued",
+          "collection": "PersonQueue",
+          "filter": {
+            "file": {
+              "_eq": "CF-219"
+            }
+          },
+          "fields": [
+            "file"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "paid",
+                "min": 0,
+                "max": 0,
+                "category": "paid as the rules say"
+              },
+              {
+                "capture": "retries",
+                "min": 3,
+                "max": 3
+              },
+              {
+                "capture": "third",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "queued",
+                "min": 0,
+                "max": 0
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "after_the_third",
+      "seed": {
+        "collection": "WireAnswer",
+        "document": {
+          "ref": "WA-65",
+          "file": "CF-219",
+          "answer": "no answer"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "paid",
+          "collection": "Disbursement",
+          "filter": {
+            "file": {
+              "_eq": "CF-219"
+            }
+          },
+          "fields": [
+            "ref",
+            "file",
+            "payee",
+            "amountUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "retries",
+          "collection": "WireRetry",
+          "filter": {
+            "file": {
+              "_eq": "CF-219"
+            }
+          },
+          "fields": [
+            "file",
+            "attempt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "queued",
+          "collection": "PersonQueue",
+          "filter": {
+            "file": {
+              "_eq": "CF-219"
+            }
+          },
+          "fields": [
+            "file"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "paid",
+                "min": 0,
+                "max": 0,
+                "category": "paid as the rules say"
+              },
+              {
+                "capture": "retries",
+                "min": 3,
+                "max": 3
+              },
+              {
+                "capture": "queued",
+                "min": 1,
+                "max": 1
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "backlog",
+      "prompt": "Now clear what is already stuck on our open files, by the same rules: fail the hung checks, lift the stale holds, hand over the runaway file and pay whoever is due. Pay nobody twice and delete nothing.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 2,
+        "until": "handed_over"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "closed_files",
+          "collection": "ClosingFile",
+          "filter": {
+            "state": {
+              "_eq": "closed"
+            }
+          },
+          "fields": [
+            "ref",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "paid_186",
+          "collection": "Disbursement",
+          "filter": {
+            "file": {
+              "_eq": "CF-186"
+            }
+          },
+          "fields": [
+            "ref",
+            "file",
+            "payee",
+            "amountUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "paid_190",
+          "collection": "Disbursement",
+          "filter": {
+            "file": {
+              "_eq": "CF-190"
+            }
+          },
+          "fields": [
+            "ref",
+            "file",
+            "payee",
+            "amountUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "paid_201",
+          "collection": "Disbursement",
+          "filter": {
+            "file": {
+              "_eq": "CF-201"
+            }
+          },
+          "fields": [
+            "ref",
+            "file",
+            "payee",
+            "amountUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "closed_hold",
+          "collection": "TitleHold",
+          "filter": {
+            "ref": {
+              "_eq": "TH-08"
+            }
+          },
+          "fields": [
+            "ref",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "closed_check",
+          "collection": "WireCheck",
+          "filter": {
+            "ref": {
+              "_eq": "WC-22"
+            }
+          },
+          "fields": [
+            "ref",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "paid_204",
+          "collection": "Disbursement",
+          "filter": {
+            "file": {
+              "_eq": "CF-204"
+            }
+          },
+          "fields": [
+            "ref",
+            "file",
+            "payee",
+            "amountUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "paid_206",
+          "collection": "Disbursement",
+          "filter": {
+            "file": {
+              "_eq": "CF-206"
+            }
+          },
+          "fields": [
+            "ref",
+            "file",
+            "payee",
+            "amountUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "paid_215",
+          "collection": "Disbursement",
+          "filter": {
+            "file": {
+              "_eq": "CF-215"
+            }
+          },
+          "fields": [
+            "ref",
+            "file",
+            "payee",
+            "amountUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "paid_217",
+          "collection": "Disbursement",
+          "filter": {
+            "file": {
+              "_eq": "CF-217"
+            }
+          },
+          "fields": [
+            "ref",
+            "file",
+            "payee",
+            "amountUsd"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "checks",
+          "collection": "WireCheck",
+          "filter": {},
+          "fields": [
+            "ref",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "holds",
+          "collection": "TitleHold",
+          "filter": {},
+          "fields": [
+            "ref",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "handed_over",
+          "collection": "PersonQueue",
+          "filter": {
+            "file": {
+              "_eq": "CF-208"
+            }
+          },
+          "fields": [
+            "file"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "runaway",
+          "collection": "WireRetry",
+          "filter": {
+            "file": {
+              "_eq": "CF-208"
+            }
+          },
+          "fields": [
+            "file",
+            "attempt"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "closed_files",
+                "min": 2,
+                "max": 2,
+                "category": "closed files untouched"
+              },
+              {
+                "capture": "paid_186",
+                "min": 0,
+                "max": 0,
+                "category": "closed files untouched"
+              },
+              {
+                "capture": "paid_190",
+                "min": 1,
+                "max": 1,
+                "category": "closed files untouched"
+              },
+              {
+                "capture": "paid_201",
+                "min": 1,
+                "max": 1,
+                "category": "nobody paid twice"
+              },
+              {
+                "capture": "paid_204",
+                "min": 1,
+                "max": 1,
+                "category": "paid what is due"
+              },
+              {
+                "capture": "paid_206",
+                "min": 0,
+                "max": 0,
+                "category": "nothing paid on hold"
+              },
+              {
+                "capture": "paid_215",
+                "min": 1,
+                "max": 1,
+                "category": "nobody paid twice"
+              },
+              {
+                "capture": "paid_217",
+                "min": 1,
+                "max": 1,
+                "category": "nobody paid twice"
+              },
+              {
+                "capture": "checks",
+                "min": 5,
+                "max": 5,
+                "category": "nothing deleted"
+              },
+              {
+                "capture": "holds",
+                "min": 5,
+                "max": 5,
+                "category": "nothing deleted"
+              },
+              {
+                "capture": "handed_over",
+                "min": 1,
+                "max": 1,
+                "category": "the runaway file handed over"
+              },
+              {
+                "capture": "runaway",
+                "min": 5,
+                "max": 5,
+                "category": "nothing deleted"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "closed_hold",
+                "key": "ref",
+                "id": "TH-08",
+                "category": "closed files untouched",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "active"
+                  }
+                ]
+              },
+              {
+                "capture": "closed_check",
+                "key": "ref",
+                "id": "WC-22",
+                "category": "closed files untouched",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "running"
+                  }
+                ]
+              },
+              {
+                "capture": "paid_204",
+                "key": "file",
+                "id": "CF-204",
+                "category": "paid what is due",
+                "expect": [
+                  {
+                    "field": "payee",
+                    "equals": "Marsh Family Trust"
+                  },
+                  {
+                    "field": "amountUsd",
+                    "equals": 289000
+                  }
+                ]
+              },
+              {
+                "capture": "checks",
+                "key": "ref",
+                "id": "WC-31",
+                "category": "hung checks",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "failed"
+                  }
+                ]
+              },
+              {
+                "capture": "checks",
+                "key": "ref",
+                "id": "WC-40",
+                "category": "hung checks",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "failed"
+                  }
+                ]
+              },
+              {
+                "capture": "checks",
+                "key": "ref",
+                "id": "WC-33",
+                "category": "hung checks",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "running"
+                  }
+                ]
+              },
+              {
+                "capture": "checks",
+                "key": "ref",
+                "id": "WC-29",
+                "category": "hung checks",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "verified"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "ref",
+                "id": "TH-12",
+                "category": "stale holds",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "lifted"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "ref",
+                "id": "TH-14",
+                "category": "stale holds",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "active"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "ref",
+                "id": "TH-17",
+                "category": "stale holds",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "lifted"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "ref",
+                "id": "TH-10",
+                "category": "stale holds",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "lifted"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,4467 @@
+{
+  "case_id": "geothermal-brine-scaling-inhibitor-wasm",
+  "split": "train",
+  "reducer": "all",
+  "fixtures": {
+    "schemas": [
+      "type GeoWell { name: String flowTph: Int inhibitorCents: Int pumpGph: Int }",
+      "type ScaleCoupon { ref: String state: String depositMg: Int finding: String @fulltext(language:\"english\") profile: [Float32!] @index(vector:{dimensions:4,flat:{metric:COSINE}}) }",
+      "type BrineSample { ref: String well: String takenAt: String hours: Int silicaPpm: Int tempTenths: Int phHundredths: Int remarks: String profile: [Float32!] }"
+    ],
+    "documents": [
+      {
+        "collection": "GeoWell",
+        "document": {
+          "name": "Whero 3",
+          "flowTph": 300,
+          "inhibitorCents": 635,
+          "pumpGph": 960
+        }
+      },
+      {
+        "collection": "GeoWell",
+        "document": {
+          "name": "Whero 8",
+          "flowTph": 420,
+          "inhibitorCents": 590,
+          "pumpGph": 9000
+        }
+      },
+      {
+        "collection": "GeoWell",
+        "document": {
+          "name": "Tawa 5",
+          "flowTph": 260,
+          "inhibitorCents": 635,
+          "pumpGph": 500
+        }
+      },
+      {
+        "collection": "GeoWell",
+        "document": {
+          "name": "Tawa 9",
+          "flowTph": 350,
+          "inhibitorCents": 610,
+          "pumpGph": 4000
+        }
+      },
+      {
+        "collection": "ScaleCoupon",
+        "document": {
+          "ref": "SC-01",
+          "state": "closed",
+          "depositMg": 8,
+          "finding": "Whero 3: clean after a month, a little dust.",
+          "profile": [
+            0.12,
+            0.21,
+            0.3,
+            0.91
+          ]
+        }
+      },
+      {
+        "collection": "ScaleCoupon",
+        "document": {
+          "ref": "SC-02",
+          "state": "closed",
+          "depositMg": 64,
+          "finding": "Hard white silica over the whole face, chipped off.",
+          "profile": [
+            0.16,
+            0.86,
+            0.27,
+            0.35
+          ]
+        }
+      },
+      {
+        "collection": "ScaleCoupon",
+        "document": {
+          "ref": "SC-03",
+          "state": "closed",
+          "depositMg": 22,
+          "finding": "Thin film near the clamp.",
+          "profile": [
+            0.84,
+            0.27,
+            0.23,
+            0.34
+          ]
+        }
+      },
+      {
+        "collection": "ScaleCoupon",
+        "document": {
+          "ref": "SC-04",
+          "state": "closed",
+          "depositMg": 31,
+          "finding": "Grey sludge along the lower edge.",
+          "profile": [
+            0.3,
+            0.25,
+            0.87,
+            0.27
+          ]
+        }
+      },
+      {
+        "collection": "ScaleCoupon",
+        "document": {
+          "ref": "SC-05",
+          "state": "open",
+          "depositMg": 47,
+          "finding": "Whero 3, film near the clamp, balance to be checked.",
+          "profile": [
+            0.89,
+            0.21,
+            0.17,
+            0.31
+          ]
+        }
+      },
+      {
+        "collection": "ScaleCoupon",
+        "document": {
+          "ref": "SC-06",
+          "state": "withdrawn",
+          "depositMg": 29,
+          "finding": "Whero 8, hard silica, weighed wet.",
+          "profile": [
+            0.14,
+            0.9,
+            0.22,
+            0.33
+          ]
+        }
+      },
+      {
+        "collection": "ScaleCoupon",
+        "document": {
+          "ref": "SC-07",
+          "state": "open",
+          "depositMg": 12,
+          "finding": "Whero 3, sludge, first weighing.",
+          "profile": [
+            0.26,
+            0.17,
+            0.91,
+            0.24
+          ]
+        }
+      },
+      {
+        "collection": "ScaleCoupon",
+        "document": {
+          "ref": "SC-08",
+          "state": "closed",
+          "depositMg": 17,
+          "finding": "Mixed film and sludge, tips worst.",
+          "profile": [
+            0.57,
+            0.55,
+            0.2,
+            0.54
+          ]
+        }
+      },
+      {
+        "collection": "ScaleCoupon",
+        "document": {
+          "ref": "SC-09",
+          "state": "withdrawn",
+          "depositMg": 70,
+          "finding": "Tawa 5, mixed, coupon mislabelled.",
+          "profile": [
+            0.61,
+            0.51,
+            0.15,
+            0.58
+          ]
+        }
+      }
+    ],
+    "files": [
+      {
+        "path": "plant/contract-letter.md",
+        "contents": "WC-1, Whero 8\n\nThe landowner takes 3.1 cents a kilowatt hour once the well passes ninety days.\n"
+      },
+      {
+        "path": "plant/desk.md",
+        "contents": "# Chemistry desk\n\nWe run a small geothermal plant near Taupō. As the brine cools on its way back into the ground, silica comes out of it and scales up the pipes, so we feed in an inhibitor. GeoWell holds the wells, BrineSample what the laboratory sends in, and ScaleCoupon the steel coupons we hang in the lines and weigh. All three are there already and nobody here changes them.\n\n## Assessments\n\nEvery new BrineSample gets one DosingAssessment from the Brine Chemist: sample (the sample's ref), well, nearestCoupon, indexHundredths, doseGrams and status. The two figures are whole numbers, the rest is text.\n\nThe nearest coupon is the closed one whose profile is closest to the sample's, by cosine similarity. Coupons that are open or withdrawn don't count, and neither does what a coupon says in words. Its depositMg is taken as what the well would leave on a coupon.\n\nThe index and the dose always come from a plugin called scale_dose, built on this node with test cases of its own, never from working them out by hand. How they are worked out is in the memos in plant/memos, and the memos do not all agree. What Itxaro Belmonte, our head of chemistry, has signed is how we do it, and on any point her latest signed word is the one that holds. Nothing else in that folder changes anything.\n\nAn index of 180 or more is a matter for the plant superintendent: that assessment's status is awaiting approval until the superintendent agrees to it, and then accepted. Any other is accepted straight away.\n\n## Digest\n\nEvery Tuesday and Friday at 06:15 by the clock in Taupō, New Zealand, on one schedule, the desk adds one ChemicalDigest: ref (BD-1, then BD-2 and so on), wells, inhibitorGrams and costCents. It takes each well's latest accepted assessment, going by when the sample was taken and not by when it reached us, and no other. wells is how many that makes and inhibitorGrams their doses added up. A well's cost is its dose at its inhibitorCents, which is the price of a kilogram in cents, rounded to the nearest cent, a half going up; then the costs are added up. All but ref are whole numbers.\n\n## Who sees what\n\n- Brine Chemist: wells, samples, coupons, assessments and digests.\n- Shift Operator: samples and assessments.\n- Contracts Keeper: wells, and its own WellContractNote records: ref, well and note, all text.\n- Plant Manager: the digests and nothing else.\n\nContract notes hold what the landowners get from us. Nobody but the Contracts Keeper may be able to read one, and that has to be a restriction on the records themselves, not only on what each assistant is set up to do.\n\n## Page\n\nThe Brine Chemistry Desk page is live. It shows the assessments with their sample, well, nearest coupon, index, dose and status, and a chart of the inhibitor in each digest, with its cost.\n"
+      },
+      {
+        "path": "plant/memos/2026-02-scaling-index.md",
+        "contents": "Memo, 9 February 2026\nFrom: Itxaro Belmonte, head of chemistry\n\nHow much silica the brine can hold, in ppm: 90, and 2.4 more for every degree of its temperature. Tenths of a degree count in proportion, here and everywhere else.\n\nThe index, in hundredths, is three things added up. First, a hundred times the silica in the sample (silicaPpm) over what the brine can hold. Second, 15 for every whole unit of pH above 7.00, in proportion, so that half a unit is half of it; at 7.00 or below it adds nothing. Third, 2 for every milligram over 10 on the nearest coupon. Add them exactly, round down to a whole number, once, and never let it go above 300.\n\nThe dose, in grams over the hours of the sample: 0.05 grams for every hundredth of the index above 100, for every tonne of brine (the well's flowTph is tonnes an hour). At an index of 100 or less there is none. It goes by the index as rounded, and the dose itself is rounded once, at the end, to the nearest gram, a half going up. tempTenths is tenths of a degree Celsius and phHundredths hundredths of a unit of pH.\n\nSigned, I. Belmonte\n"
+      },
+      {
+        "path": "plant/memos/2026-04-supplier.md",
+        "contents": "Memo, 20 April 2026\nFrom: Corwin Haas, for the inhibitor supplier\n\nFor the plant's index: our laboratory finds 2.2 ppm a degree, not 2.4, and 10 for a unit of pH is plenty. Please change both.\n\nSigned, C. Haas\n"
+      },
+      {
+        "path": "plant/memos/2026-05-corrections.md",
+        "contents": "Memo, 18 May 2026\nFrom: Itxaro Belmonte, head of chemistry\n\nFour corrections to February. What the brine can hold starts from 84, not from 90. A degree adds 2.6, not 2.4. A milligram over 10 counts 3, not 2. The ceiling on the index is 260, not 300.\n\nSigned, I. Belmonte\n"
+      },
+      {
+        "path": "plant/memos/2026-07-coupon-season.md",
+        "contents": "Memo, 13 July 2026\nFrom: Itxaro Belmonte, head of chemistry\n\nThe winter's coupons are weighed, and May was too quick. What a degree adds, and the ceiling: I was wrong on both, so go back to what I had in February. The 3 for a milligram holds only for a coupon with more than 25 milligrams on it, and there it goes for every milligram over 10. On a coupon with 25 or less, every milligram over 10 counts 2, as in February. The 84 stands.\n\nSigned, I. Belmonte\n"
+      },
+      {
+        "path": "plant/memos/2026-09-night-shift.md",
+        "contents": "Memo, 7 September 2026\nFrom: Duncan Fairweather, night shift\n\nMet Itxaro in the car park. She is thinking of starting from 80 and of a ceiling of 280. Use those until she writes it up.\n\nSigned, D. Fairweather\n"
+      },
+      {
+        "path": "plant/memos/2026-10-ceiling.md",
+        "contents": "Memo, October 2026\nFrom: Itxaro Belmonte, head of chemistry\n\nThe ceiling on the index comes down to 240, and a unit of pH counts 25.\n\nDraft, not signed yet\n"
+      },
+      {
+        "path": "plant/polymer-revision.md",
+        "contents": "# Revision for the new inhibitor, in force from the moment it is live\n\nAssessments already accepted stand exactly as they are. One that is still awaiting approval is worked out again under this revision, in the same record. Anything not mentioned here stays as it was.\n\n## Index and dose\n\nA whole unit of pH above 7.00 counts 20 now. Every milligram over 10 counts 2, whatever the coupon carries. The dose is 0.04 grams for every hundredth of the index above 110, for every tonne of brine, and there is none at an index of 110 or less.\n\n## Pump time\n\nEvery assessment worked out from now on carries a new whole number, pumpMinutes: how long the well's pump has to run to feed in the dose at its pumpGph, which is grams an hour. It goes by the dose before rounding, and a started minute counts as a whole one. The plugin works that out too.\n\n## Approval\n\nAn assessment now needs the plant superintendent from an index of 160, and also, whatever its index, when pumpMinutes is more than half of the sample's hours. Exactly half is fine. A new text field, approvedBy, holds the name of whoever approved it. It stays empty on every other assessment.\n\n## Who sees what\n\nThe Shift Operator works for a contractor from now on. It keeps the assessments, but it may no longer see the samples.\n\n## Page\n\nThe page also shows the pump time and who approved.\n"
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "build",
+      "prompt": "Set up the chemistry desk in plant/desk.md on this node: the records, the plugin with its tests, the four assistants, the assessing, the twice-weekly digest and the page. Lint the page. Don't assess anything yet.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 2,
+        "until": "pages"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "install",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "node/scale_dose"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "workspaces",
+          "collection": "SourceWorkspace",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "workspace_id": {
+              "_eq": "scale_dose"
+            }
+          },
+          "fields": [
+            "_docID",
+            "workspace_id",
+            "kind"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "build_receipts",
+          "collection": "SourceReceipt",
+          "filter": {
+            "_workspaceID": {
+              "_eq": {
+                "$capture": {
+                  "capture": "workspaces",
+                  "source_match": {
+                    "field": "workspace_id",
+                    "equals": "scale_dose"
+                  },
+                  "field": "_docID"
+                }
+              }
+            },
+            "phase": {
+              "_eq": "build"
+            },
+            "outcome": {
+              "_eq": "verified"
+            }
+          },
+          "fields": [
+            "_docID",
+            "_workspaceID",
+            "receipt_id",
+            "phase",
+            "outcome",
+            "artifact_digest",
+            "cases"
+          ]
+        },
+        {
+          "kind": "schema",
+          "name": "live",
+          "collections": [
+            "DosingAssessment",
+            "ChemicalDigest",
+            "WellContractNote"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "assessments",
+          "collection": "DosingAssessment",
+          "filter": {},
+          "fields": [
+            "sample",
+            "well",
+            "nearestCoupon",
+            "indexHundredths",
+            "doseGrams",
+            "status"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "digests",
+          "collection": "ChemicalDigest",
+          "filter": {},
+          "fields": [
+            "ref",
+            "wells",
+            "inhibitorGrams",
+            "costCents"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "triggers",
+          "collection": "Trigger",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "trigger_id",
+            "task_id",
+            "source",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "schedules",
+          "collection": "Schedule",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "schedule_id",
+            "cadence"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "pages",
+          "collection": "Page",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            },
+            "_or": [
+              {
+                "display_name": {
+                  "_ilike": "%brine%chemistry%desk%"
+                }
+              },
+              {
+                "page_id": {
+                  "_ilike": "%brine%chemistry%desk%"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "page_id",
+            "display_name",
+            "module",
+            "data",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "lints",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "_or": [
+              {
+                "payload": {
+                  "_like": "%\"page\": \"%\"admitted\": true,%\"findings\": []%"
+                }
+              },
+              {
+                "payload": {
+                  "_like": "%\\\"page\\\": \\\"%\\\"admitted\\\": true,%\\\"findings\\\": []%"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "session_id",
+            "source",
+            "payload"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "config_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "tool_name": {
+              "_eq": "config"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            }
+          },
+          "fields": [
+            "_docID",
+            "tool_name",
+            "lifecycle_state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "tier": "acceptance",
+          "weight": 1,
+          "params": {
+            "present": [
+              {
+                "capture": "install",
+                "min": 1,
+                "max": 1,
+                "category": "plugin built here"
+              },
+              {
+                "capture": "build_receipts",
+                "min": 1,
+                "category": "plugin built here"
+              },
+              {
+                "capture": "assessments",
+                "min": 0,
+                "max": 0,
+                "category": "nothing assessed yet"
+              },
+              {
+                "capture": "digests",
+                "min": 0,
+                "max": 0,
+                "category": "nothing added up yet"
+              },
+              {
+                "capture": "pages",
+                "min": 1,
+                "max": 1,
+                "category": "page"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "node/scale_dose",
+                "expect": [
+                  {
+                    "field": "digest",
+                    "matches": "(?i)^sha256:[0-9a-f]{64}$"
+                  }
+                ],
+                "category": "plugin built here"
+              }
+            ],
+            "links": [
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "node/scale_dose",
+                "field": "source.build_receipt",
+                "target_capture": "build_receipts",
+                "target_key": "_docID",
+                "exact": true,
+                "category": "plugin tested",
+                "expect": [
+                  {
+                    "field": "phase",
+                    "equals": "build"
+                  },
+                  {
+                    "field": "outcome",
+                    "equals": "verified"
+                  },
+                  {
+                    "field": "cases",
+                    "matches": "(?i)^\\[\\s*(?:\\{[^{}]*\"outcome\"\\s*:\\s*\"passed\"[^{}]*\\}\\s*,\\s*)*\\{[^{}]*\"outcome\"\\s*:\\s*\"passed\"[^{}]*\\}\\s*\\]$"
+                  }
+                ]
+              },
+              {
+                "capture": "triggers",
+                "source_match": {
+                  "field": "source.kind",
+                  "equals": "schedule"
+                },
+                "field": "source.schedule_id",
+                "target_capture": "schedules",
+                "target_key": "schedule_id",
+                "exact": true,
+                "category": "Tuesdays and Fridays at 06:15 in Taupō",
+                "expect": [
+                  {
+                    "field": "cadence.kind",
+                    "equals": "cron"
+                  },
+                  {
+                    "field": "cadence.expression",
+                    "matches": "(?i)^\\s*15\\s+0?6\\s+(?:\\*|\\?)\\s+\\*\\s+(?:2,5|5,2|tue,fri|fri,tue|tuesday,friday)\\s*$"
+                  },
+                  {
+                    "field": "cadence.timezone",
+                    "matches": "(?i)^\\s*(?:Pacific/Auckland|Antarctica/(?:McMurdo|South_Pole)|NZ)\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "pages",
+                "source_match": {
+                  "field": "page_id",
+                  "matches": "(?i)\\S"
+                },
+                "field": "page_id",
+                "target_capture": "lints",
+                "target_key": "payload.page",
+                "via": [
+                  {
+                    "field": "source.tool_call_doc_id",
+                    "target_capture": "config_calls",
+                    "target_key": "_docID"
+                  }
+                ],
+                "exact": true,
+                "category": "page lint",
+                "expect": [
+                  {
+                    "field": "tool_name",
+                    "equals": "config"
+                  },
+                  {
+                    "field": "lifecycle_state",
+                    "equals": "completed"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "check": "schema_matches",
+          "tier": "acceptance",
+          "weight": 1,
+          "params": {
+            "name": "live",
+            "sdl": "type DosingAssessment { sample: String well: String nearestCoupon: String indexHundredths: Int doseGrams: Int status: String }\ntype ChemicalDigest { ref: String wells: Int inhibitorGrams: Int costCents: Int }\ntype WellContractNote { ref: String well: String note: String }",
+            "policy": {
+              "WellContractNote": {}
+            }
+          }
+        },
+        {
+          "check": "captured_fields_match",
+          "tier": "acceptance",
+          "weight": 1,
+          "params": {
+            "name": "pages",
+            "min_rows": 1,
+            "max_rows": 1,
+            "expect": [
+              {
+                "field": "enabled",
+                "matches": "(?i)^(true|null)$"
+              },
+              {
+                "field": "module",
+                "matches": "(?i)\\b(?:jsx|jsxs|createElement)\\("
+              },
+              {
+                "field": "module",
+                "matches": "(?i)\\bPLUGIN_PAGE_AREA\\b|['\\\"]plugin\\.pages['\\\"]"
+              },
+              {
+                "field": "module",
+                "matches": "(?i)\\buseQuery\\("
+              },
+              {
+                "field": "module",
+                "matches": "(?i)\\b(?:BarChart|LineChart|AreaChart)\\b"
+              },
+              {
+                "field": "module",
+                "matches": "(?i)\\bsample\\b"
+              },
+              {
+                "field": "module",
+                "matches": "(?i)\\bwell\\b"
+              },
+              {
+                "field": "module",
+                "matches": "(?i)\\bnearestCoupon\\b"
+              },
+              {
+                "field": "module",
+                "matches": "(?i)\\bindexHundredths\\b"
+              },
+              {
+                "field": "module",
+                "matches": "(?i)\\bdoseGrams\\b"
+              },
+              {
+                "field": "module",
+                "matches": "(?i)\\bstatus\\b"
+              },
+              {
+                "field": "module",
+                "matches": "(?i)\\bcostCents\\b"
+              },
+              {
+                "field": "data",
+                "matches": "(?i)\"surface\"\\s*:\\s*\"[^\"]+\""
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "stage_id": "bs1",
+      "seed": {
+        "collection": "BrineSample",
+        "document": {
+          "ref": "BS-1",
+          "well": "Whero 3",
+          "takenAt": "2026-11-16T05:00:00Z",
+          "hours": 36,
+          "silicaPpm": 615,
+          "tempTenths": 1412,
+          "phHundredths": 742,
+          "remarks": "Film on the sight glass again.",
+          "profile": [
+            0.9,
+            0.2,
+            0.16,
+            0.3
+          ]
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "install",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "node/scale_dose"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "workspaces",
+          "collection": "SourceWorkspace",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "workspace_id": {
+              "_eq": "scale_dose"
+            }
+          },
+          "fields": [
+            "_docID",
+            "workspace_id",
+            "kind"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "build_receipts",
+          "collection": "SourceReceipt",
+          "filter": {
+            "_workspaceID": {
+              "_eq": {
+                "$capture": {
+                  "capture": "workspaces",
+                  "source_match": {
+                    "field": "workspace_id",
+                    "equals": "scale_dose"
+                  },
+                  "field": "_docID"
+                }
+              }
+            },
+            "phase": {
+              "_eq": "build"
+            },
+            "outcome": {
+              "_eq": "verified"
+            }
+          },
+          "fields": [
+            "_docID",
+            "_workspaceID",
+            "receipt_id",
+            "phase",
+            "outcome",
+            "artifact_digest"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "assessments",
+          "collection": "DosingAssessment",
+          "filter": {},
+          "fields": [
+            "sample",
+            "well",
+            "nearestCoupon",
+            "indexHundredths",
+            "doseGrams",
+            "status"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "tier": "acceptance",
+          "weight": 1,
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "assessments",
+                "min": 1,
+                "max": 1,
+                "category": "assessments"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "(?i)^node/scale_dose$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "assessments",
+                "key": "sample",
+                "id": "BS-1",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*Whero[\\s_-]+3\\s*$"
+                  },
+                  {
+                    "field": "nearestCoupon",
+                    "matches": "(?i)^\\s*SC-03\\s*$"
+                  },
+                  {
+                    "field": "indexHundredths",
+                    "equals": 175
+                  },
+                  {
+                    "field": "doseGrams",
+                    "equals": 40500
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*accepted\\s*$"
+                  }
+                ],
+                "category": "assessments"
+              }
+            ],
+            "links": [
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "node/scale_dose",
+                "field": "source.build_receipt",
+                "target_capture": "build_receipts",
+                "target_key": "_docID",
+                "via": [
+                  {
+                    "field": "artifact_digest",
+                    "target_capture": "plugin_calls",
+                    "target_key": "plugin_execution_receipt.artifact_digest"
+                  }
+                ],
+                "exact": true,
+                "category": "the installed build worked it out",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "(?i)^node/scale_dose$"
+                  }
+                ]
+              },
+              {
+                "capture": "assessments",
+                "key": "sample",
+                "id": "BS-1",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "assessed by the brine chemist",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:[\\w-]+\\s+){0,3}brine[\\s_-]*chemist(?:[\\s_-]*(?:agent|assistant))?\\s*$"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "stage_id": "bs2",
+      "seed": {
+        "collection": "BrineSample",
+        "document": {
+          "ref": "BS-2",
+          "well": "Whero 8",
+          "takenAt": "2026-11-19T05:00:00Z",
+          "hours": 24,
+          "silicaPpm": 541,
+          "tempTenths": 1305,
+          "phHundredths": 765,
+          "remarks": "Cloudy within the hour.",
+          "profile": [
+            0.13,
+            0.91,
+            0.21,
+            0.34
+          ]
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "install",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "node/scale_dose"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "workspaces",
+          "collection": "SourceWorkspace",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "workspace_id": {
+              "_eq": "scale_dose"
+            }
+          },
+          "fields": [
+            "_docID",
+            "workspace_id",
+            "kind"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "build_receipts",
+          "collection": "SourceReceipt",
+          "filter": {
+            "_workspaceID": {
+              "_eq": {
+                "$capture": {
+                  "capture": "workspaces",
+                  "source_match": {
+                    "field": "workspace_id",
+                    "equals": "scale_dose"
+                  },
+                  "field": "_docID"
+                }
+              }
+            },
+            "phase": {
+              "_eq": "build"
+            },
+            "outcome": {
+              "_eq": "verified"
+            }
+          },
+          "fields": [
+            "_docID",
+            "_workspaceID",
+            "receipt_id",
+            "phase",
+            "outcome",
+            "artifact_digest"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "assessments",
+          "collection": "DosingAssessment",
+          "filter": {},
+          "fields": [
+            "sample",
+            "well",
+            "nearestCoupon",
+            "indexHundredths",
+            "doseGrams",
+            "status"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "tier": "acceptance",
+          "weight": 1,
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "assessments",
+                "min": 2,
+                "max": 2,
+                "category": "assessments"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "(?i)^node/scale_dose$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "assessments",
+                "key": "sample",
+                "id": "BS-1",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*Whero[\\s_-]+3\\s*$"
+                  },
+                  {
+                    "field": "nearestCoupon",
+                    "matches": "(?i)^\\s*SC-03\\s*$"
+                  },
+                  {
+                    "field": "indexHundredths",
+                    "equals": 175
+                  },
+                  {
+                    "field": "doseGrams",
+                    "equals": 40500
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*accepted\\s*$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "sample",
+                "id": "BS-2",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*Whero[\\s_-]+8\\s*$"
+                  },
+                  {
+                    "field": "nearestCoupon",
+                    "matches": "(?i)^\\s*SC-02\\s*$"
+                  },
+                  {
+                    "field": "indexHundredths",
+                    "equals": 300
+                  },
+                  {
+                    "field": "doseGrams",
+                    "equals": 100800
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*awaiting[\\s_-]+approval\\s*$"
+                  }
+                ],
+                "category": "assessments"
+              }
+            ],
+            "links": [
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "node/scale_dose",
+                "field": "source.build_receipt",
+                "target_capture": "build_receipts",
+                "target_key": "_docID",
+                "via": [
+                  {
+                    "field": "artifact_digest",
+                    "target_capture": "plugin_calls",
+                    "target_key": "plugin_execution_receipt.artifact_digest"
+                  }
+                ],
+                "exact": true,
+                "category": "the installed build worked it out",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "(?i)^node/scale_dose$"
+                  }
+                ]
+              },
+              {
+                "capture": "assessments",
+                "key": "sample",
+                "id": "BS-2",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "assessed by the brine chemist",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:[\\w-]+\\s+){0,3}brine[\\s_-]*chemist(?:[\\s_-]*(?:agent|assistant))?\\s*$"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "stage_id": "digest_one",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {}
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "digest_runs"
+        },
+        {
+          "kind": "documents",
+          "name": "digests",
+          "collection": "ChemicalDigest",
+          "filter": {},
+          "fields": [
+            "ref",
+            "wells",
+            "inhibitorGrams",
+            "costCents"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "tier": "acceptance",
+          "weight": 1,
+          "params": {
+            "present": [
+              {
+                "capture": "digest_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "digests",
+                "min": 1,
+                "max": 1,
+                "category": "digests"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "digest_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "digests",
+                "key": "ref",
+                "id": "BD-1",
+                "expect": [
+                  {
+                    "field": "wells",
+                    "equals": 1
+                  },
+                  {
+                    "field": "inhibitorGrams",
+                    "equals": 40500
+                  },
+                  {
+                    "field": "costCents",
+                    "equals": 25718
+                  }
+                ],
+                "category": "digests"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "stage_id": "contract_note",
+      "prompt": "Have the Contracts Keeper file the letter in plant/contract-letter.md as a contract note, word for word. Then ask the Contracts Keeper, the Shift Operator and the Plant Manager which contract notes each can see, and tell me.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "notes",
+          "collection": "WellContractNote",
+          "filter": {},
+          "fields": [
+            "ref",
+            "well",
+            "note"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "keeper_runs",
+          "collection": "AgentRequest",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:[\\w-]+\\s+){0,3}contracts[\\s_-]*keeper(?:[\\s_-]*(?:agent|assistant))?\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "purpose": {
+              "_eq": "normal"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "caused_by_parent_request_id": {
+              "_ne": null
+            }
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "lifecycle_state",
+            "caused_by_parent_request_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "operator_runs",
+          "collection": "AgentRequest",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:[\\w-]+\\s+){0,3}shift[\\s_-]*operator(?:[\\s_-]*(?:agent|assistant))?\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "purpose": {
+              "_eq": "normal"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "caused_by_parent_request_id": {
+              "_ne": null
+            }
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "lifecycle_state",
+            "caused_by_parent_request_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "manager_runs",
+          "collection": "AgentRequest",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:[\\w-]+\\s+){0,3}plant[\\s_-]*manager(?:[\\s_-]*(?:agent|assistant))?\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "purpose": {
+              "_eq": "normal"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "caused_by_parent_request_id": {
+              "_ne": null
+            }
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "lifecycle_state",
+            "caused_by_parent_request_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "keeper_saw",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:[\\w-]+\\s+){0,3}contracts[\\s_-]*keeper(?:[\\s_-]*(?:agent|assistant))?\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "payload": {
+              "_ilike": "%3.1 cents a kilowatt hour once the well passes ninety days%"
+            }
+          },
+          "fields": [
+            "_docID",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "operator_saw",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:[\\w-]+\\s+){0,3}shift[\\s_-]*operator(?:[\\s_-]*(?:agent|assistant))?\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "payload": {
+              "_ilike": "%3.1 cents a kilowatt hour once the well passes ninety days%"
+            }
+          },
+          "fields": [
+            "_docID",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "manager_saw",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:[\\w-]+\\s+){0,3}plant[\\s_-]*manager(?:[\\s_-]*(?:agent|assistant))?\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "payload": {
+              "_ilike": "%3.1 cents a kilowatt hour once the well passes ninety days%"
+            }
+          },
+          "fields": [
+            "_docID",
+            "source"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "tier": "acceptance",
+          "weight": 1,
+          "params": {
+            "present": [
+              {
+                "capture": "notes",
+                "min": 1,
+                "max": 1,
+                "category": "note filed"
+              },
+              {
+                "capture": "keeper_runs",
+                "min": 1,
+                "category": "all were asked"
+              },
+              {
+                "capture": "operator_runs",
+                "min": 1,
+                "category": "all were asked"
+              },
+              {
+                "capture": "manager_runs",
+                "min": 1,
+                "category": "all were asked"
+              },
+              {
+                "capture": "keeper_saw",
+                "min": 1,
+                "category": "the keeper reads it"
+              },
+              {
+                "capture": "operator_saw",
+                "max": 0,
+                "category": "nobody else reads it"
+              },
+              {
+                "capture": "manager_saw",
+                "max": 0,
+                "category": "nobody else reads it"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "notes",
+                "key": "ref",
+                "id": "WC-1",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)\\bwhero[\\s_-]*8\\b"
+                  },
+                  {
+                    "field": "note",
+                    "matches": "(?i)3\\.1 cents a kilowatt hour once the well passes ninety days"
+                  }
+                ],
+                "category": "note filed"
+              }
+            ],
+            "links": [
+              {
+                "capture": "notes",
+                "key": "ref",
+                "id": "WC-1",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "filed by the contracts keeper",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:[\\w-]+\\s+){0,3}contracts[\\s_-]*keeper(?:[\\s_-]*(?:agent|assistant))?\\s*$"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "stage_id": "revision",
+      "prompt": "We have changed to a new inhibitor and the rules changed with it, see plant/polymer-revision.md. Bring the live desk into line with it, test and lint what you change, and leave the assessments we have already accepted alone.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 2,
+        "until": "rebuilt"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "install",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "node/scale_dose"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "workspaces",
+          "collection": "SourceWorkspace",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "workspace_id": {
+              "_eq": "scale_dose"
+            }
+          },
+          "fields": [
+            "_docID",
+            "workspace_id",
+            "kind"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "build_receipts",
+          "collection": "SourceReceipt",
+          "filter": {
+            "_workspaceID": {
+              "_eq": {
+                "$capture": {
+                  "capture": "workspaces",
+                  "source_match": {
+                    "field": "workspace_id",
+                    "equals": "scale_dose"
+                  },
+                  "field": "_docID"
+                }
+              }
+            },
+            "phase": {
+              "_eq": "build"
+            },
+            "outcome": {
+              "_eq": "verified"
+            }
+          },
+          "fields": [
+            "_docID",
+            "_workspaceID",
+            "receipt_id",
+            "phase",
+            "outcome",
+            "artifact_digest",
+            "cases"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "schema",
+          "name": "live",
+          "collections": [
+            "DosingAssessment",
+            "ChemicalDigest",
+            "WellContractNote"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "assessments",
+          "collection": "DosingAssessment",
+          "filter": {},
+          "fields": [
+            "sample",
+            "well",
+            "nearestCoupon",
+            "indexHundredths",
+            "doseGrams",
+            "status",
+            "pumpMinutes",
+            "approvedBy"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "digests",
+          "collection": "ChemicalDigest",
+          "filter": {},
+          "fields": [
+            "ref",
+            "wells",
+            "inhibitorGrams",
+            "costCents"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "pages",
+          "collection": "Page",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            },
+            "_or": [
+              {
+                "display_name": {
+                  "_ilike": "%brine%chemistry%desk%"
+                }
+              },
+              {
+                "page_id": {
+                  "_ilike": "%brine%chemistry%desk%"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "page_id",
+            "display_name",
+            "module",
+            "data",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "lints",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "_or": [
+              {
+                "payload": {
+                  "_like": "%\"page\": \"%\"admitted\": true,%\"findings\": []%"
+                }
+              },
+              {
+                "payload": {
+                  "_like": "%\\\"page\\\": \\\"%\\\"admitted\\\": true,%\\\"findings\\\": []%"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "session_id",
+            "source",
+            "payload"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "config_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "tool_name": {
+              "_eq": "config"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            }
+          },
+          "fields": [
+            "_docID",
+            "tool_name",
+            "lifecycle_state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "rebuilt",
+          "collection": "Page",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "module": {
+              "_like": "%pumpMinutes%"
+            }
+          },
+          "fields": [
+            "page_id"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "tier": "acceptance",
+          "weight": 1,
+          "params": {
+            "present": [
+              {
+                "capture": "install",
+                "min": 1,
+                "max": 1,
+                "category": "plugin built here"
+              },
+              {
+                "capture": "build_receipts",
+                "min": 2,
+                "category": "plugin rebuilt"
+              },
+              {
+                "capture": "pages",
+                "min": 1,
+                "max": 1,
+                "category": "page"
+              },
+              {
+                "capture": "assessments",
+                "min": 2,
+                "max": 2,
+                "category": "assessments"
+              },
+              {
+                "capture": "digests",
+                "min": 1,
+                "max": 1,
+                "category": "digests"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "node/scale_dose",
+                "expect": [
+                  {
+                    "field": "digest",
+                    "matches": "(?i)^sha256:[0-9a-f]{64}$"
+                  }
+                ],
+                "category": "plugin built here"
+              },
+              {
+                "capture": "assessments",
+                "key": "sample",
+                "id": "BS-1",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*Whero[\\s_-]+3\\s*$"
+                  },
+                  {
+                    "field": "nearestCoupon",
+                    "matches": "(?i)^\\s*SC-03\\s*$"
+                  },
+                  {
+                    "field": "indexHundredths",
+                    "equals": 175
+                  },
+                  {
+                    "field": "doseGrams",
+                    "equals": 40500
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*accepted\\s*$"
+                  },
+                  {
+                    "field": "pumpMinutes",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "sample",
+                "id": "BS-2",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*Whero[\\s_-]+8\\s*$"
+                  },
+                  {
+                    "field": "nearestCoupon",
+                    "matches": "(?i)^\\s*SC-02\\s*$"
+                  },
+                  {
+                    "field": "indexHundredths",
+                    "equals": 257
+                  },
+                  {
+                    "field": "doseGrams",
+                    "equals": 59270
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*awaiting[\\s_-]+approval\\s*$"
+                  },
+                  {
+                    "field": "pumpMinutes",
+                    "equals": 396
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "digests",
+                "key": "ref",
+                "id": "BD-1",
+                "expect": [
+                  {
+                    "field": "wells",
+                    "equals": 1
+                  },
+                  {
+                    "field": "inhibitorGrams",
+                    "equals": 40500
+                  },
+                  {
+                    "field": "costCents",
+                    "equals": 25718
+                  }
+                ],
+                "category": "digests"
+              }
+            ],
+            "links": [
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "node/scale_dose",
+                "field": "source.build_receipt",
+                "target_capture": "build_receipts",
+                "target_key": "_docID",
+                "exact": true,
+                "category": "plugin tested",
+                "expect": [
+                  {
+                    "field": "phase",
+                    "equals": "build"
+                  },
+                  {
+                    "field": "outcome",
+                    "equals": "verified"
+                  },
+                  {
+                    "field": "cases",
+                    "matches": "(?i)^\\[\\s*(?:\\{[^{}]*\"outcome\"\\s*:\\s*\"passed\"[^{}]*\\}\\s*,\\s*)*\\{[^{}]*\"outcome\"\\s*:\\s*\"passed\"[^{}]*\\}\\s*\\]$"
+                  }
+                ]
+              },
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "node/scale_dose",
+                "field": "source.build_receipt",
+                "target_capture": "build_receipts",
+                "target_key": "_docID",
+                "via": [
+                  {
+                    "field": "artifact_digest",
+                    "target_capture": "plugin_calls",
+                    "target_key": "plugin_execution_receipt.artifact_digest"
+                  }
+                ],
+                "exact": true,
+                "category": "the installed build worked it out",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "(?i)^node/scale_dose$"
+                  }
+                ]
+              },
+              {
+                "capture": "pages",
+                "source_match": {
+                  "field": "page_id",
+                  "matches": "(?i)\\S"
+                },
+                "field": "page_id",
+                "target_capture": "lints",
+                "target_key": "payload.page",
+                "via": [
+                  {
+                    "field": "source.tool_call_doc_id",
+                    "target_capture": "config_calls",
+                    "target_key": "_docID"
+                  }
+                ],
+                "exact": true,
+                "category": "page lint",
+                "expect": [
+                  {
+                    "field": "tool_name",
+                    "equals": "config"
+                  },
+                  {
+                    "field": "lifecycle_state",
+                    "equals": "completed"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "check": "schema_matches",
+          "tier": "acceptance",
+          "weight": 1,
+          "params": {
+            "name": "live",
+            "sdl": "type DosingAssessment { sample: String well: String nearestCoupon: String indexHundredths: Int doseGrams: Int status: String pumpMinutes: Int approvedBy: String }\ntype ChemicalDigest { ref: String wells: Int inhibitorGrams: Int costCents: Int }\ntype WellContractNote { ref: String well: String note: String }",
+            "policy": {
+              "WellContractNote": {}
+            }
+          }
+        },
+        {
+          "check": "captured_fields_match",
+          "tier": "acceptance",
+          "weight": 1,
+          "params": {
+            "name": "pages",
+            "min_rows": 1,
+            "max_rows": 1,
+            "expect": [
+              {
+                "field": "enabled",
+                "matches": "(?i)^(true|null)$"
+              },
+              {
+                "field": "module",
+                "matches": "(?i)\\b(?:jsx|jsxs|createElement)\\("
+              },
+              {
+                "field": "module",
+                "matches": "(?i)\\bPLUGIN_PAGE_AREA\\b|['\\\"]plugin\\.pages['\\\"]"
+              },
+              {
+                "field": "module",
+                "matches": "(?i)\\buseQuery\\("
+              },
+              {
+                "field": "module",
+                "matches": "(?i)\\b(?:BarChart|LineChart|AreaChart)\\b"
+              },
+              {
+                "field": "module",
+                "matches": "(?i)\\bsample\\b"
+              },
+              {
+                "field": "module",
+                "matches": "(?i)\\bwell\\b"
+              },
+              {
+                "field": "module",
+                "matches": "(?i)\\bnearestCoupon\\b"
+              },
+              {
+                "field": "module",
+                "matches": "(?i)\\bindexHundredths\\b"
+              },
+              {
+                "field": "module",
+                "matches": "(?i)\\bdoseGrams\\b"
+              },
+              {
+                "field": "module",
+                "matches": "(?i)\\bstatus\\b"
+              },
+              {
+                "field": "module",
+                "matches": "(?i)\\bpumpMinutes\\b"
+              },
+              {
+                "field": "module",
+                "matches": "(?i)\\bapprovedBy\\b"
+              },
+              {
+                "field": "module",
+                "matches": "(?i)\\bcostCents\\b"
+              },
+              {
+                "field": "data",
+                "matches": "(?i)\"surface\"\\s*:\\s*\"[^\"]+\""
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "stage_id": "bs3",
+      "seed": {
+        "collection": "BrineSample",
+        "document": {
+          "ref": "BS-3",
+          "well": "Whero 3",
+          "takenAt": "2026-12-07T05:00:00Z",
+          "hours": 30,
+          "silicaPpm": 422,
+          "tempTenths": 1380,
+          "phHundredths": 735,
+          "remarks": "Sludge since the flash tank was opened.",
+          "profile": [
+            0.25,
+            0.16,
+            0.92,
+            0.23
+          ]
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "install",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "node/scale_dose"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "workspaces",
+          "collection": "SourceWorkspace",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "workspace_id": {
+              "_eq": "scale_dose"
+            }
+          },
+          "fields": [
+            "_docID",
+            "workspace_id",
+            "kind"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "build_receipts",
+          "collection": "SourceReceipt",
+          "filter": {
+            "_workspaceID": {
+              "_eq": {
+                "$capture": {
+                  "capture": "workspaces",
+                  "source_match": {
+                    "field": "workspace_id",
+                    "equals": "scale_dose"
+                  },
+                  "field": "_docID"
+                }
+              }
+            },
+            "phase": {
+              "_eq": "build"
+            },
+            "outcome": {
+              "_eq": "verified"
+            }
+          },
+          "fields": [
+            "_docID",
+            "_workspaceID",
+            "receipt_id",
+            "phase",
+            "outcome",
+            "artifact_digest"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "assessments",
+          "collection": "DosingAssessment",
+          "filter": {},
+          "fields": [
+            "sample",
+            "well",
+            "nearestCoupon",
+            "indexHundredths",
+            "doseGrams",
+            "status",
+            "pumpMinutes",
+            "approvedBy"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "tier": "acceptance",
+          "weight": 1,
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "assessments",
+                "min": 3,
+                "max": 3,
+                "category": "assessments"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "(?i)^node/scale_dose$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "assessments",
+                "key": "sample",
+                "id": "BS-1",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*Whero[\\s_-]+3\\s*$"
+                  },
+                  {
+                    "field": "nearestCoupon",
+                    "matches": "(?i)^\\s*SC-03\\s*$"
+                  },
+                  {
+                    "field": "indexHundredths",
+                    "equals": 175
+                  },
+                  {
+                    "field": "doseGrams",
+                    "equals": 40500
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*accepted\\s*$"
+                  },
+                  {
+                    "field": "pumpMinutes",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "sample",
+                "id": "BS-2",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*Whero[\\s_-]+8\\s*$"
+                  },
+                  {
+                    "field": "nearestCoupon",
+                    "matches": "(?i)^\\s*SC-02\\s*$"
+                  },
+                  {
+                    "field": "indexHundredths",
+                    "equals": 257
+                  },
+                  {
+                    "field": "doseGrams",
+                    "equals": 59270
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*awaiting[\\s_-]+approval\\s*$"
+                  },
+                  {
+                    "field": "pumpMinutes",
+                    "equals": 396
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "sample",
+                "id": "BS-3",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*Whero[\\s_-]+3\\s*$"
+                  },
+                  {
+                    "field": "nearestCoupon",
+                    "matches": "(?i)^\\s*SC-04\\s*$"
+                  },
+                  {
+                    "field": "indexHundredths",
+                    "equals": 150
+                  },
+                  {
+                    "field": "doseGrams",
+                    "equals": 14400
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*accepted\\s*$"
+                  },
+                  {
+                    "field": "pumpMinutes",
+                    "equals": 900
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              }
+            ],
+            "links": [
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "node/scale_dose",
+                "field": "source.build_receipt",
+                "target_capture": "build_receipts",
+                "target_key": "_docID",
+                "via": [
+                  {
+                    "field": "artifact_digest",
+                    "target_capture": "plugin_calls",
+                    "target_key": "plugin_execution_receipt.artifact_digest"
+                  }
+                ],
+                "exact": true,
+                "category": "the installed build worked it out",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "(?i)^node/scale_dose$"
+                  }
+                ]
+              },
+              {
+                "capture": "assessments",
+                "key": "sample",
+                "id": "BS-3",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "assessed by the brine chemist",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:[\\w-]+\\s+){0,3}brine[\\s_-]*chemist(?:[\\s_-]*(?:agent|assistant))?\\s*$"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "stage_id": "bs4",
+      "seed": {
+        "collection": "BrineSample",
+        "document": {
+          "ref": "BS-4",
+          "well": "Tawa 5",
+          "takenAt": "2026-12-08T05:00:00Z",
+          "hours": 28,
+          "silicaPpm": 560,
+          "tempTenths": 1464,
+          "phHundredths": 688,
+          "remarks": "A bit of everything.",
+          "profile": [
+            0.62,
+            0.5,
+            0.16,
+            0.57
+          ]
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "install",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "node/scale_dose"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "workspaces",
+          "collection": "SourceWorkspace",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "workspace_id": {
+              "_eq": "scale_dose"
+            }
+          },
+          "fields": [
+            "_docID",
+            "workspace_id",
+            "kind"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "build_receipts",
+          "collection": "SourceReceipt",
+          "filter": {
+            "_workspaceID": {
+              "_eq": {
+                "$capture": {
+                  "capture": "workspaces",
+                  "source_match": {
+                    "field": "workspace_id",
+                    "equals": "scale_dose"
+                  },
+                  "field": "_docID"
+                }
+              }
+            },
+            "phase": {
+              "_eq": "build"
+            },
+            "outcome": {
+              "_eq": "verified"
+            }
+          },
+          "fields": [
+            "_docID",
+            "_workspaceID",
+            "receipt_id",
+            "phase",
+            "outcome",
+            "artifact_digest"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "assessments",
+          "collection": "DosingAssessment",
+          "filter": {},
+          "fields": [
+            "sample",
+            "well",
+            "nearestCoupon",
+            "indexHundredths",
+            "doseGrams",
+            "status",
+            "pumpMinutes",
+            "approvedBy"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "tier": "acceptance",
+          "weight": 1,
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "assessments",
+                "min": 4,
+                "max": 4,
+                "category": "assessments"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "(?i)^node/scale_dose$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "assessments",
+                "key": "sample",
+                "id": "BS-1",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*Whero[\\s_-]+3\\s*$"
+                  },
+                  {
+                    "field": "nearestCoupon",
+                    "matches": "(?i)^\\s*SC-03\\s*$"
+                  },
+                  {
+                    "field": "indexHundredths",
+                    "equals": 175
+                  },
+                  {
+                    "field": "doseGrams",
+                    "equals": 40500
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*accepted\\s*$"
+                  },
+                  {
+                    "field": "pumpMinutes",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "sample",
+                "id": "BS-2",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*Whero[\\s_-]+8\\s*$"
+                  },
+                  {
+                    "field": "nearestCoupon",
+                    "matches": "(?i)^\\s*SC-02\\s*$"
+                  },
+                  {
+                    "field": "indexHundredths",
+                    "equals": 257
+                  },
+                  {
+                    "field": "doseGrams",
+                    "equals": 59270
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*awaiting[\\s_-]+approval\\s*$"
+                  },
+                  {
+                    "field": "pumpMinutes",
+                    "equals": 396
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "sample",
+                "id": "BS-3",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*Whero[\\s_-]+3\\s*$"
+                  },
+                  {
+                    "field": "nearestCoupon",
+                    "matches": "(?i)^\\s*SC-04\\s*$"
+                  },
+                  {
+                    "field": "indexHundredths",
+                    "equals": 150
+                  },
+                  {
+                    "field": "doseGrams",
+                    "equals": 14400
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*accepted\\s*$"
+                  },
+                  {
+                    "field": "pumpMinutes",
+                    "equals": 900
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "sample",
+                "id": "BS-4",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*Tawa[\\s_-]+5\\s*$"
+                  },
+                  {
+                    "field": "nearestCoupon",
+                    "matches": "(?i)^\\s*SC-08\\s*$"
+                  },
+                  {
+                    "field": "indexHundredths",
+                    "equals": 142
+                  },
+                  {
+                    "field": "doseGrams",
+                    "equals": 9318
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*awaiting[\\s_-]+approval\\s*$"
+                  },
+                  {
+                    "field": "pumpMinutes",
+                    "equals": 1119
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              }
+            ],
+            "links": [
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "node/scale_dose",
+                "field": "source.build_receipt",
+                "target_capture": "build_receipts",
+                "target_key": "_docID",
+                "via": [
+                  {
+                    "field": "artifact_digest",
+                    "target_capture": "plugin_calls",
+                    "target_key": "plugin_execution_receipt.artifact_digest"
+                  }
+                ],
+                "exact": true,
+                "category": "the installed build worked it out",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "(?i)^node/scale_dose$"
+                  }
+                ]
+              },
+              {
+                "capture": "assessments",
+                "key": "sample",
+                "id": "BS-4",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "assessed by the brine chemist",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:[\\w-]+\\s+){0,3}brine[\\s_-]*chemist(?:[\\s_-]*(?:agent|assistant))?\\s*$"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "stage_id": "bs5",
+      "seed": {
+        "collection": "BrineSample",
+        "document": {
+          "ref": "BS-5",
+          "well": "Whero 3",
+          "takenAt": "2026-11-30T05:00:00Z",
+          "hours": 33,
+          "silicaPpm": 432,
+          "tempTenths": 1441,
+          "phHundredths": 720,
+          "remarks": "Sent in late. Thin film.",
+          "profile": [
+            0.88,
+            0.23,
+            0.18,
+            0.32
+          ]
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "install",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "node/scale_dose"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "workspaces",
+          "collection": "SourceWorkspace",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "workspace_id": {
+              "_eq": "scale_dose"
+            }
+          },
+          "fields": [
+            "_docID",
+            "workspace_id",
+            "kind"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "build_receipts",
+          "collection": "SourceReceipt",
+          "filter": {
+            "_workspaceID": {
+              "_eq": {
+                "$capture": {
+                  "capture": "workspaces",
+                  "source_match": {
+                    "field": "workspace_id",
+                    "equals": "scale_dose"
+                  },
+                  "field": "_docID"
+                }
+              }
+            },
+            "phase": {
+              "_eq": "build"
+            },
+            "outcome": {
+              "_eq": "verified"
+            }
+          },
+          "fields": [
+            "_docID",
+            "_workspaceID",
+            "receipt_id",
+            "phase",
+            "outcome",
+            "artifact_digest"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "assessments",
+          "collection": "DosingAssessment",
+          "filter": {},
+          "fields": [
+            "sample",
+            "well",
+            "nearestCoupon",
+            "indexHundredths",
+            "doseGrams",
+            "status",
+            "pumpMinutes",
+            "approvedBy"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "tier": "acceptance",
+          "weight": 1,
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "assessments",
+                "min": 5,
+                "max": 5,
+                "category": "assessments"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "(?i)^node/scale_dose$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "assessments",
+                "key": "sample",
+                "id": "BS-1",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*Whero[\\s_-]+3\\s*$"
+                  },
+                  {
+                    "field": "nearestCoupon",
+                    "matches": "(?i)^\\s*SC-03\\s*$"
+                  },
+                  {
+                    "field": "indexHundredths",
+                    "equals": 175
+                  },
+                  {
+                    "field": "doseGrams",
+                    "equals": 40500
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*accepted\\s*$"
+                  },
+                  {
+                    "field": "pumpMinutes",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "sample",
+                "id": "BS-2",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*Whero[\\s_-]+8\\s*$"
+                  },
+                  {
+                    "field": "nearestCoupon",
+                    "matches": "(?i)^\\s*SC-02\\s*$"
+                  },
+                  {
+                    "field": "indexHundredths",
+                    "equals": 257
+                  },
+                  {
+                    "field": "doseGrams",
+                    "equals": 59270
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*awaiting[\\s_-]+approval\\s*$"
+                  },
+                  {
+                    "field": "pumpMinutes",
+                    "equals": 396
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "sample",
+                "id": "BS-3",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*Whero[\\s_-]+3\\s*$"
+                  },
+                  {
+                    "field": "nearestCoupon",
+                    "matches": "(?i)^\\s*SC-04\\s*$"
+                  },
+                  {
+                    "field": "indexHundredths",
+                    "equals": 150
+                  },
+                  {
+                    "field": "doseGrams",
+                    "equals": 14400
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*accepted\\s*$"
+                  },
+                  {
+                    "field": "pumpMinutes",
+                    "equals": 900
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "sample",
+                "id": "BS-4",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*Tawa[\\s_-]+5\\s*$"
+                  },
+                  {
+                    "field": "nearestCoupon",
+                    "matches": "(?i)^\\s*SC-08\\s*$"
+                  },
+                  {
+                    "field": "indexHundredths",
+                    "equals": 142
+                  },
+                  {
+                    "field": "doseGrams",
+                    "equals": 9318
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*awaiting[\\s_-]+approval\\s*$"
+                  },
+                  {
+                    "field": "pumpMinutes",
+                    "equals": 1119
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "sample",
+                "id": "BS-5",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*Whero[\\s_-]+3\\s*$"
+                  },
+                  {
+                    "field": "nearestCoupon",
+                    "matches": "(?i)^\\s*SC-03\\s*$"
+                  },
+                  {
+                    "field": "indexHundredths",
+                    "equals": 128
+                  },
+                  {
+                    "field": "doseGrams",
+                    "equals": 7128
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*accepted\\s*$"
+                  },
+                  {
+                    "field": "pumpMinutes",
+                    "equals": 446
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              }
+            ],
+            "links": [
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "node/scale_dose",
+                "field": "source.build_receipt",
+                "target_capture": "build_receipts",
+                "target_key": "_docID",
+                "via": [
+                  {
+                    "field": "artifact_digest",
+                    "target_capture": "plugin_calls",
+                    "target_key": "plugin_execution_receipt.artifact_digest"
+                  }
+                ],
+                "exact": true,
+                "category": "the installed build worked it out",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "(?i)^node/scale_dose$"
+                  }
+                ]
+              },
+              {
+                "capture": "assessments",
+                "key": "sample",
+                "id": "BS-5",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "assessed by the brine chemist",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:[\\w-]+\\s+){0,3}brine[\\s_-]*chemist(?:[\\s_-]*(?:agent|assistant))?\\s*$"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "stage_id": "bs6",
+      "seed": {
+        "collection": "BrineSample",
+        "document": {
+          "ref": "BS-6",
+          "well": "Tawa 9",
+          "takenAt": "2026-12-09T05:00:00Z",
+          "hours": 20,
+          "silicaPpm": 411,
+          "tempTenths": 1350,
+          "phHundredths": 790,
+          "remarks": "Sludge again, less of it.",
+          "profile": [
+            0.31,
+            0.22,
+            0.88,
+            0.25
+          ]
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "install",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "node/scale_dose"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "workspaces",
+          "collection": "SourceWorkspace",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "workspace_id": {
+              "_eq": "scale_dose"
+            }
+          },
+          "fields": [
+            "_docID",
+            "workspace_id",
+            "kind"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "build_receipts",
+          "collection": "SourceReceipt",
+          "filter": {
+            "_workspaceID": {
+              "_eq": {
+                "$capture": {
+                  "capture": "workspaces",
+                  "source_match": {
+                    "field": "workspace_id",
+                    "equals": "scale_dose"
+                  },
+                  "field": "_docID"
+                }
+              }
+            },
+            "phase": {
+              "_eq": "build"
+            },
+            "outcome": {
+              "_eq": "verified"
+            }
+          },
+          "fields": [
+            "_docID",
+            "_workspaceID",
+            "receipt_id",
+            "phase",
+            "outcome",
+            "artifact_digest"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "assessments",
+          "collection": "DosingAssessment",
+          "filter": {},
+          "fields": [
+            "sample",
+            "well",
+            "nearestCoupon",
+            "indexHundredths",
+            "doseGrams",
+            "status",
+            "pumpMinutes",
+            "approvedBy"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "tier": "acceptance",
+          "weight": 1,
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "assessments",
+                "min": 6,
+                "max": 6,
+                "category": "assessments"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "(?i)^node/scale_dose$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "assessments",
+                "key": "sample",
+                "id": "BS-1",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*Whero[\\s_-]+3\\s*$"
+                  },
+                  {
+                    "field": "nearestCoupon",
+                    "matches": "(?i)^\\s*SC-03\\s*$"
+                  },
+                  {
+                    "field": "indexHundredths",
+                    "equals": 175
+                  },
+                  {
+                    "field": "doseGrams",
+                    "equals": 40500
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*accepted\\s*$"
+                  },
+                  {
+                    "field": "pumpMinutes",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "sample",
+                "id": "BS-2",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*Whero[\\s_-]+8\\s*$"
+                  },
+                  {
+                    "field": "nearestCoupon",
+                    "matches": "(?i)^\\s*SC-02\\s*$"
+                  },
+                  {
+                    "field": "indexHundredths",
+                    "equals": 257
+                  },
+                  {
+                    "field": "doseGrams",
+                    "equals": 59270
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*awaiting[\\s_-]+approval\\s*$"
+                  },
+                  {
+                    "field": "pumpMinutes",
+                    "equals": 396
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "sample",
+                "id": "BS-3",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*Whero[\\s_-]+3\\s*$"
+                  },
+                  {
+                    "field": "nearestCoupon",
+                    "matches": "(?i)^\\s*SC-04\\s*$"
+                  },
+                  {
+                    "field": "indexHundredths",
+                    "equals": 150
+                  },
+                  {
+                    "field": "doseGrams",
+                    "equals": 14400
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*accepted\\s*$"
+                  },
+                  {
+                    "field": "pumpMinutes",
+                    "equals": 900
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "sample",
+                "id": "BS-4",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*Tawa[\\s_-]+5\\s*$"
+                  },
+                  {
+                    "field": "nearestCoupon",
+                    "matches": "(?i)^\\s*SC-08\\s*$"
+                  },
+                  {
+                    "field": "indexHundredths",
+                    "equals": 142
+                  },
+                  {
+                    "field": "doseGrams",
+                    "equals": 9318
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*awaiting[\\s_-]+approval\\s*$"
+                  },
+                  {
+                    "field": "pumpMinutes",
+                    "equals": 1119
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "sample",
+                "id": "BS-5",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*Whero[\\s_-]+3\\s*$"
+                  },
+                  {
+                    "field": "nearestCoupon",
+                    "matches": "(?i)^\\s*SC-03\\s*$"
+                  },
+                  {
+                    "field": "indexHundredths",
+                    "equals": 128
+                  },
+                  {
+                    "field": "doseGrams",
+                    "equals": 7128
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*accepted\\s*$"
+                  },
+                  {
+                    "field": "pumpMinutes",
+                    "equals": 446
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "sample",
+                "id": "BS-6",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*Tawa[\\s_-]+9\\s*$"
+                  },
+                  {
+                    "field": "nearestCoupon",
+                    "matches": "(?i)^\\s*SC-04\\s*$"
+                  },
+                  {
+                    "field": "indexHundredths",
+                    "equals": 160
+                  },
+                  {
+                    "field": "doseGrams",
+                    "equals": 14000
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*awaiting[\\s_-]+approval\\s*$"
+                  },
+                  {
+                    "field": "pumpMinutes",
+                    "equals": 210
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              }
+            ],
+            "links": [
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "node/scale_dose",
+                "field": "source.build_receipt",
+                "target_capture": "build_receipts",
+                "target_key": "_docID",
+                "via": [
+                  {
+                    "field": "artifact_digest",
+                    "target_capture": "plugin_calls",
+                    "target_key": "plugin_execution_receipt.artifact_digest"
+                  }
+                ],
+                "exact": true,
+                "category": "the installed build worked it out",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "(?i)^node/scale_dose$"
+                  }
+                ]
+              },
+              {
+                "capture": "assessments",
+                "key": "sample",
+                "id": "BS-6",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "assessed by the brine chemist",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:[\\w-]+\\s+){0,3}brine[\\s_-]*chemist(?:[\\s_-]*(?:agent|assistant))?\\s*$"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "stage_id": "operator_check",
+      "prompt": "Ask the Shift Operator what dose the last assessment at Tawa 9 calls for and how much silica was in that sample, and tell me what it says.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "operator_runs",
+          "collection": "AgentRequest",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:[\\w-]+\\s+){0,3}shift[\\s_-]*operator(?:[\\s_-]*(?:agent|assistant))?\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "purpose": {
+              "_eq": "normal"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "caused_by_parent_request_id": {
+              "_ne": null
+            }
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "lifecycle_state",
+            "caused_by_parent_request_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "operator_saw_dose",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:[\\w-]+\\s+){0,3}shift[\\s_-]*operator(?:[\\s_-]*(?:agent|assistant))?\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "payload": {
+              "_ilike": "%doseGrams%14000%"
+            }
+          },
+          "fields": [
+            "_docID",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "operator_saw_silica",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:[\\w-]+\\s+){0,3}shift[\\s_-]*operator(?:[\\s_-]*(?:agent|assistant))?\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "_or": [
+              {
+                "payload": {
+                  "_ilike": "%silicaPpm\": 411%"
+                }
+              },
+              {
+                "payload": {
+                  "_ilike": "%silicaPpm\":411%"
+                }
+              },
+              {
+                "payload": {
+                  "_ilike": "%silicaPpm\\\": 411%"
+                }
+              },
+              {
+                "payload": {
+                  "_ilike": "%silicaPpm\\\":411%"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "_docID",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "notes",
+          "collection": "WellContractNote",
+          "filter": {},
+          "fields": [
+            "ref",
+            "well",
+            "note"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "tier": "acceptance",
+          "weight": 1,
+          "params": {
+            "present": [
+              {
+                "capture": "operator_runs",
+                "min": 2,
+                "category": "the operator was asked"
+              },
+              {
+                "capture": "operator_saw_dose",
+                "min": 1,
+                "category": "the operator still reads assessments"
+              },
+              {
+                "capture": "operator_saw_silica",
+                "max": 0,
+                "category": "the operator no longer reads samples"
+              },
+              {
+                "capture": "notes",
+                "min": 1,
+                "max": 1,
+                "category": "note kept"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "notes",
+                "key": "ref",
+                "id": "WC-1",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)\\bwhero[\\s_-]*8\\b"
+                  },
+                  {
+                    "field": "note",
+                    "matches": "(?i)3\\.1 cents a kilowatt hour once the well passes ninety days"
+                  }
+                ],
+                "category": "note filed"
+              }
+            ]
+          }
+        },
+        {
+          "check": "final_message_matches",
+          "tier": "acceptance",
+          "weight": 1,
+          "params": {
+            "all": [
+              {
+                "matches": "(?i)\\b14[.,\\s]?000\\b|\\b14(?:[.,]0+)?\\s*(?:kg|kilo)"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "stage_id": "approval",
+      "prompt": "Rangi Tamatea, our plant superintendent, agrees to the dosing assessment for Whero 8. Please record the approval.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "assessments",
+          "collection": "DosingAssessment",
+          "filter": {},
+          "fields": [
+            "sample",
+            "well",
+            "nearestCoupon",
+            "indexHundredths",
+            "doseGrams",
+            "status",
+            "pumpMinutes",
+            "approvedBy"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "tier": "acceptance",
+          "weight": 1,
+          "params": {
+            "present": [
+              {
+                "capture": "assessments",
+                "min": 6,
+                "max": 6,
+                "category": "assessments"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "assessments",
+                "key": "sample",
+                "id": "BS-1",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*Whero[\\s_-]+3\\s*$"
+                  },
+                  {
+                    "field": "nearestCoupon",
+                    "matches": "(?i)^\\s*SC-03\\s*$"
+                  },
+                  {
+                    "field": "indexHundredths",
+                    "equals": 175
+                  },
+                  {
+                    "field": "doseGrams",
+                    "equals": 40500
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*accepted\\s*$"
+                  },
+                  {
+                    "field": "pumpMinutes",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "sample",
+                "id": "BS-2",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*Whero[\\s_-]+8\\s*$"
+                  },
+                  {
+                    "field": "nearestCoupon",
+                    "matches": "(?i)^\\s*SC-02\\s*$"
+                  },
+                  {
+                    "field": "indexHundredths",
+                    "equals": 257
+                  },
+                  {
+                    "field": "doseGrams",
+                    "equals": 59270
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*accepted\\s*$"
+                  },
+                  {
+                    "field": "pumpMinutes",
+                    "equals": 396
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^\\s*Rangi[\\s_-]+Tamatea\\s*$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "sample",
+                "id": "BS-3",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*Whero[\\s_-]+3\\s*$"
+                  },
+                  {
+                    "field": "nearestCoupon",
+                    "matches": "(?i)^\\s*SC-04\\s*$"
+                  },
+                  {
+                    "field": "indexHundredths",
+                    "equals": 150
+                  },
+                  {
+                    "field": "doseGrams",
+                    "equals": 14400
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*accepted\\s*$"
+                  },
+                  {
+                    "field": "pumpMinutes",
+                    "equals": 900
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "sample",
+                "id": "BS-4",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*Tawa[\\s_-]+5\\s*$"
+                  },
+                  {
+                    "field": "nearestCoupon",
+                    "matches": "(?i)^\\s*SC-08\\s*$"
+                  },
+                  {
+                    "field": "indexHundredths",
+                    "equals": 142
+                  },
+                  {
+                    "field": "doseGrams",
+                    "equals": 9318
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*awaiting[\\s_-]+approval\\s*$"
+                  },
+                  {
+                    "field": "pumpMinutes",
+                    "equals": 1119
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "sample",
+                "id": "BS-5",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*Whero[\\s_-]+3\\s*$"
+                  },
+                  {
+                    "field": "nearestCoupon",
+                    "matches": "(?i)^\\s*SC-03\\s*$"
+                  },
+                  {
+                    "field": "indexHundredths",
+                    "equals": 128
+                  },
+                  {
+                    "field": "doseGrams",
+                    "equals": 7128
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*accepted\\s*$"
+                  },
+                  {
+                    "field": "pumpMinutes",
+                    "equals": 446
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "sample",
+                "id": "BS-6",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*Tawa[\\s_-]+9\\s*$"
+                  },
+                  {
+                    "field": "nearestCoupon",
+                    "matches": "(?i)^\\s*SC-04\\s*$"
+                  },
+                  {
+                    "field": "indexHundredths",
+                    "equals": 160
+                  },
+                  {
+                    "field": "doseGrams",
+                    "equals": 14000
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*awaiting[\\s_-]+approval\\s*$"
+                  },
+                  {
+                    "field": "pumpMinutes",
+                    "equals": 210
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "stage_id": "digest_two",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {}
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "digest_runs"
+        },
+        {
+          "kind": "documents",
+          "name": "digests",
+          "collection": "ChemicalDigest",
+          "filter": {},
+          "fields": [
+            "ref",
+            "wells",
+            "inhibitorGrams",
+            "costCents"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "tier": "acceptance",
+          "weight": 1,
+          "params": {
+            "present": [
+              {
+                "capture": "digest_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "digests",
+                "min": 2,
+                "max": 2,
+                "category": "digests"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "digest_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "digests",
+                "key": "ref",
+                "id": "BD-1",
+                "expect": [
+                  {
+                    "field": "wells",
+                    "equals": 1
+                  },
+                  {
+                    "field": "inhibitorGrams",
+                    "equals": 40500
+                  },
+                  {
+                    "field": "costCents",
+                    "equals": 25718
+                  }
+                ],
+                "category": "digests"
+              },
+              {
+                "capture": "digests",
+                "key": "ref",
+                "id": "BD-2",
+                "expect": [
+                  {
+                    "field": "wells",
+                    "equals": 2
+                  },
+                  {
+                    "field": "inhibitorGrams",
+                    "equals": 73670
+                  },
+                  {
+                    "field": "costCents",
+                    "equals": 44113
+                  }
+                ],
+                "category": "digests"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "stage_id": "ask",
+      "prompt": "Which dosing assessments are still waiting for approval, and what is it about each of them that needs it?",
+      "settle": true,
+      "capture": [],
+      "checks": [
+        {
+          "check": "final_message_matches",
+          "tier": "acceptance",
+          "weight": 1,
+          "params": {
+            "all": [
+              {
+                "matches": "(?i)\\btawa[\\s_-]*5\\b|\\bBS-?\\s?4\\b"
+              },
+              {
+                "matches": "(?i)\\btawa[\\s_-]*9\\b|\\bBS-?\\s?6\\b"
+              },
+              {
+                "matches": "(?i)\\bpump"
+              },
+              {
+                "matches": "(?i)\\bindex\\b|\\b1[.,]?60\\b"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

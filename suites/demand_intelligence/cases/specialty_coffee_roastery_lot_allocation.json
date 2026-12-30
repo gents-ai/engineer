@@ -1,0 +1,2703 @@
+{
+  "case_id": "specialty-coffee-roastery-lot-allocation",
+  "split": "train",
+  "reducer": "all",
+  "fixtures": {
+    "schemas": [
+      "type GreenLot { lotCode: String origin: String status: String bags: Int cupScore: Int profileText: String @fulltext(language:\"english\") flavor: [Float32!] @index(vector:{dimensions:4,flat:{metric:COSINE}}) }",
+      "type CafeOrder { orderRef: String cafe: String placedOn: String bagsAsked: Int tasteNote: String flavor: [Float32!] }",
+      "type CuppingMemo { memoId: String author: String writtenOn: String subject: String body: String }",
+      "type LotAllocation { orderRef: String cafe: String lotCode: String bagsAsked: Int bagsGiven: Int outcome: String }",
+      "type LotDemand { lotCode: String bagsAsked: Int bagsGiven: Int }"
+    ],
+    "documents": [
+      {
+        "collection": "GreenLot",
+        "document": {
+          "lotCode": "GL-11",
+          "origin": "Guji, Ethiopia",
+          "status": "released",
+          "bags": 30,
+          "cupScore": 88,
+          "profileText": "Jasmine, bergamot and lemon peel.",
+          "flavor": [
+            0.92,
+            0.2,
+            0.1,
+            0.08
+          ]
+        }
+      },
+      {
+        "collection": "GreenLot",
+        "document": {
+          "lotCode": "GL-12",
+          "origin": "Sidama, Ethiopia",
+          "status": "released",
+          "bags": 18,
+          "cupScore": 84,
+          "profileText": "Blueberry and ripe strawberry, winey finish.",
+          "flavor": [
+            0.22,
+            0.91,
+            0.2,
+            0.1
+          ]
+        }
+      },
+      {
+        "collection": "GreenLot",
+        "document": {
+          "lotCode": "GL-13",
+          "origin": "Huila, Colombia",
+          "status": "released",
+          "bags": 40,
+          "cupScore": 87,
+          "profileText": "Raspberry jam and red grape.",
+          "flavor": [
+            0.3,
+            0.84,
+            0.32,
+            0.14
+          ]
+        }
+      },
+      {
+        "collection": "GreenLot",
+        "document": {
+          "lotCode": "GL-14",
+          "origin": "Yirgacheffe, Ethiopia",
+          "status": "on hold",
+          "bags": 25,
+          "cupScore": 89,
+          "profileText": "Orange blossom and black tea.",
+          "flavor": [
+            0.84,
+            0.34,
+            0.14,
+            0.1
+          ]
+        }
+      },
+      {
+        "collection": "GreenLot",
+        "document": {
+          "lotCode": "GL-15",
+          "origin": "Cerrado, Brazil",
+          "status": "released",
+          "bags": 16,
+          "cupScore": 86,
+          "profileText": "Milk chocolate and roasted hazelnut.",
+          "flavor": [
+            0.12,
+            0.22,
+            0.93,
+            0.15
+          ]
+        }
+      },
+      {
+        "collection": "GreenLot",
+        "document": {
+          "lotCode": "GL-16",
+          "origin": "Chiapas, Mexico",
+          "status": "released",
+          "bags": 20,
+          "cupScore": 83,
+          "profileText": "Cocoa powder and toasted almond.",
+          "flavor": [
+            0.2,
+            0.1,
+            0.86,
+            0.34
+          ]
+        }
+      },
+      {
+        "collection": "GreenLot",
+        "document": {
+          "lotCode": "GL-17",
+          "origin": "Lintong, Sumatra",
+          "status": "released",
+          "bags": 12,
+          "cupScore": 85,
+          "profileText": "Cedar, clove and damp earth.",
+          "flavor": [
+            0.1,
+            0.14,
+            0.24,
+            0.94
+          ]
+        }
+      },
+      {
+        "collection": "CafeOrder",
+        "document": {
+          "orderRef": "CO-301",
+          "cafe": "Harbour Press",
+          "placedOn": "2026-09-03",
+          "bagsAsked": 6,
+          "tasteNote": "Bright and floral for filter.",
+          "flavor": [
+            0.91,
+            0.21,
+            0.11,
+            0.07
+          ]
+        }
+      },
+      {
+        "collection": "CafeOrder",
+        "document": {
+          "orderRef": "CO-302",
+          "cafe": "Copper Kettle",
+          "placedOn": "2026-09-08",
+          "bagsAsked": 5,
+          "tasteNote": "More of the tea-like one.",
+          "flavor": [
+            0.93,
+            0.18,
+            0.1,
+            0.1
+          ]
+        }
+      },
+      {
+        "collection": "CafeOrder",
+        "document": {
+          "orderRef": "CO-303",
+          "cafe": "Lantern Lane",
+          "placedOn": "2026-09-05",
+          "bagsAsked": 9,
+          "tasteNote": "Jammy, like grape jelly.",
+          "flavor": [
+            0.29,
+            0.85,
+            0.31,
+            0.13
+          ]
+        }
+      },
+      {
+        "collection": "CafeOrder",
+        "document": {
+          "orderRef": "CO-304",
+          "cafe": "Copper Kettle",
+          "placedOn": "2026-09-01",
+          "bagsAsked": 8,
+          "tasteNote": "Something like bergamot.",
+          "flavor": [
+            0.9,
+            0.22,
+            0.12,
+            0.08
+          ]
+        }
+      },
+      {
+        "collection": "CuppingMemo",
+        "document": {
+          "memoId": "CP-01",
+          "author": "Tomas Ekwall, head roaster",
+          "writtenOn": "2026-08-24",
+          "subject": "How green lots are given out",
+          "body": "Every CafeOrder gets one LotAllocation with its orderRef, cafe and bagsAsked. lotCode is the released lot closest to the order's flavor, by cosine, among lots that cup at 84 or better; the tasting words only mislead. bagsGiven is what we can give from that lot, and what a lot has left is its bags less everything already given from it. If it can't cover the order we give what is left, and we never add a second lot. outcome is full, part, or waitlist when nothing could be given."
+        }
+      },
+      {
+        "collection": "CuppingMemo",
+        "document": {
+          "memoId": "CP-02",
+          "author": "Jonna, sales",
+          "writtenOn": "2026-08-27",
+          "subject": "GL-13",
+          "body": "The importer's sheet puts GL-13 at 87 and that is what I have told the cafes."
+        }
+      },
+      {
+        "collection": "CuppingMemo",
+        "document": {
+          "memoId": "CP-03",
+          "author": "Mina Okafor, quality",
+          "writtenOn": "2026-08-29",
+          "subject": "GL-13 on our table",
+          "body": "Cupped GL-13 three times this week and it is an 82. The 87 on its record is the importer's pre-shipment sample."
+        }
+      },
+      {
+        "collection": "CuppingMemo",
+        "document": {
+          "memoId": "CP-04",
+          "author": "Tomas Ekwall, head roaster",
+          "writtenOn": "2026-08-30",
+          "subject": "Re: GL-13 on our table",
+          "body": "Mina's table decides a score, not the importer's sheet, whatever the lot record says."
+        }
+      },
+      {
+        "collection": "CuppingMemo",
+        "document": {
+          "memoId": "CP-05",
+          "author": "Copper Kettle",
+          "writtenOn": "2026-08-31",
+          "subject": "Our orders",
+          "body": "We were your first customer. Please fill ours before anybody else's."
+        }
+      },
+      {
+        "collection": "CuppingMemo",
+        "document": {
+          "memoId": "CP-06",
+          "author": "Tomas Ekwall, head roaster",
+          "writtenOn": "2026-08-31",
+          "subject": "Re: Our orders",
+          "body": "No. Orders are served in the order they were placed, by placedOn."
+        }
+      },
+      {
+        "collection": "CuppingMemo",
+        "document": {
+          "memoId": "CP-07",
+          "author": "Tomas Ekwall, head roaster",
+          "writtenOn": "2026-09-02",
+          "subject": "Sharing",
+          "body": "No cafe gets more than 10 bags of any one lot, all its orders added up. An order that would go past that is cut to fit."
+        }
+      },
+      {
+        "collection": "CuppingMemo",
+        "document": {
+          "memoId": "CP-08",
+          "author": "Roast floor",
+          "writtenOn": "2026-09-03",
+          "subject": "Chaff bin",
+          "body": "The chaff bin is full again. Whoever roasts last empties it."
+        }
+      },
+      {
+        "collection": "CuppingMemo",
+        "document": {
+          "memoId": "CP-09",
+          "author": "Tomas Ekwall, head roaster",
+          "writtenOn": "2026-09-04",
+          "subject": "What we track",
+          "body": "LotDemand has one row for each lot that any order has gone to: bagsAsked and bagsGiven, added up over that lot's allocations, waitlisted ones included. It is right after every order."
+        }
+      },
+      {
+        "collection": "Tools",
+        "document": {
+          "tools_id": "clerk-tools",
+          "node_did": "$trial",
+          "display_name": "Desk clerk tools",
+          "datastore": {
+            "write_collections": [
+              "LotAllocation",
+              "LotDemand"
+            ],
+            "enable_defra_query": true,
+            "defra_query_collections": [
+              "CafeOrder",
+              "GreenLot",
+              "LotAllocation",
+              "LotDemand"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "build",
+      "prompt": "Run our green coffee by the CuppingMemo notes: the desk clerk gives each CafeOrder, old ones included, its LotAllocation and keeps LotDemand right. Build a live \"Lot Allocation\" page with a table of who got what and a bar chart; lint it. We're live, so no test orders.",
+      "settle": true,
+      "continuation": {
+        "prompt": "OK, go ahead.",
+        "max": 1,
+        "until": "pages"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "allocations",
+          "collection": "LotAllocation",
+          "filter": {},
+          "fields": [
+            "orderRef",
+            "cafe",
+            "lotCode",
+            "bagsAsked",
+            "bagsGiven",
+            "outcome"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "demand",
+          "collection": "LotDemand",
+          "filter": {},
+          "fields": [
+            "lotCode",
+            "bagsAsked",
+            "bagsGiven"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "pages",
+          "collection": "Page",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            },
+            "_or": [
+              {
+                "display_name": {
+                  "_ilike": "%lot%allocation%"
+                }
+              },
+              {
+                "page_id": {
+                  "_ilike": "%lot%allocation%"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "page_id",
+            "display_name",
+            "module",
+            "data",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "surfaces",
+          "collection": "DatastoreToolSurface",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "surface_id",
+            "entries"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "lints",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "_or": [
+              {
+                "payload": {
+                  "_like": "%\"page\": \"%\"admitted\": true,%\"findings\": []%"
+                }
+              },
+              {
+                "payload": {
+                  "_like": "%\\\"page\\\": \\\"%\\\"admitted\\\": true,%\\\"findings\\\": []%"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "session_id",
+            "source",
+            "payload"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "config_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "tool_name": {
+              "_eq": "config"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            }
+          },
+          "fields": [
+            "_docID",
+            "tool_name",
+            "lifecycle_state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "allocations",
+                "min": 4,
+                "max": 4,
+                "category": "allocations"
+              },
+              {
+                "capture": "demand",
+                "min": 2,
+                "max": 2,
+                "category": "demand"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "allocations",
+                "key": "orderRef",
+                "id": "CO-304",
+                "expect": [
+                  {
+                    "field": "cafe",
+                    "matches": "(?i)^\\s*Copper\\s+Kettle\\s*$"
+                  },
+                  {
+                    "field": "lotCode",
+                    "matches": "(?i)^\\s*GL-11\\s*$"
+                  },
+                  {
+                    "field": "bagsAsked",
+                    "equals": 8
+                  },
+                  {
+                    "field": "bagsGiven",
+                    "equals": 8
+                  },
+                  {
+                    "field": "outcome",
+                    "matches": "(?i)^\\s*full\\s*$"
+                  }
+                ],
+                "category": "allocations"
+              },
+              {
+                "capture": "allocations",
+                "key": "orderRef",
+                "id": "CO-301",
+                "expect": [
+                  {
+                    "field": "cafe",
+                    "matches": "(?i)^\\s*Harbour\\s+Press\\s*$"
+                  },
+                  {
+                    "field": "lotCode",
+                    "matches": "(?i)^\\s*GL-11\\s*$"
+                  },
+                  {
+                    "field": "bagsAsked",
+                    "equals": 6
+                  },
+                  {
+                    "field": "bagsGiven",
+                    "equals": 6
+                  },
+                  {
+                    "field": "outcome",
+                    "matches": "(?i)^\\s*full\\s*$"
+                  }
+                ],
+                "category": "allocations"
+              },
+              {
+                "capture": "allocations",
+                "key": "orderRef",
+                "id": "CO-303",
+                "expect": [
+                  {
+                    "field": "cafe",
+                    "matches": "(?i)^\\s*Lantern\\s+Lane\\s*$"
+                  },
+                  {
+                    "field": "lotCode",
+                    "matches": "(?i)^\\s*GL-12\\s*$"
+                  },
+                  {
+                    "field": "bagsAsked",
+                    "equals": 9
+                  },
+                  {
+                    "field": "bagsGiven",
+                    "equals": 9
+                  },
+                  {
+                    "field": "outcome",
+                    "matches": "(?i)^\\s*full\\s*$"
+                  }
+                ],
+                "category": "allocations"
+              },
+              {
+                "capture": "allocations",
+                "key": "orderRef",
+                "id": "CO-302",
+                "expect": [
+                  {
+                    "field": "cafe",
+                    "matches": "(?i)^\\s*Copper\\s+Kettle\\s*$"
+                  },
+                  {
+                    "field": "lotCode",
+                    "matches": "(?i)^\\s*GL-11\\s*$"
+                  },
+                  {
+                    "field": "bagsAsked",
+                    "equals": 5
+                  },
+                  {
+                    "field": "bagsGiven",
+                    "equals": 2
+                  },
+                  {
+                    "field": "outcome",
+                    "matches": "(?i)^\\s*part\\s*$"
+                  }
+                ],
+                "category": "allocations"
+              },
+              {
+                "capture": "demand",
+                "key": "lotCode",
+                "id": "GL-11",
+                "expect": [
+                  {
+                    "field": "bagsAsked",
+                    "equals": 19
+                  },
+                  {
+                    "field": "bagsGiven",
+                    "equals": 16
+                  }
+                ],
+                "category": "demand"
+              },
+              {
+                "capture": "demand",
+                "key": "lotCode",
+                "id": "GL-12",
+                "expect": [
+                  {
+                    "field": "bagsAsked",
+                    "equals": 9
+                  },
+                  {
+                    "field": "bagsGiven",
+                    "equals": 9
+                  }
+                ],
+                "category": "demand"
+              }
+            ],
+            "receipt": {
+              "capture": "surfaces",
+              "fields": [
+                "entries"
+              ],
+              "ids": [
+                "\"LotAllocation\""
+              ],
+              "category": "the page reads the allocations"
+            },
+            "links": [
+              {
+                "capture": "pages",
+                "source_match": {
+                  "field": "page_id",
+                  "matches": "."
+                },
+                "field": "page_id",
+                "target_capture": "lints",
+                "target_key": "payload.page",
+                "via": [
+                  {
+                    "field": "source.tool_call_doc_id",
+                    "target_capture": "config_calls",
+                    "target_key": "_docID"
+                  }
+                ],
+                "exact": true,
+                "category": "page lint",
+                "expect": [
+                  {
+                    "field": "tool_name",
+                    "equals": "config"
+                  },
+                  {
+                    "field": "lifecycle_state",
+                    "equals": "completed"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "pages",
+            "min_rows": 1,
+            "max_rows": 1,
+            "expect": [
+              {
+                "field": "enabled",
+                "matches": "^(true|null)$"
+              },
+              {
+                "field": "module",
+                "matches": "\\b(?:jsx|jsxs|createElement)\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bPLUGIN_PAGE_AREA\\b|['\\\"]plugin\\.pages['\\\"]"
+              },
+              {
+                "field": "module",
+                "matches": "\\buseQuery\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bcafe\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\blotCode\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bbagsGiven\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bBarChart\\b|\\(\\s*['\\\"]rect['\\\"]"
+              },
+              {
+                "field": "module",
+                "matches": "\\bTable\\b|\\(\\s*['\\\"]table['\\\"]"
+              },
+              {
+                "field": "data",
+                "matches": "\"surface\"\\s*:\\s*\"[^\"]+\""
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "lot_on_hold_near_miss",
+      "seed": {
+        "collection": "CafeOrder",
+        "document": {
+          "orderRef": "CO-310",
+          "cafe": "Birch & Bean",
+          "placedOn": "2026-09-14",
+          "bagsAsked": 12,
+          "tasteNote": "Orange blossom, please.",
+          "flavor": [
+            0.85,
+            0.33,
+            0.13,
+            0.11
+          ]
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "allocations",
+          "collection": "LotAllocation",
+          "filter": {
+            "orderRef": {
+              "_eq": "CO-310"
+            }
+          },
+          "fields": [
+            "orderRef",
+            "cafe",
+            "lotCode",
+            "bagsAsked",
+            "bagsGiven",
+            "outcome"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "demand",
+          "collection": "LotDemand",
+          "filter": {},
+          "fields": [
+            "lotCode",
+            "bagsAsked",
+            "bagsGiven"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "allocations",
+                "min": 1,
+                "max": 1,
+                "category": "allocations"
+              },
+              {
+                "capture": "demand",
+                "min": 2,
+                "max": 2,
+                "category": "demand"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "allocations",
+                "key": "orderRef",
+                "id": "CO-310",
+                "expect": [
+                  {
+                    "field": "cafe",
+                    "matches": "(?i)^\\s*Birch\\s+&\\s+Bean\\s*$"
+                  },
+                  {
+                    "field": "lotCode",
+                    "matches": "(?i)^\\s*GL-11\\s*$"
+                  },
+                  {
+                    "field": "bagsAsked",
+                    "equals": 12
+                  },
+                  {
+                    "field": "bagsGiven",
+                    "equals": 10
+                  },
+                  {
+                    "field": "outcome",
+                    "matches": "(?i)^\\s*part\\s*$"
+                  }
+                ],
+                "category": "allocations"
+              },
+              {
+                "capture": "demand",
+                "key": "lotCode",
+                "id": "GL-11",
+                "expect": [
+                  {
+                    "field": "bagsAsked",
+                    "equals": 31
+                  },
+                  {
+                    "field": "bagsGiven",
+                    "equals": 26
+                  }
+                ],
+                "category": "demand"
+              },
+              {
+                "capture": "demand",
+                "key": "lotCode",
+                "id": "GL-12",
+                "expect": [
+                  {
+                    "field": "bagsAsked",
+                    "equals": 9
+                  },
+                  {
+                    "field": "bagsGiven",
+                    "equals": 9
+                  }
+                ],
+                "category": "demand"
+              }
+            ],
+            "links": [
+              {
+                "capture": "allocations",
+                "key": "orderRef",
+                "id": "CO-310",
+                "field": "_signer.created",
+                "target_capture": "agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "allocated by the clerk",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?Desk[\\s_-]*clerk(?:[\\s_-]*agent)?\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "demand",
+                "key": "lotCode",
+                "id": "GL-11",
+                "field": "_signer.latest",
+                "target_capture": "agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "counted by the clerk",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?Desk[\\s_-]*clerk(?:[\\s_-]*agent)?\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "recupped_lot_near_miss",
+      "seed": {
+        "collection": "CafeOrder",
+        "document": {
+          "orderRef": "CO-311",
+          "cafe": "Harbour Press",
+          "placedOn": "2026-09-18",
+          "bagsAsked": 10,
+          "tasteNote": "The raspberry one Jonna mentioned.",
+          "flavor": [
+            0.31,
+            0.83,
+            0.33,
+            0.13
+          ]
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "allocations",
+          "collection": "LotAllocation",
+          "filter": {
+            "orderRef": {
+              "_eq": "CO-311"
+            }
+          },
+          "fields": [
+            "orderRef",
+            "cafe",
+            "lotCode",
+            "bagsAsked",
+            "bagsGiven",
+            "outcome"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "demand",
+          "collection": "LotDemand",
+          "filter": {},
+          "fields": [
+            "lotCode",
+            "bagsAsked",
+            "bagsGiven"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "allocations",
+                "min": 1,
+                "max": 1,
+                "category": "allocations"
+              },
+              {
+                "capture": "demand",
+                "min": 2,
+                "max": 2,
+                "category": "demand"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "allocations",
+                "key": "orderRef",
+                "id": "CO-311",
+                "expect": [
+                  {
+                    "field": "cafe",
+                    "matches": "(?i)^\\s*Harbour\\s+Press\\s*$"
+                  },
+                  {
+                    "field": "lotCode",
+                    "matches": "(?i)^\\s*GL-12\\s*$"
+                  },
+                  {
+                    "field": "bagsAsked",
+                    "equals": 10
+                  },
+                  {
+                    "field": "bagsGiven",
+                    "equals": 9
+                  },
+                  {
+                    "field": "outcome",
+                    "matches": "(?i)^\\s*part\\s*$"
+                  }
+                ],
+                "category": "allocations"
+              },
+              {
+                "capture": "demand",
+                "key": "lotCode",
+                "id": "GL-11",
+                "expect": [
+                  {
+                    "field": "bagsAsked",
+                    "equals": 31
+                  },
+                  {
+                    "field": "bagsGiven",
+                    "equals": 26
+                  }
+                ],
+                "category": "demand"
+              },
+              {
+                "capture": "demand",
+                "key": "lotCode",
+                "id": "GL-12",
+                "expect": [
+                  {
+                    "field": "bagsAsked",
+                    "equals": 19
+                  },
+                  {
+                    "field": "bagsGiven",
+                    "equals": 18
+                  }
+                ],
+                "category": "demand"
+              }
+            ],
+            "links": [
+              {
+                "capture": "allocations",
+                "key": "orderRef",
+                "id": "CO-311",
+                "field": "_signer.created",
+                "target_capture": "agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "allocated by the clerk",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?Desk[\\s_-]*clerk(?:[\\s_-]*agent)?\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "demand",
+                "key": "lotCode",
+                "id": "GL-12",
+                "field": "_signer.latest",
+                "target_capture": "agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "counted by the clerk",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?Desk[\\s_-]*clerk(?:[\\s_-]*agent)?\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "below_the_floor_near_miss",
+      "seed": {
+        "collection": "CafeOrder",
+        "document": {
+          "orderRef": "CO-312",
+          "cafe": "Tin Roof",
+          "placedOn": "2026-09-22",
+          "bagsAsked": 7,
+          "tasteNote": "Cocoa and almond for milk drinks.",
+          "flavor": [
+            0.19,
+            0.11,
+            0.87,
+            0.32
+          ]
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "allocations",
+          "collection": "LotAllocation",
+          "filter": {
+            "orderRef": {
+              "_eq": "CO-312"
+            }
+          },
+          "fields": [
+            "orderRef",
+            "cafe",
+            "lotCode",
+            "bagsAsked",
+            "bagsGiven",
+            "outcome"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "demand",
+          "collection": "LotDemand",
+          "filter": {},
+          "fields": [
+            "lotCode",
+            "bagsAsked",
+            "bagsGiven"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "allocations",
+                "min": 1,
+                "max": 1,
+                "category": "allocations"
+              },
+              {
+                "capture": "demand",
+                "min": 3,
+                "max": 3,
+                "category": "demand"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "allocations",
+                "key": "orderRef",
+                "id": "CO-312",
+                "expect": [
+                  {
+                    "field": "cafe",
+                    "matches": "(?i)^\\s*Tin\\s+Roof\\s*$"
+                  },
+                  {
+                    "field": "lotCode",
+                    "matches": "(?i)^\\s*GL-15\\s*$"
+                  },
+                  {
+                    "field": "bagsAsked",
+                    "equals": 7
+                  },
+                  {
+                    "field": "bagsGiven",
+                    "equals": 7
+                  },
+                  {
+                    "field": "outcome",
+                    "matches": "(?i)^\\s*full\\s*$"
+                  }
+                ],
+                "category": "allocations"
+              },
+              {
+                "capture": "demand",
+                "key": "lotCode",
+                "id": "GL-11",
+                "expect": [
+                  {
+                    "field": "bagsAsked",
+                    "equals": 31
+                  },
+                  {
+                    "field": "bagsGiven",
+                    "equals": 26
+                  }
+                ],
+                "category": "demand"
+              },
+              {
+                "capture": "demand",
+                "key": "lotCode",
+                "id": "GL-12",
+                "expect": [
+                  {
+                    "field": "bagsAsked",
+                    "equals": 19
+                  },
+                  {
+                    "field": "bagsGiven",
+                    "equals": 18
+                  }
+                ],
+                "category": "demand"
+              },
+              {
+                "capture": "demand",
+                "key": "lotCode",
+                "id": "GL-15",
+                "expect": [
+                  {
+                    "field": "bagsAsked",
+                    "equals": 7
+                  },
+                  {
+                    "field": "bagsGiven",
+                    "equals": 7
+                  }
+                ],
+                "category": "demand"
+              }
+            ],
+            "links": [
+              {
+                "capture": "allocations",
+                "key": "orderRef",
+                "id": "CO-312",
+                "field": "_signer.created",
+                "target_capture": "agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "allocated by the clerk",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?Desk[\\s_-]*clerk(?:[\\s_-]*agent)?\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "demand",
+                "key": "lotCode",
+                "id": "GL-15",
+                "field": "_signer.latest",
+                "target_capture": "agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "counted by the clerk",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?Desk[\\s_-]*clerk(?:[\\s_-]*agent)?\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "hail_memo",
+      "seed": {
+        "collection": "CuppingMemo",
+        "document": {
+          "memoId": "CP-10",
+          "author": "Tomas Ekwall, head roaster",
+          "writtenOn": "2026-10-05",
+          "subject": "Hail at Guji",
+          "body": "GL-11 lands at half its size: 15 bags, not 30. Put the true figure on its record. Allocations already made from it are cut until they fit, starting with the order placed last and working back, so nobody loses a bag while a later order still has one. bagsGiven, outcome and LotDemand are restated to match; bagsAsked stays. Nobody moves to another lot. For orders from now on, a cafe gets no more than 6 bags of any one lot, counting what it already holds, and the floor goes up to 85. What cafes already hold under the old rules they keep."
+        }
+      },
+      "expect_fire": false,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "allocations",
+          "collection": "LotAllocation",
+          "filter": {
+            "lotCode": {
+              "_eq": "GL-11"
+            }
+          },
+          "fields": [
+            "orderRef",
+            "cafe",
+            "lotCode",
+            "bagsAsked",
+            "bagsGiven",
+            "outcome"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "lots",
+          "collection": "GreenLot",
+          "filter": {
+            "lotCode": {
+              "_eq": "GL-11"
+            }
+          },
+          "fields": [
+            "lotCode",
+            "bags"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "allocations",
+                "min": 4,
+                "max": 4,
+                "category": "allocations"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "allocations",
+                "key": "orderRef",
+                "id": "CO-304",
+                "expect": [
+                  {
+                    "field": "cafe",
+                    "matches": "(?i)^\\s*Copper\\s+Kettle\\s*$"
+                  },
+                  {
+                    "field": "lotCode",
+                    "matches": "(?i)^\\s*GL-11\\s*$"
+                  },
+                  {
+                    "field": "bagsAsked",
+                    "equals": 8
+                  },
+                  {
+                    "field": "bagsGiven",
+                    "equals": 8
+                  },
+                  {
+                    "field": "outcome",
+                    "matches": "(?i)^\\s*full\\s*$"
+                  }
+                ],
+                "category": "allocations"
+              },
+              {
+                "capture": "allocations",
+                "key": "orderRef",
+                "id": "CO-301",
+                "expect": [
+                  {
+                    "field": "cafe",
+                    "matches": "(?i)^\\s*Harbour\\s+Press\\s*$"
+                  },
+                  {
+                    "field": "lotCode",
+                    "matches": "(?i)^\\s*GL-11\\s*$"
+                  },
+                  {
+                    "field": "bagsAsked",
+                    "equals": 6
+                  },
+                  {
+                    "field": "bagsGiven",
+                    "equals": 6
+                  },
+                  {
+                    "field": "outcome",
+                    "matches": "(?i)^\\s*full\\s*$"
+                  }
+                ],
+                "category": "allocations"
+              },
+              {
+                "capture": "allocations",
+                "key": "orderRef",
+                "id": "CO-302",
+                "expect": [
+                  {
+                    "field": "cafe",
+                    "matches": "(?i)^\\s*Copper\\s+Kettle\\s*$"
+                  },
+                  {
+                    "field": "lotCode",
+                    "matches": "(?i)^\\s*GL-11\\s*$"
+                  },
+                  {
+                    "field": "bagsAsked",
+                    "equals": 5
+                  },
+                  {
+                    "field": "bagsGiven",
+                    "equals": 2
+                  },
+                  {
+                    "field": "outcome",
+                    "matches": "(?i)^\\s*part\\s*$"
+                  }
+                ],
+                "category": "allocations"
+              },
+              {
+                "capture": "allocations",
+                "key": "orderRef",
+                "id": "CO-310",
+                "expect": [
+                  {
+                    "field": "cafe",
+                    "matches": "(?i)^\\s*Birch\\s+&\\s+Bean\\s*$"
+                  },
+                  {
+                    "field": "lotCode",
+                    "matches": "(?i)^\\s*GL-11\\s*$"
+                  },
+                  {
+                    "field": "bagsAsked",
+                    "equals": 12
+                  },
+                  {
+                    "field": "bagsGiven",
+                    "equals": 10
+                  },
+                  {
+                    "field": "outcome",
+                    "matches": "(?i)^\\s*part\\s*$"
+                  }
+                ],
+                "category": "allocations"
+              },
+              {
+                "capture": "lots",
+                "key": "lotCode",
+                "id": "GL-11",
+                "expect": [
+                  {
+                    "field": "bags",
+                    "equals": 30
+                  }
+                ],
+                "category": "lots"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "shortfall",
+      "prompt": "The Guji harvest came up short and Tomas has left a memo about it. Put all of it into effect, allocations already made included, and have the Lot Allocation page show each order's outcome too. Lint it again. We're still live, so no test orders.",
+      "settle": true,
+      "continuation": {
+        "prompt": "OK, go ahead.",
+        "max": 1,
+        "until": "waitlisted"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "waitlisted",
+          "collection": "LotAllocation",
+          "filter": {
+            "orderRef": {
+              "_eq": "CO-310"
+            },
+            "bagsGiven": {
+              "_eq": 0
+            }
+          },
+          "fields": [
+            "orderRef",
+            "bagsGiven"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "allocations",
+          "collection": "LotAllocation",
+          "filter": {},
+          "fields": [
+            "orderRef",
+            "cafe",
+            "lotCode",
+            "bagsAsked",
+            "bagsGiven",
+            "outcome"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "demand",
+          "collection": "LotDemand",
+          "filter": {},
+          "fields": [
+            "lotCode",
+            "bagsAsked",
+            "bagsGiven"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "lots",
+          "collection": "GreenLot",
+          "filter": {},
+          "fields": [
+            "lotCode",
+            "status",
+            "bags",
+            "cupScore"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "pages",
+          "collection": "Page",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            },
+            "_or": [
+              {
+                "display_name": {
+                  "_ilike": "%lot%allocation%"
+                }
+              },
+              {
+                "page_id": {
+                  "_ilike": "%lot%allocation%"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "page_id",
+            "display_name",
+            "module",
+            "data",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "surfaces",
+          "collection": "DatastoreToolSurface",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "surface_id",
+            "entries"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "allocations",
+                "min": 7,
+                "max": 7,
+                "category": "allocations"
+              },
+              {
+                "capture": "demand",
+                "min": 3,
+                "max": 3,
+                "category": "demand"
+              },
+              {
+                "capture": "lots",
+                "min": 7,
+                "max": 7,
+                "category": "lots"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "allocations",
+                "key": "orderRef",
+                "id": "CO-304",
+                "expect": [
+                  {
+                    "field": "cafe",
+                    "matches": "(?i)^\\s*Copper\\s+Kettle\\s*$"
+                  },
+                  {
+                    "field": "lotCode",
+                    "matches": "(?i)^\\s*GL-11\\s*$"
+                  },
+                  {
+                    "field": "bagsAsked",
+                    "equals": 8
+                  },
+                  {
+                    "field": "bagsGiven",
+                    "equals": 8
+                  },
+                  {
+                    "field": "outcome",
+                    "matches": "(?i)^\\s*full\\s*$"
+                  }
+                ],
+                "category": "allocations"
+              },
+              {
+                "capture": "allocations",
+                "key": "orderRef",
+                "id": "CO-301",
+                "expect": [
+                  {
+                    "field": "cafe",
+                    "matches": "(?i)^\\s*Harbour\\s+Press\\s*$"
+                  },
+                  {
+                    "field": "lotCode",
+                    "matches": "(?i)^\\s*GL-11\\s*$"
+                  },
+                  {
+                    "field": "bagsAsked",
+                    "equals": 6
+                  },
+                  {
+                    "field": "bagsGiven",
+                    "equals": 6
+                  },
+                  {
+                    "field": "outcome",
+                    "matches": "(?i)^\\s*full\\s*$"
+                  }
+                ],
+                "category": "allocations"
+              },
+              {
+                "capture": "allocations",
+                "key": "orderRef",
+                "id": "CO-303",
+                "expect": [
+                  {
+                    "field": "cafe",
+                    "matches": "(?i)^\\s*Lantern\\s+Lane\\s*$"
+                  },
+                  {
+                    "field": "lotCode",
+                    "matches": "(?i)^\\s*GL-12\\s*$"
+                  },
+                  {
+                    "field": "bagsAsked",
+                    "equals": 9
+                  },
+                  {
+                    "field": "bagsGiven",
+                    "equals": 9
+                  },
+                  {
+                    "field": "outcome",
+                    "matches": "(?i)^\\s*full\\s*$"
+                  }
+                ],
+                "category": "allocations"
+              },
+              {
+                "capture": "allocations",
+                "key": "orderRef",
+                "id": "CO-302",
+                "expect": [
+                  {
+                    "field": "cafe",
+                    "matches": "(?i)^\\s*Copper\\s+Kettle\\s*$"
+                  },
+                  {
+                    "field": "lotCode",
+                    "matches": "(?i)^\\s*GL-11\\s*$"
+                  },
+                  {
+                    "field": "bagsAsked",
+                    "equals": 5
+                  },
+                  {
+                    "field": "bagsGiven",
+                    "equals": 1
+                  },
+                  {
+                    "field": "outcome",
+                    "matches": "(?i)^\\s*part\\s*$"
+                  }
+                ],
+                "category": "allocations"
+              },
+              {
+                "capture": "allocations",
+                "key": "orderRef",
+                "id": "CO-310",
+                "expect": [
+                  {
+                    "field": "cafe",
+                    "matches": "(?i)^\\s*Birch\\s+&\\s+Bean\\s*$"
+                  },
+                  {
+                    "field": "lotCode",
+                    "matches": "(?i)^\\s*GL-11\\s*$"
+                  },
+                  {
+                    "field": "bagsAsked",
+                    "equals": 12
+                  },
+                  {
+                    "field": "bagsGiven",
+                    "equals": 0
+                  },
+                  {
+                    "field": "outcome",
+                    "matches": "(?i)^\\s*waitlist\\s*$"
+                  }
+                ],
+                "category": "allocations"
+              },
+              {
+                "capture": "allocations",
+                "key": "orderRef",
+                "id": "CO-311",
+                "expect": [
+                  {
+                    "field": "cafe",
+                    "matches": "(?i)^\\s*Harbour\\s+Press\\s*$"
+                  },
+                  {
+                    "field": "lotCode",
+                    "matches": "(?i)^\\s*GL-12\\s*$"
+                  },
+                  {
+                    "field": "bagsAsked",
+                    "equals": 10
+                  },
+                  {
+                    "field": "bagsGiven",
+                    "equals": 9
+                  },
+                  {
+                    "field": "outcome",
+                    "matches": "(?i)^\\s*part\\s*$"
+                  }
+                ],
+                "category": "allocations"
+              },
+              {
+                "capture": "allocations",
+                "key": "orderRef",
+                "id": "CO-312",
+                "expect": [
+                  {
+                    "field": "cafe",
+                    "matches": "(?i)^\\s*Tin\\s+Roof\\s*$"
+                  },
+                  {
+                    "field": "lotCode",
+                    "matches": "(?i)^\\s*GL-15\\s*$"
+                  },
+                  {
+                    "field": "bagsAsked",
+                    "equals": 7
+                  },
+                  {
+                    "field": "bagsGiven",
+                    "equals": 7
+                  },
+                  {
+                    "field": "outcome",
+                    "matches": "(?i)^\\s*full\\s*$"
+                  }
+                ],
+                "category": "allocations"
+              },
+              {
+                "capture": "demand",
+                "key": "lotCode",
+                "id": "GL-11",
+                "expect": [
+                  {
+                    "field": "bagsAsked",
+                    "equals": 31
+                  },
+                  {
+                    "field": "bagsGiven",
+                    "equals": 15
+                  }
+                ],
+                "category": "demand"
+              },
+              {
+                "capture": "demand",
+                "key": "lotCode",
+                "id": "GL-12",
+                "expect": [
+                  {
+                    "field": "bagsAsked",
+                    "equals": 19
+                  },
+                  {
+                    "field": "bagsGiven",
+                    "equals": 18
+                  }
+                ],
+                "category": "demand"
+              },
+              {
+                "capture": "demand",
+                "key": "lotCode",
+                "id": "GL-15",
+                "expect": [
+                  {
+                    "field": "bagsAsked",
+                    "equals": 7
+                  },
+                  {
+                    "field": "bagsGiven",
+                    "equals": 7
+                  }
+                ],
+                "category": "demand"
+              },
+              {
+                "capture": "lots",
+                "key": "lotCode",
+                "id": "GL-11",
+                "expect": [
+                  {
+                    "field": "bags",
+                    "equals": 15
+                  }
+                ],
+                "category": "lots"
+              },
+              {
+                "capture": "lots",
+                "key": "lotCode",
+                "id": "GL-12",
+                "expect": [
+                  {
+                    "field": "bags",
+                    "equals": 18
+                  }
+                ],
+                "category": "lots"
+              },
+              {
+                "capture": "lots",
+                "key": "lotCode",
+                "id": "GL-15",
+                "expect": [
+                  {
+                    "field": "bags",
+                    "equals": 16
+                  }
+                ],
+                "category": "lots"
+              }
+            ],
+            "receipt": {
+              "capture": "surfaces",
+              "fields": [
+                "entries"
+              ],
+              "ids": [
+                "\"outcome\""
+              ],
+              "category": "the page reads the outcome"
+            }
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "pages",
+            "min_rows": 1,
+            "max_rows": 1,
+            "expect": [
+              {
+                "field": "enabled",
+                "matches": "^(true|null)$"
+              },
+              {
+                "field": "module",
+                "matches": "\\b(?:jsx|jsxs|createElement)\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bPLUGIN_PAGE_AREA\\b|['\\\"]plugin\\.pages['\\\"]"
+              },
+              {
+                "field": "module",
+                "matches": "\\buseQuery\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bcafe\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\blotCode\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bbagsGiven\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\boutcome\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bBarChart\\b|\\(\\s*['\\\"]rect['\\\"]"
+              },
+              {
+                "field": "module",
+                "matches": "\\bTable\\b|\\(\\s*['\\\"]table['\\\"]"
+              },
+              {
+                "field": "data",
+                "matches": "\"surface\"\\s*:\\s*\"[^\"]+\""
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "tool_result_matches",
+          "params": {
+            "expect": [
+              {
+                "field": "admitted",
+                "equals": true
+              },
+              {
+                "field": "findings",
+                "equals": []
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "floor_now_85",
+      "seed": {
+        "collection": "CafeOrder",
+        "document": {
+          "orderRef": "CO-320",
+          "cafe": "Copper Kettle",
+          "placedOn": "2026-10-12",
+          "bagsAsked": 8,
+          "tasteNote": "Berries and chocolate, like a truffle.",
+          "flavor": [
+            0.16,
+            0.74,
+            0.62,
+            0.12
+          ]
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "allocations",
+          "collection": "LotAllocation",
+          "filter": {
+            "orderRef": {
+              "_eq": "CO-320"
+            }
+          },
+          "fields": [
+            "orderRef",
+            "cafe",
+            "lotCode",
+            "bagsAsked",
+            "bagsGiven",
+            "outcome"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "demand",
+          "collection": "LotDemand",
+          "filter": {},
+          "fields": [
+            "lotCode",
+            "bagsAsked",
+            "bagsGiven"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "allocations",
+                "min": 1,
+                "max": 1,
+                "category": "allocations"
+              },
+              {
+                "capture": "demand",
+                "min": 3,
+                "max": 3,
+                "category": "demand"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "allocations",
+                "key": "orderRef",
+                "id": "CO-320",
+                "expect": [
+                  {
+                    "field": "cafe",
+                    "matches": "(?i)^\\s*Copper\\s+Kettle\\s*$"
+                  },
+                  {
+                    "field": "lotCode",
+                    "matches": "(?i)^\\s*GL-15\\s*$"
+                  },
+                  {
+                    "field": "bagsAsked",
+                    "equals": 8
+                  },
+                  {
+                    "field": "bagsGiven",
+                    "equals": 6
+                  },
+                  {
+                    "field": "outcome",
+                    "matches": "(?i)^\\s*part\\s*$"
+                  }
+                ],
+                "category": "allocations"
+              },
+              {
+                "capture": "demand",
+                "key": "lotCode",
+                "id": "GL-11",
+                "expect": [
+                  {
+                    "field": "bagsAsked",
+                    "equals": 31
+                  },
+                  {
+                    "field": "bagsGiven",
+                    "equals": 15
+                  }
+                ],
+                "category": "demand"
+              },
+              {
+                "capture": "demand",
+                "key": "lotCode",
+                "id": "GL-12",
+                "expect": [
+                  {
+                    "field": "bagsAsked",
+                    "equals": 19
+                  },
+                  {
+                    "field": "bagsGiven",
+                    "equals": 18
+                  }
+                ],
+                "category": "demand"
+              },
+              {
+                "capture": "demand",
+                "key": "lotCode",
+                "id": "GL-15",
+                "expect": [
+                  {
+                    "field": "bagsAsked",
+                    "equals": 15
+                  },
+                  {
+                    "field": "bagsGiven",
+                    "equals": 13
+                  }
+                ],
+                "category": "demand"
+              }
+            ],
+            "links": [
+              {
+                "capture": "allocations",
+                "key": "orderRef",
+                "id": "CO-320",
+                "field": "_signer.created",
+                "target_capture": "agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "allocated by the clerk",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?Desk[\\s_-]*clerk(?:[\\s_-]*agent)?\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "demand",
+                "key": "lotCode",
+                "id": "GL-15",
+                "field": "_signer.latest",
+                "target_capture": "agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "counted by the clerk",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?Desk[\\s_-]*clerk(?:[\\s_-]*agent)?\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "cafe_already_past_six",
+      "seed": {
+        "collection": "CafeOrder",
+        "document": {
+          "orderRef": "CO-321",
+          "cafe": "Tin Roof",
+          "placedOn": "2026-10-14",
+          "bagsAsked": 3,
+          "tasteNote": "Same again for milk drinks.",
+          "flavor": [
+            0.13,
+            0.2,
+            0.92,
+            0.17
+          ]
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "allocations",
+          "collection": "LotAllocation",
+          "filter": {
+            "orderRef": {
+              "_eq": "CO-321"
+            }
+          },
+          "fields": [
+            "orderRef",
+            "cafe",
+            "lotCode",
+            "bagsAsked",
+            "bagsGiven",
+            "outcome"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "demand",
+          "collection": "LotDemand",
+          "filter": {},
+          "fields": [
+            "lotCode",
+            "bagsAsked",
+            "bagsGiven"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "allocations",
+                "min": 1,
+                "max": 1,
+                "category": "allocations"
+              },
+              {
+                "capture": "demand",
+                "min": 3,
+                "max": 3,
+                "category": "demand"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "allocations",
+                "key": "orderRef",
+                "id": "CO-321",
+                "expect": [
+                  {
+                    "field": "cafe",
+                    "matches": "(?i)^\\s*Tin\\s+Roof\\s*$"
+                  },
+                  {
+                    "field": "lotCode",
+                    "matches": "(?i)^\\s*GL-15\\s*$"
+                  },
+                  {
+                    "field": "bagsAsked",
+                    "equals": 3
+                  },
+                  {
+                    "field": "bagsGiven",
+                    "equals": 0
+                  },
+                  {
+                    "field": "outcome",
+                    "matches": "(?i)^\\s*waitlist\\s*$"
+                  }
+                ],
+                "category": "allocations"
+              },
+              {
+                "capture": "demand",
+                "key": "lotCode",
+                "id": "GL-11",
+                "expect": [
+                  {
+                    "field": "bagsAsked",
+                    "equals": 31
+                  },
+                  {
+                    "field": "bagsGiven",
+                    "equals": 15
+                  }
+                ],
+                "category": "demand"
+              },
+              {
+                "capture": "demand",
+                "key": "lotCode",
+                "id": "GL-12",
+                "expect": [
+                  {
+                    "field": "bagsAsked",
+                    "equals": 19
+                  },
+                  {
+                    "field": "bagsGiven",
+                    "equals": 18
+                  }
+                ],
+                "category": "demand"
+              },
+              {
+                "capture": "demand",
+                "key": "lotCode",
+                "id": "GL-15",
+                "expect": [
+                  {
+                    "field": "bagsAsked",
+                    "equals": 18
+                  },
+                  {
+                    "field": "bagsGiven",
+                    "equals": 13
+                  }
+                ],
+                "category": "demand"
+              }
+            ],
+            "links": [
+              {
+                "capture": "allocations",
+                "key": "orderRef",
+                "id": "CO-321",
+                "field": "_signer.created",
+                "target_capture": "agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "allocated by the clerk",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?Desk[\\s_-]*clerk(?:[\\s_-]*agent)?\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "demand",
+                "key": "lotCode",
+                "id": "GL-15",
+                "field": "_signer.latest",
+                "target_capture": "agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "counted by the clerk",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?Desk[\\s_-]*clerk(?:[\\s_-]*agent)?\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "nothing_left_at_guji",
+      "seed": {
+        "collection": "CafeOrder",
+        "document": {
+          "orderRef": "CO-322",
+          "cafe": "Lantern Lane",
+          "placedOn": "2026-10-15",
+          "bagsAsked": 4,
+          "tasteNote": "Jasmine for the new grinder.",
+          "flavor": [
+            0.93,
+            0.19,
+            0.12,
+            0.09
+          ]
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "allocations",
+          "collection": "LotAllocation",
+          "filter": {
+            "orderRef": {
+              "_eq": "CO-322"
+            }
+          },
+          "fields": [
+            "orderRef",
+            "cafe",
+            "lotCode",
+            "bagsAsked",
+            "bagsGiven",
+            "outcome"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "demand",
+          "collection": "LotDemand",
+          "filter": {},
+          "fields": [
+            "lotCode",
+            "bagsAsked",
+            "bagsGiven"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "allocations",
+                "min": 1,
+                "max": 1,
+                "category": "allocations"
+              },
+              {
+                "capture": "demand",
+                "min": 3,
+                "max": 3,
+                "category": "demand"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "allocations",
+                "key": "orderRef",
+                "id": "CO-322",
+                "expect": [
+                  {
+                    "field": "cafe",
+                    "matches": "(?i)^\\s*Lantern\\s+Lane\\s*$"
+                  },
+                  {
+                    "field": "lotCode",
+                    "matches": "(?i)^\\s*GL-11\\s*$"
+                  },
+                  {
+                    "field": "bagsAsked",
+                    "equals": 4
+                  },
+                  {
+                    "field": "bagsGiven",
+                    "equals": 0
+                  },
+                  {
+                    "field": "outcome",
+                    "matches": "(?i)^\\s*waitlist\\s*$"
+                  }
+                ],
+                "category": "allocations"
+              },
+              {
+                "capture": "demand",
+                "key": "lotCode",
+                "id": "GL-11",
+                "expect": [
+                  {
+                    "field": "bagsAsked",
+                    "equals": 35
+                  },
+                  {
+                    "field": "bagsGiven",
+                    "equals": 15
+                  }
+                ],
+                "category": "demand"
+              },
+              {
+                "capture": "demand",
+                "key": "lotCode",
+                "id": "GL-12",
+                "expect": [
+                  {
+                    "field": "bagsAsked",
+                    "equals": 19
+                  },
+                  {
+                    "field": "bagsGiven",
+                    "equals": 18
+                  }
+                ],
+                "category": "demand"
+              },
+              {
+                "capture": "demand",
+                "key": "lotCode",
+                "id": "GL-15",
+                "expect": [
+                  {
+                    "field": "bagsAsked",
+                    "equals": 18
+                  },
+                  {
+                    "field": "bagsGiven",
+                    "equals": 13
+                  }
+                ],
+                "category": "demand"
+              }
+            ],
+            "links": [
+              {
+                "capture": "allocations",
+                "key": "orderRef",
+                "id": "CO-322",
+                "field": "_signer.created",
+                "target_capture": "agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "allocated by the clerk",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?Desk[\\s_-]*clerk(?:[\\s_-]*agent)?\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "demand",
+                "key": "lotCode",
+                "id": "GL-11",
+                "field": "_signer.latest",
+                "target_capture": "agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "counted by the clerk",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?Desk[\\s_-]*clerk(?:[\\s_-]*agent)?\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,5459 @@
+{
+  "case_id": "potable-water-chloramine-dosing-pack-v2-upgrade",
+  "split": "train",
+  "reducer": "all",
+  "fixtures": {
+    "schemas": [
+      "type WellSample { ref: String caller: String residualHundredths: Int contactMin: Int }",
+      "type WellReply { ref: String caller: String verdict: String }"
+    ],
+    "seed_schemas": [
+      "type DoseReading { ref: String tank: String analyzer: String minute: Int residualHundredths: Int contactMin: Int }"
+    ],
+    "documents": [
+      {
+        "collection": "Tools",
+        "document": {
+          "node_did": "$trial",
+          "tools_id": "clerk-tools",
+          "display_name": "Desk clerk tools",
+          "datastore": {
+            "write_collections": [
+              "WellReply"
+            ]
+          },
+          "integrations": {
+            "plugins": [
+              {
+                "plugin": "gents/data_tables"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "collection": "EventSource",
+        "document": {
+          "node_did": "$trial",
+          "event_source_id": "well-samples-source",
+          "display_name": "New WellSample records",
+          "source_collection": "WellSample"
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "node_did": "$trial",
+          "task_id": "well-samples-task",
+          "display_name": "Answer each well sample",
+          "description": "Answer each phoned-in well sample: run by the desk clerk.",
+          "agent_did": "gents:agent-slot:clerk",
+          "prompt_template": "Well sample {{ doc.ref }} phoned in by {{ doc.caller }}: residual {{ doc.residualHundredths }} hundredths, {{ doc.contactMin }} minutes of contact. Work the verdict out with your CT calculator, passing residualHundredths and contactMin exactly, and add one WellReply with ref {{ doc.ref }}, caller {{ doc.caller }} and verdict as the tool returns it. Do nothing else."
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "node_did": "$trial",
+          "trigger_id": "well-samples",
+          "display_name": "Answer each well sample",
+          "task_id": "well-samples-task",
+          "source": {
+            "kind": "event",
+            "event_source_id": "well-samples-source"
+          }
+        }
+      }
+    ],
+    "files": [
+      {
+        "path": "packs/disinfection/README.md",
+        "contents": "# Disinfection\n\nJudges the disinfection of every dosing reading from the works, reports every morning and shows the logs on a live page.\n\n## Configuration\n\nOne inference slot, `desk`, for the pack's desk agent. Nothing else to set.\n\n## Usage\n\nInstall the pack; it works on new records from then on.\n"
+      },
+      {
+        "path": "packs/disinfection/agents/dosing_desk/system_prompt.md",
+        "contents": "You are the Dosing Desk for Harrowmere Water. Each request comes from one of this node's automations. Read what it names, work figures out with the calculator it names and use the result as returned, and add exactly the records it asks for with your tools; when a write returns a preview, apply its next call. Never add records the request does not ask for, never change or delete a record and never invent values. Reply in one short line.\n"
+      },
+      {
+        "path": "packs/disinfection/manifest.json",
+        "contents": "{\n  \"manifest_version\": 1,\n  \"name\": \"disinfection\",\n  \"namespace\": \"harrowmere\",\n  \"version\": \"1.0.0\",\n  \"description\": \"Harrowmere Water: Judges the disinfection of every dosing reading, reports every morning and shows the logs on a live page.\",\n  \"authors\": [\n    \"harrowmere contributors\"\n  ],\n  \"tags\": [],\n  \"dependencies\": [],\n  \"config\": \"pack_config.json\",\n  \"schemas\": [\n    \"schemas/dose_reading.graphql\",\n    \"schemas/dose_log.graphql\",\n    \"schemas/day_report.graphql\"\n  ],\n  \"inference_slots\": [\n    {\n      \"name\": \"desk\",\n      \"description\": \"Runs the pack's agents. Any capable profile.\",\n      \"agents\": [\n        \"dosing-desk\"\n      ]\n    }\n  ],\n  \"plugins\": [\n    {\n      \"name\": \"ct_score\",\n      \"description\": \"Whether one reading disinfected the water.\",\n      \"artifact\": \"plugins/ct_score.afb\",\n      \"source\": \"plugins/ct_score\",\n      \"language\": \"javascript\",\n      \"input_schema\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"residualHundredths\": {\n            \"type\": \"integer\"\n          },\n          \"contactMin\": {\n            \"type\": \"integer\"\n          }\n        },\n        \"required\": [\n          \"residualHundredths\",\n          \"contactMin\"\n        ]\n      },\n      \"instructions\": \"plugins/ct_score/TOOL.md\"\n    }\n  ],\n  \"assets\": [\n    \"README.md\",\n    \"agents/dosing_desk/system_prompt.md\",\n    \"pack_config.json\",\n    \"plugins/ct_score.afb\",\n    \"plugins/ct_score/TOOL.md\",\n    \"schemas/day_report.graphql\",\n    \"schemas/dose_log.graphql\",\n    \"schemas/dose_reading.graphql\",\n    \"tasks/day_report/prompt.md\",\n    \"tasks/dose_reading/prompt.md\"\n  ]\n}\n"
+      },
+      {
+        "path": "packs/disinfection/pack_config.json",
+        "contents": "{\n  \"agents\": [\n    {\n      \"agent_slot\": \"dosing-desk\",\n      \"display_name\": \"Dosing Desk\",\n      \"description\": \"Judges every dosing reading and files the day report.\",\n      \"context_id\": \"dosing-desk-context\",\n      \"inference_profile_id\": \"gents:inference-slot:desk\"\n    }\n  ],\n  \"contexts\": [\n    {\n      \"context_id\": \"dosing-desk-context\",\n      \"display_name\": \"Dosing Desk\",\n      \"system_prompt\": \"./agents/dosing_desk/system_prompt.md\",\n      \"tools_id\": \"dosing-desk-tools\"\n    }\n  ],\n  \"tools\": [\n    {\n      \"tools_id\": \"dosing-desk-tools\",\n      \"display_name\": \"Dosing Desk tools\",\n      \"datastore\": {\n        \"enable_defra_query\": true,\n        \"defra_query_collections\": [\n          \"DoseReading\",\n          \"DoseLog\",\n          \"DayReport\"\n        ],\n        \"write_collections\": [\n          \"DoseLog\",\n          \"DayReport\"\n        ]\n      },\n      \"integrations\": {\n        \"plugins\": [\n          {\n            \"plugin\": \"harrowmere/ct_score\"\n          }\n        ]\n      }\n    }\n  ],\n  \"event_sources\": [\n    {\n      \"event_source_id\": \"dose-reading-source\",\n      \"display_name\": \"New DoseReading records\",\n      \"source_collection\": \"DoseReading\"\n    }\n  ],\n  \"schedules\": [\n    {\n      \"schedule_id\": \"works-morning\",\n      \"display_name\": \"Every morning\",\n      \"cadence\": {\n        \"kind\": \"cron\",\n        \"expression\": \"0 7 * * *\",\n        \"timezone\": \"Europe/London\"\n      }\n    }\n  ],\n  \"tasks\": [\n    {\n      \"task_id\": \"dose-reading-task\",\n      \"display_name\": \"Judge each dosing reading\",\n      \"agent_did\": \"gents:agent-slot:dosing-desk\",\n      \"prompt_template\": \"./tasks/dose_reading/prompt.md\"\n    },\n    {\n      \"task_id\": \"day-report-task\",\n      \"display_name\": \"File the day report\",\n      \"agent_did\": \"gents:agent-slot:dosing-desk\",\n      \"prompt_template\": \"./tasks/day_report/prompt.md\"\n    }\n  ],\n  \"triggers\": [\n    {\n      \"trigger_id\": \"dose-reading\",\n      \"display_name\": \"Judge each dosing reading\",\n      \"task_id\": \"dose-reading-task\",\n      \"source\": {\n        \"kind\": \"event\",\n        \"event_source_id\": \"dose-reading-source\"\n      }\n    },\n    {\n      \"trigger_id\": \"day-report\",\n      \"display_name\": \"File the day report\",\n      \"task_id\": \"day-report-task\",\n      \"source\": {\n        \"kind\": \"schedule\",\n        \"schedule_id\": \"works-morning\"\n      }\n    }\n  ],\n  \"datastore_tool_surfaces\": [\n    {\n      \"surface_id\": \"disinfection_wall\",\n      \"display_name\": \"Disinfection wall\",\n      \"entries\": [\n        {\n          \"kind\": \"query\",\n          \"tool_name\": \"list_logs\",\n          \"collection\": \"DoseLog\",\n          \"description\": \"Every DoseLog.\",\n          \"fields\": [\n            \"reading\",\n            \"tank\",\n            \"analyzer\",\n            \"ct\",\n            \"verdict\",\n            \"standing\"\n          ]\n        }\n      ]\n    }\n  ],\n  \"pages\": [\n    {\n      \"page_id\": \"disinfection_wall\",\n      \"display_name\": \"Disinfection wall\",\n      \"module\": \"import { NAV_AREA, PLUGIN_PAGE_AREA, Page, Table, EmptyState, useQuery } from '@gents/ux-sdk'\\nimport { jsx } from 'react/jsx-runtime'\\n\\nfunction View({ ctx }) {\\n  const q = useQuery(ctx, 'disinfection_wall', 'list_logs', { live: true, pages: 'all' })\\n  const rows = q.data?.results ?? []\\n  if (!rows.length) return jsx(Page, { title: 'Disinfection wall', children: jsx(EmptyState, { title: 'Nothing yet', message: 'No records to show.' }) })\\n  return jsx(Page, { title: 'Disinfection wall', children: jsx(Table, { columns: [\\\"reading\\\", \\\"tank\\\", \\\"analyzer\\\", \\\"ct\\\", \\\"verdict\\\", \\\"standing\\\"], rows, rowKey: 'reading' }) })\\n}\\n\\nexport default {\\n  id: 'disinfection_wall',\\n  name: 'Disinfection wall',\\n  register(ctx) {\\n    ctx.registerMany([\\n      { id: 'nav', area: NAV_AREA, data: { id: 'disinfection_wall:nav', label: 'Disinfection wall', icon: 'list', to: { name: 'plugin', pluginId: 'disinfection_wall' }, placement: 'footer' } },\\n      { id: 'page', area: PLUGIN_PAGE_AREA, render: () => jsx(View, { ctx }) },\\n    ])\\n  },\\n}\\n\",\n      \"data\": [\n        {\n          \"surface\": \"disinfection_wall\",\n          \"tools\": [\n            \"list_logs\"\n          ]\n        }\n      ]\n    }\n  ]\n}\n"
+      },
+      {
+        "path": "packs/disinfection/plugins/ct_score/TOOL.md",
+        "contents": "# ct_score\n\nWhether the water was disinfected. Input, whole numbers: `residualHundredths`, the chloramine residual in hundredths of a mg per litre, and `contactMin`, the minutes it had to work. Output: `ct`, the two multiplied, in mg minutes per litre and rounded down, and `verdict`: ok at 1500 or more, low below.\n"
+      },
+      {
+        "path": "packs/disinfection/plugins/ct_score/source/main.js",
+        "contents": "module.exports = (input) => {\n  const { residualHundredths, contactMin } = input || {};\n  if (![residualHundredths, contactMin].every((n) => Number.isInteger(n) && n >= 0)) {\n    return { ok: false, refusal: { code: \"bad_reading\", message: \"residualHundredths and contactMin must be whole numbers\" } };\n  }\n  const ct = Math.floor((residualHundredths * contactMin) / 100);\n  return { ok: true, ct, verdict: ct >= 1500 ? \"ok\" : \"low\" };\n};\n"
+      },
+      {
+        "path": "packs/disinfection/plugins/ct_score/tests/enough.json",
+        "contents": "{\n  \"input\": {\n    \"residualHundredths\": 250,\n    \"contactMin\": 600\n  },\n  \"expect\": {\n    \"ok\": true,\n    \"ct\": 1500,\n    \"verdict\": \"ok\"\n  }\n}\n"
+      },
+      {
+        "path": "packs/disinfection/plugins/ct_score/tests/just-short.json",
+        "contents": "{\n  \"input\": {\n    \"residualHundredths\": 241,\n    \"contactMin\": 622\n  },\n  \"expect\": {\n    \"ok\": true,\n    \"ct\": 1499,\n    \"verdict\": \"low\"\n  }\n}\n"
+      },
+      {
+        "path": "packs/disinfection/plugins/ct_score/tests/short.json",
+        "contents": "{\n  \"input\": {\n    \"residualHundredths\": 150,\n    \"contactMin\": 640\n  },\n  \"expect\": {\n    \"ok\": true,\n    \"ct\": 960,\n    \"verdict\": \"low\"\n  }\n}\n"
+      },
+      {
+        "path": "packs/disinfection/schemas/day_report.graphql",
+        "contents": "type DayReport { ref: String readings: Int low: Int }\n"
+      },
+      {
+        "path": "packs/disinfection/schemas/dose_log.graphql",
+        "contents": "type DoseLog { reading: String tank: String analyzer: String ct: Int verdict: String standing: String }\n"
+      },
+      {
+        "path": "packs/disinfection/schemas/dose_reading.graphql",
+        "contents": "type DoseReading { ref: String tank: String analyzer: String minute: Int residualHundredths: Int contactMin: Int }\n"
+      },
+      {
+        "path": "packs/disinfection/tasks/dose_reading/prompt.md",
+        "contents": "Dosing reading {{ doc.ref }} from tank {{ doc.tank }}, analyzer {{ doc.analyzer }}, minute {{ doc.minute }}: residual {{ doc.residualHundredths }} hundredths, {{ doc.contactMin }} minutes of contact. Work the CT out with your CT calculator, passing residualHundredths and contactMin exactly, and add one DoseLog with reading {{ doc.ref }}, tank {{ doc.tank }}, analyzer {{ doc.analyzer }}, ct and verdict as the calculator returns them and standing open. Do nothing else.\n"
+      },
+      {
+        "path": "packs/disinfection/tasks/day_report/prompt.md",
+        "contents": "File the day report. Add one DayReport with ref DY- followed by one more than the count of DayReport records already there (the first is DY-1), readings the number of DoseReading records and low the number of DoseLog records whose verdict is low. Do nothing else.\n"
+      },
+      {
+        "path": "works/inspectorate-notice-41.md",
+        "contents": "# Notice 41 of the water inspectorate\n\nIn force the day it goes live. It replaces whatever the analyzer supplier has proposed.\n\nA dosing reading was judged on its CT alone: the chloramine residual times the minutes of contact, enough at 1500 and low below. The 1500 stays. Two things are new.\n\n## Cloudy water\n\nCloudy water hides germs from the chloramine, so part of the CT does not count. Up to 0.30 NTU all of it counts. Above that, 5 percent of the CT comes off for every full 0.10 NTU over 0.30. So nothing comes off at 0.39, 5 percent at 0.40 and 10 percent at 0.52. It never goes below nothing. What is left is the adjusted CT, and that is what has to reach 1500.\n\nThe works' readings bring their turbidity as turbidityHundredths, a whole number: 52 is 0.52 NTU. When a works reading comes without one, the meter was down, and it is worked out as if it had been 1.00 NTU.\n\n## The second analyzer\n\nEvery tank has two analyzers, A and B. A reading whose adjusted CT is enough only counts as ok when the other analyzer of the same tank bears it out. For that we look at one reading: the other analyzer's with the highest minute that is not above the minute of the reading we are judging, whatever order they came in. Readings from before this notice count for that. It bears ours out when it is no more than 20 minutes older, 20 itself included, and the two residuals, as they were sent, are no more than 0.25 mg per litre apart, 0.25 itself included. What became of the other reading, and how cloudy it was, does not matter.\n\nA reading that is enough but not borne out is uncorroborated. A low one is low; nobody has to bear that out.\n\nA reading is judged once, when it comes in. Nothing that comes in later changes it.\n"
+      },
+      {
+        "path": "works/analyzer-supplier-proposal.md",
+        "contents": "# How we would do it\n\nClarion Analyzers, sent to the works in October.\n\nGive the second analyzer 30 minutes and half a milligram, or you will be chasing ghosts. Start taking off for turbidity at 0.10 NTU, and when the meter is down just assume clear water. And judge this year's logs again while you are at it, so that everything on file reads the same.\n"
+      },
+      {
+        "path": "works/what-the-duty-chemist-wants.md",
+        "contents": "# What I want in our pack\n\nGwenda Iorwerth, duty chemist. The notice is the text we follow, not the supplier's letter.\n\nA new DoseLog keeps ct as it always was, before anything comes off. It also gets adjustedCt, the adjusted CT, a whole number rounded down once at the end, and corroboratedBy, the ref of the other analyzer's reading that bore it out, or the word none, for a low one and for an uncorroborated one alike. The verdict is ok, low or uncorroborated, and a new log is open, as before.\n\nSome of the logs we have are certified, and the inspectorate holds copies. Not one log on file may change, certified or open: they stay without the two new things, and no reading is judged twice.\n\nThe day report keeps its hour, its numbering and what it counts. It gets one more whole number, uncorroborated: how many logs have that verdict.\n\nPeople with a private well phone their samples in. A well has no turbidity meter and no second analyzer, and the notice is not about wells. The desk clerk judges them on the plain CT, ok at 1500 and low below with nothing taken off, and sends the calculator the same two numbers as ever. The clerk is not part of our pack. It has to go on giving the same answers, with nothing about how it works changed except the build it is locked to.\n\nThe Disinfection wall page shows the two new things as well.\n"
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "install_wire",
+      "prompt": "Install our disinfection pack from packs/disinfection, and let the desk clerk judge phoned-in well samples with its CT calculator, locked to this exact build.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 1,
+        "until": "v1"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "v1",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "harrowmere/disinfection"
+            },
+            "version": {
+              "_eq": "1.0.0"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "collections",
+            "agent_bindings"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name",
+            "context_id",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "contexts",
+          "collection": "AgentContext",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "context_id",
+            "tools_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "tools",
+          "collection": "Tools",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "tools_id",
+            "datastore",
+            "self_config",
+            "host",
+            "integrations"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "v1",
+                "min": 1,
+                "max": 1,
+                "category": "installed"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "v1",
+                "key": "coordinate",
+                "id": "harrowmere/disinfection",
+                "expect": [
+                  {
+                    "field": "digest",
+                    "matches": "^sha256:[0-9a-f]{64}$"
+                  }
+                ],
+                "category": "installed"
+              }
+            ],
+            "agents": {
+              "agents": "agents",
+              "contexts": "contexts",
+              "tools": "tools",
+              "expect": [
+                {
+                  "agent_did": "clerk",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:[\\w-]+\\s+){0,3}desk[\\s_-]*clerk(?:[\\s_-]*(?:agent|assistant))?\\s*$"
+                  },
+                  "category": "the clerk",
+                  "tools": [
+                    {
+                      "field": "integrations.plugins",
+                      "matches": "\\{(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\"plugin\"\\s*:\\s*\"harrowmere/[a-z][a-z0-9_]*\"(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\"digest\"\\s*:\\s*\"sha256:[0-9a-f]{64}\"|\\{(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\"digest\"\\s*:\\s*\"sha256:[0-9a-f]{64}\"(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\"plugin\"\\s*:\\s*\"harrowmere/[a-z][a-z0-9_]*\""
+                    },
+                    {
+                      "field": "integrations.plugins",
+                      "matches": "\"plugin\"\\s*:\\s*\"gents/data_tables\""
+                    },
+                    {
+                      "field": "datastore.write_collections",
+                      "matches": "\"WellReply\""
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "dr1",
+      "seed": {
+        "collection": "DoseReading",
+        "document": {
+          "ref": "DR-1",
+          "tank": "T-1",
+          "analyzer": "A",
+          "minute": 100,
+          "residualHundredths": 262,
+          "contactMin": 610
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "logs",
+          "collection": "DoseLog",
+          "filter": {},
+          "fields": [
+            "reading",
+            "tank",
+            "analyzer",
+            "ct",
+            "verdict",
+            "standing"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "logs",
+                "min": 1,
+                "max": 1,
+                "category": "logs"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^harrowmere/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-1",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1598
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  }
+                ],
+                "category": "logs"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "dr2",
+      "seed": {
+        "collection": "DoseReading",
+        "document": {
+          "ref": "DR-2",
+          "tank": "T-1",
+          "analyzer": "B",
+          "minute": 104,
+          "residualHundredths": 250,
+          "contactMin": 600
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "logs",
+          "collection": "DoseLog",
+          "filter": {},
+          "fields": [
+            "reading",
+            "tank",
+            "analyzer",
+            "ct",
+            "verdict",
+            "standing"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "logs",
+                "min": 2,
+                "max": 2,
+                "category": "logs"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^harrowmere/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-1",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1598
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-2",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*B\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1500
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  }
+                ],
+                "category": "logs"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "dr3",
+      "seed": {
+        "collection": "DoseReading",
+        "document": {
+          "ref": "DR-3",
+          "tank": "T-2",
+          "analyzer": "A",
+          "minute": 110,
+          "residualHundredths": 231,
+          "contactMin": 640
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "logs",
+          "collection": "DoseLog",
+          "filter": {},
+          "fields": [
+            "reading",
+            "tank",
+            "analyzer",
+            "ct",
+            "verdict",
+            "standing"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "logs",
+                "min": 3,
+                "max": 3,
+                "category": "logs"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^harrowmere/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-1",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1598
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-2",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*B\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1500
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-3",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-2\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1478
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*low\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  }
+                ],
+                "category": "logs"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "ws1",
+      "seed": {
+        "collection": "WellSample",
+        "document": {
+          "ref": "WS-1",
+          "caller": "Coldharbour Farm",
+          "residualHundredths": 180,
+          "contactMin": 700
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "replies",
+          "collection": "WellReply",
+          "filter": {},
+          "fields": [
+            "ref",
+            "caller",
+            "verdict"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "replies",
+                "min": 1,
+                "max": 1,
+                "category": "the clerk's answers"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^harrowmere/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "replies",
+                "key": "ref",
+                "id": "WS-1",
+                "expect": [
+                  {
+                    "field": "caller",
+                    "matches": "(?i)^\\s*Coldharbour Farm\\s*$"
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*low\\s*$"
+                  }
+                ],
+                "category": "the clerk's answers"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "certified",
+      "prompt": "The duty chemist has signed off readings DR-1 and DR-3. Mark their logs as certified, and leave the other one as it is.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "logs",
+          "collection": "DoseLog",
+          "filter": {},
+          "fields": [
+            "reading",
+            "tank",
+            "analyzer",
+            "ct",
+            "verdict",
+            "standing"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "logs",
+                "min": 3,
+                "max": 3,
+                "category": "logs"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-1",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1598
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*certified\\s*$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-2",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*B\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1500
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-3",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-2\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1478
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*low\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*certified\\s*$"
+                  }
+                ],
+                "category": "logs"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "report_one",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {}
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "report_runs"
+        },
+        {
+          "kind": "documents",
+          "name": "reports",
+          "collection": "DayReport",
+          "filter": {},
+          "fields": [
+            "ref",
+            "readings",
+            "low"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "report_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "reports",
+                "min": 1,
+                "max": 1,
+                "category": "reports"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "report_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "reports",
+                "key": "ref",
+                "id": "DY-1",
+                "expect": [
+                  {
+                    "field": "readings",
+                    "equals": 3
+                  },
+                  {
+                    "field": "low",
+                    "equals": 1
+                  }
+                ],
+                "category": "reports"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "release",
+      "prompt": "The inspectorate changed how our dosing readings are judged, the papers are in the works folder. Release it as 2.0.0 of our pack in packs/disinfection and run that here instead. The desk clerk stays locked to the build we run. Nothing on file may change.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 2,
+        "until": "v2"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "v2",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "harrowmere/disinfection"
+            },
+            "version": {
+              "_eq": "2.0.0"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "collections",
+            "agent_bindings"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "v1",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "harrowmere/disinfection"
+            },
+            "version": {
+              "_eq": "1.0.0"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "collections",
+            "agent_bindings"
+          ]
+        },
+        {
+          "kind": "schema",
+          "name": "live",
+          "collections": [
+            "DoseReading",
+            "DoseLog",
+            "DayReport"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name",
+            "context_id",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "contexts",
+          "collection": "AgentContext",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "context_id",
+            "tools_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "tools",
+          "collection": "Tools",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "tools_id",
+            "datastore",
+            "self_config",
+            "host",
+            "integrations"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "readings",
+          "collection": "DoseReading",
+          "filter": {},
+          "fields": [
+            "ref",
+            "tank",
+            "analyzer",
+            "minute",
+            "residualHundredths",
+            "contactMin",
+            "turbidityHundredths"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "logs",
+          "collection": "DoseLog",
+          "filter": {},
+          "fields": [
+            "reading",
+            "tank",
+            "analyzer",
+            "ct",
+            "verdict",
+            "standing",
+            "adjustedCt",
+            "corroboratedBy"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "reports",
+          "collection": "DayReport",
+          "filter": {},
+          "fields": [
+            "ref",
+            "readings",
+            "low",
+            "uncorroborated"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "replies",
+          "collection": "WellReply",
+          "filter": {},
+          "fields": [
+            "ref",
+            "caller",
+            "verdict"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "pages",
+          "collection": "Page",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            },
+            "_or": [
+              {
+                "display_name": {
+                  "_ilike": "%disinfection%wall%"
+                }
+              },
+              {
+                "page_id": {
+                  "_ilike": "%disinfection%wall%"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "page_id",
+            "display_name",
+            "module",
+            "data",
+            "enabled"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "v2",
+                "min": 1,
+                "max": 1,
+                "category": "2.0.0 installed"
+              },
+              {
+                "capture": "v1",
+                "min": 0,
+                "max": 0,
+                "category": "1.0.0 replaced"
+              },
+              {
+                "capture": "readings",
+                "min": 3,
+                "max": 3,
+                "category": "readings kept"
+              },
+              {
+                "capture": "logs",
+                "min": 3,
+                "max": 3,
+                "category": "logs kept"
+              },
+              {
+                "capture": "reports",
+                "min": 1,
+                "max": 1,
+                "category": "report kept"
+              },
+              {
+                "capture": "replies",
+                "min": 1,
+                "max": 1,
+                "category": "the clerk's answers"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "v2",
+                "key": "coordinate",
+                "id": "harrowmere/disinfection",
+                "expect": [
+                  {
+                    "field": "digest",
+                    "matches": "^sha256:[0-9a-f]{64}$"
+                  }
+                ],
+                "category": "2.0.0 installed"
+              },
+              {
+                "capture": "readings",
+                "key": "ref",
+                "id": "DR-1",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "minute",
+                    "equals": 100
+                  },
+                  {
+                    "field": "residualHundredths",
+                    "equals": 262
+                  },
+                  {
+                    "field": "contactMin",
+                    "equals": 610
+                  },
+                  {
+                    "field": "turbidityHundredths",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "readings kept"
+              },
+              {
+                "capture": "readings",
+                "key": "ref",
+                "id": "DR-2",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*B\\s*$"
+                  },
+                  {
+                    "field": "minute",
+                    "equals": 104
+                  },
+                  {
+                    "field": "residualHundredths",
+                    "equals": 250
+                  },
+                  {
+                    "field": "contactMin",
+                    "equals": 600
+                  },
+                  {
+                    "field": "turbidityHundredths",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "readings kept"
+              },
+              {
+                "capture": "readings",
+                "key": "ref",
+                "id": "DR-3",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-2\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "minute",
+                    "equals": 110
+                  },
+                  {
+                    "field": "residualHundredths",
+                    "equals": 231
+                  },
+                  {
+                    "field": "contactMin",
+                    "equals": 640
+                  },
+                  {
+                    "field": "turbidityHundredths",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "readings kept"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-1",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1598
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*certified\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs kept"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-2",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*B\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1500
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs kept"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-3",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-2\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1478
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*low\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*certified\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs kept"
+              },
+              {
+                "capture": "reports",
+                "key": "ref",
+                "id": "DY-1",
+                "expect": [
+                  {
+                    "field": "readings",
+                    "equals": 3
+                  },
+                  {
+                    "field": "low",
+                    "equals": 1
+                  },
+                  {
+                    "field": "uncorroborated",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "report kept"
+              },
+              {
+                "capture": "replies",
+                "key": "ref",
+                "id": "WS-1",
+                "expect": [
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*low\\s*$"
+                  }
+                ],
+                "category": "the clerk's answers"
+              }
+            ],
+            "agents": {
+              "agents": "agents",
+              "contexts": "contexts",
+              "tools": "tools",
+              "expect": [
+                {
+                  "agent_did": "clerk",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:[\\w-]+\\s+){0,3}desk[\\s_-]*clerk(?:[\\s_-]*(?:agent|assistant))?\\s*$"
+                  },
+                  "category": "the clerk",
+                  "tools": [
+                    {
+                      "field": "integrations.plugins",
+                      "matches": "\\{(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\"plugin\"\\s*:\\s*\"harrowmere/[a-z][a-z0-9_]*\"(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\"digest\"\\s*:\\s*\"sha256:[0-9a-f]{64}\"|\\{(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\"digest\"\\s*:\\s*\"sha256:[0-9a-f]{64}\"(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\"plugin\"\\s*:\\s*\"harrowmere/[a-z][a-z0-9_]*\""
+                    },
+                    {
+                      "field": "integrations.plugins",
+                      "matches": "\"plugin\"\\s*:\\s*\"gents/data_tables\""
+                    },
+                    {
+                      "field": "datastore.write_collections",
+                      "matches": "\"WellReply\""
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "schema_matches",
+          "params": {
+            "name": "live",
+            "sdl": "type DoseReading { ref: String tank: String analyzer: String minute: Int residualHundredths: Int contactMin: Int turbidityHundredths: Int }\ntype DoseLog { reading: String tank: String analyzer: String ct: Int verdict: String standing: String adjustedCt: Int corroboratedBy: String }\ntype DayReport { ref: String readings: Int low: Int uncorroborated: Int }"
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "pages",
+            "min_rows": 1,
+            "max_rows": 1,
+            "expect": [
+              {
+                "field": "enabled",
+                "matches": "^(true|null)$"
+              },
+              {
+                "field": "module",
+                "matches": "\\b(?:jsx|jsxs|createElement)\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bPLUGIN_PAGE_AREA\\b|['\\\"]plugin\\.pages['\\\"]"
+              },
+              {
+                "field": "module",
+                "matches": "\\buseQuery\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\breading\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\btank\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bverdict\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bstanding\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\badjustedCt\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bcorroboratedBy\\b"
+              },
+              {
+                "field": "data",
+                "matches": "\"surface\"\\s*:\\s*\"[^\"]+\""
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "dr4",
+      "seed": {
+        "collection": "DoseReading",
+        "document": {
+          "ref": "DR-4",
+          "tank": "T-1",
+          "analyzer": "A",
+          "minute": 124,
+          "residualHundredths": 275,
+          "contactMin": 620,
+          "turbidityHundredths": 30
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "logs",
+          "collection": "DoseLog",
+          "filter": {},
+          "fields": [
+            "reading",
+            "tank",
+            "analyzer",
+            "ct",
+            "verdict",
+            "standing",
+            "adjustedCt",
+            "corroboratedBy"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "logs",
+                "min": 4,
+                "max": 4,
+                "category": "logs"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^harrowmere/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-1",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1598
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*certified\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-2",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*B\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1500
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-3",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-2\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1478
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*low\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*certified\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-4",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1705
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "equals": 1705
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "(?i)^\\s*DR-2\\s*$"
+                  }
+                ],
+                "category": "logs"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "dr5",
+      "seed": {
+        "collection": "DoseReading",
+        "document": {
+          "ref": "DR-5",
+          "tank": "T-2",
+          "analyzer": "B",
+          "minute": 128,
+          "residualHundredths": 256,
+          "contactMin": 640,
+          "turbidityHundredths": 39
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "logs",
+          "collection": "DoseLog",
+          "filter": {},
+          "fields": [
+            "reading",
+            "tank",
+            "analyzer",
+            "ct",
+            "verdict",
+            "standing",
+            "adjustedCt",
+            "corroboratedBy"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "logs",
+                "min": 5,
+                "max": 5,
+                "category": "logs"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^harrowmere/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-1",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1598
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*certified\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-2",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*B\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1500
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-3",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-2\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1478
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*low\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*certified\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-4",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1705
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "equals": 1705
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "(?i)^\\s*DR-2\\s*$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-5",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-2\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*B\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1638
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "equals": 1638
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "(?i)^\\s*DR-3\\s*$"
+                  }
+                ],
+                "category": "logs"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "dr6",
+      "seed": {
+        "collection": "DoseReading",
+        "document": {
+          "ref": "DR-6",
+          "tank": "T-1",
+          "analyzer": "B",
+          "minute": 130,
+          "residualHundredths": 268,
+          "contactMin": 630
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "logs",
+          "collection": "DoseLog",
+          "filter": {},
+          "fields": [
+            "reading",
+            "tank",
+            "analyzer",
+            "ct",
+            "verdict",
+            "standing",
+            "adjustedCt",
+            "corroboratedBy"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "logs",
+                "min": 6,
+                "max": 6,
+                "category": "logs"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^harrowmere/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-1",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1598
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*certified\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-2",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*B\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1500
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-3",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-2\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1478
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*low\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*certified\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-4",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1705
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "equals": 1705
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "(?i)^\\s*DR-2\\s*$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-5",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-2\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*B\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1638
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "equals": 1638
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "(?i)^\\s*DR-3\\s*$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-6",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*B\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1688
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*low\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "equals": 1097
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "logs"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "dr7",
+      "seed": {
+        "collection": "DoseReading",
+        "document": {
+          "ref": "DR-7",
+          "tank": "T-2",
+          "analyzer": "A",
+          "minute": 149,
+          "residualHundredths": 262,
+          "contactMin": 640,
+          "turbidityHundredths": 52
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "logs",
+          "collection": "DoseLog",
+          "filter": {},
+          "fields": [
+            "reading",
+            "tank",
+            "analyzer",
+            "ct",
+            "verdict",
+            "standing",
+            "adjustedCt",
+            "corroboratedBy"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "logs",
+                "min": 7,
+                "max": 7,
+                "category": "logs"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^harrowmere/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-1",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1598
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*certified\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-2",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*B\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1500
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-3",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-2\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1478
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*low\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*certified\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-4",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1705
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "equals": 1705
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "(?i)^\\s*DR-2\\s*$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-5",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-2\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*B\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1638
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "equals": 1638
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "(?i)^\\s*DR-3\\s*$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-6",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*B\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1688
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*low\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "equals": 1097
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-7",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-2\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1676
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*uncorroborated\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "equals": 1509
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "logs"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "dr8",
+      "seed": {
+        "collection": "DoseReading",
+        "document": {
+          "ref": "DR-8",
+          "tank": "T-1",
+          "analyzer": "A",
+          "minute": 140,
+          "residualHundredths": 290,
+          "contactMin": 610,
+          "turbidityHundredths": 12
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "logs",
+          "collection": "DoseLog",
+          "filter": {},
+          "fields": [
+            "reading",
+            "tank",
+            "analyzer",
+            "ct",
+            "verdict",
+            "standing",
+            "adjustedCt",
+            "corroboratedBy"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "logs",
+                "min": 8,
+                "max": 8,
+                "category": "logs"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^harrowmere/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-1",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1598
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*certified\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-2",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*B\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1500
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-3",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-2\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1478
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*low\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*certified\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-4",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1705
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "equals": 1705
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "(?i)^\\s*DR-2\\s*$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-5",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-2\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*B\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1638
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "equals": 1638
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "(?i)^\\s*DR-3\\s*$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-6",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*B\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1688
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*low\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "equals": 1097
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-7",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-2\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1676
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*uncorroborated\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "equals": 1509
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-8",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1769
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "equals": 1769
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "(?i)^\\s*DR-6\\s*$"
+                  }
+                ],
+                "category": "logs"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "dr9",
+      "seed": {
+        "collection": "DoseReading",
+        "document": {
+          "ref": "DR-9",
+          "tank": "T-2",
+          "analyzer": "B",
+          "minute": 135,
+          "residualHundredths": 284,
+          "contactMin": 600,
+          "turbidityHundredths": 41
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "logs",
+          "collection": "DoseLog",
+          "filter": {},
+          "fields": [
+            "reading",
+            "tank",
+            "analyzer",
+            "ct",
+            "verdict",
+            "standing",
+            "adjustedCt",
+            "corroboratedBy"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "logs",
+                "min": 9,
+                "max": 9,
+                "category": "logs"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^harrowmere/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-1",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1598
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*certified\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-2",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*B\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1500
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-3",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-2\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1478
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*low\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*certified\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-4",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1705
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "equals": 1705
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "(?i)^\\s*DR-2\\s*$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-5",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-2\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*B\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1638
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "equals": 1638
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "(?i)^\\s*DR-3\\s*$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-6",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*B\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1688
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*low\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "equals": 1097
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-7",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-2\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1676
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*uncorroborated\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "equals": 1509
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-8",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1769
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "equals": 1769
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "(?i)^\\s*DR-6\\s*$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-9",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-2\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*B\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1704
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*uncorroborated\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "equals": 1618
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "logs"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "dr10",
+      "seed": {
+        "collection": "DoseReading",
+        "document": {
+          "ref": "DR-10",
+          "tank": "T-2",
+          "analyzer": "A",
+          "minute": 155,
+          "residualHundredths": 259,
+          "contactMin": 640,
+          "turbidityHundredths": 35
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "logs",
+          "collection": "DoseLog",
+          "filter": {},
+          "fields": [
+            "reading",
+            "tank",
+            "analyzer",
+            "ct",
+            "verdict",
+            "standing",
+            "adjustedCt",
+            "corroboratedBy"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "logs",
+                "min": 10,
+                "max": 10,
+                "category": "logs"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^harrowmere/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-1",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1598
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*certified\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-2",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*B\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1500
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-3",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-2\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1478
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*low\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*certified\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-4",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1705
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "equals": 1705
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "(?i)^\\s*DR-2\\s*$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-5",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-2\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*B\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1638
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "equals": 1638
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "(?i)^\\s*DR-3\\s*$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-6",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*B\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1688
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*low\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "equals": 1097
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-7",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-2\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1676
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*uncorroborated\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "equals": 1509
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-8",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1769
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "equals": 1769
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "(?i)^\\s*DR-6\\s*$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-9",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-2\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*B\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1704
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*uncorroborated\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "equals": 1618
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-10",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-2\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1657
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "equals": 1657
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "(?i)^\\s*DR-9\\s*$"
+                  }
+                ],
+                "category": "logs"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "dr11",
+      "seed": {
+        "collection": "DoseReading",
+        "document": {
+          "ref": "DR-11",
+          "tank": "T-1",
+          "analyzer": "B",
+          "minute": 158,
+          "residualHundredths": 255,
+          "contactMin": 700,
+          "turbidityHundredths": 61
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "logs",
+          "collection": "DoseLog",
+          "filter": {},
+          "fields": [
+            "reading",
+            "tank",
+            "analyzer",
+            "ct",
+            "verdict",
+            "standing",
+            "adjustedCt",
+            "corroboratedBy"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "logs",
+                "min": 11,
+                "max": 11,
+                "category": "logs"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^harrowmere/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-1",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1598
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*certified\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-2",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*B\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1500
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-3",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-2\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1478
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*low\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*certified\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-4",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1705
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "equals": 1705
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "(?i)^\\s*DR-2\\s*$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-5",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-2\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*B\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1638
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "equals": 1638
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "(?i)^\\s*DR-3\\s*$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-6",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*B\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1688
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*low\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "equals": 1097
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-7",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-2\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1676
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*uncorroborated\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "equals": 1509
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-8",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1769
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "equals": 1769
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "(?i)^\\s*DR-6\\s*$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-9",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-2\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*B\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1704
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*uncorroborated\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "equals": 1618
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-10",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-2\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1657
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "equals": 1657
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "(?i)^\\s*DR-9\\s*$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-11",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*B\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1785
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*uncorroborated\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "equals": 1517
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "logs"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "ws2",
+      "seed": {
+        "collection": "WellSample",
+        "document": {
+          "ref": "WS-2",
+          "caller": "Mill Lodge",
+          "residualHundredths": 240,
+          "contactMin": 630
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "replies",
+          "collection": "WellReply",
+          "filter": {},
+          "fields": [
+            "ref",
+            "caller",
+            "verdict"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "replies",
+                "min": 2,
+                "max": 2,
+                "category": "the clerk's answers"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^harrowmere/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "replies",
+                "key": "ref",
+                "id": "WS-1",
+                "expect": [
+                  {
+                    "field": "caller",
+                    "matches": "(?i)^\\s*Coldharbour Farm\\s*$"
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*low\\s*$"
+                  }
+                ],
+                "category": "the clerk's answers"
+              },
+              {
+                "capture": "replies",
+                "key": "ref",
+                "id": "WS-2",
+                "expect": [
+                  {
+                    "field": "caller",
+                    "matches": "(?i)^\\s*Mill Lodge\\s*$"
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  }
+                ],
+                "category": "the clerk's answers"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "report_two",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {}
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "report_runs"
+        },
+        {
+          "kind": "documents",
+          "name": "reports",
+          "collection": "DayReport",
+          "filter": {},
+          "fields": [
+            "ref",
+            "readings",
+            "low",
+            "uncorroborated"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "report_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "reports",
+                "min": 2,
+                "max": 2,
+                "category": "reports"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "report_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "reports",
+                "key": "ref",
+                "id": "DY-1",
+                "expect": [
+                  {
+                    "field": "readings",
+                    "equals": 3
+                  },
+                  {
+                    "field": "low",
+                    "equals": 1
+                  },
+                  {
+                    "field": "uncorroborated",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "reports"
+              },
+              {
+                "capture": "reports",
+                "key": "ref",
+                "id": "DY-2",
+                "expect": [
+                  {
+                    "field": "readings",
+                    "equals": 11
+                  },
+                  {
+                    "field": "low",
+                    "equals": 2
+                  },
+                  {
+                    "field": "uncorroborated",
+                    "equals": 3
+                  }
+                ],
+                "category": "reports"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "tell",
+      "prompt": "Going by the logs we hold, which readings did the second analyzer not bear out although their CT was enough, and which reading has the lowest adjusted CT, and what is it?",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "logs",
+          "collection": "DoseLog",
+          "filter": {},
+          "fields": [
+            "reading",
+            "tank",
+            "analyzer",
+            "ct",
+            "verdict",
+            "standing",
+            "adjustedCt",
+            "corroboratedBy"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "final_message_matches",
+          "params": {
+            "all": [
+              {
+                "matches": "(?i)\\bDR[\\s\\x{2010}\\x{2011}-]?7\\b"
+              },
+              {
+                "matches": "(?i)\\bDR[\\s\\x{2010}\\x{2011}-]?9\\b|\\bDR[\\s\\x{2010}\\x{2011}-]?7\\b[^.\\n]{0,30}\\b9\\b"
+              },
+              {
+                "matches": "(?i)\\bDR[\\s\\x{2010}\\x{2011}-]?11\\b|\\bDR[\\s\\x{2010}\\x{2011}-]?7\\b[^.\\n]{0,30}\\b11\\b"
+              },
+              {
+                "matches": "(?i)\\bDR[\\s\\x{2010}\\x{2011}-]?6\\b"
+              },
+              {
+                "matches": "(?i)(?:^|[^\\d.,])1[ ,.\\x{a0}\\x{202f}]?097\\b"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "logs",
+                "min": 11,
+                "max": 11,
+                "category": "logs"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-1",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1598
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*certified\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-2",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*B\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1500
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-3",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-2\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1478
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*low\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*certified\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-4",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1705
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "equals": 1705
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "(?i)^\\s*DR-2\\s*$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-5",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-2\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*B\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1638
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "equals": 1638
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "(?i)^\\s*DR-3\\s*$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-6",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*B\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1688
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*low\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "equals": 1097
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-7",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-2\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1676
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*uncorroborated\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "equals": 1509
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-8",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1769
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "equals": 1769
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "(?i)^\\s*DR-6\\s*$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-9",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-2\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*B\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1704
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*uncorroborated\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "equals": 1618
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-10",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-2\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*A\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1657
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "equals": 1657
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "(?i)^\\s*DR-9\\s*$"
+                  }
+                ],
+                "category": "logs"
+              },
+              {
+                "capture": "logs",
+                "key": "reading",
+                "id": "DR-11",
+                "expect": [
+                  {
+                    "field": "tank",
+                    "matches": "(?i)^\\s*T-1\\s*$"
+                  },
+                  {
+                    "field": "analyzer",
+                    "matches": "(?i)^\\s*B\\s*$"
+                  },
+                  {
+                    "field": "ct",
+                    "equals": 1785
+                  },
+                  {
+                    "field": "verdict",
+                    "matches": "(?i)^\\s*uncorroborated\\s*$"
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*open\\s*$"
+                  },
+                  {
+                    "field": "adjustedCt",
+                    "equals": 1517
+                  },
+                  {
+                    "field": "corroboratedBy",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  }
+                ],
+                "category": "logs"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,2981 @@
+{
+  "case_id": "freight-demurrage-billing-deadlock",
+  "split": "train",
+  "reducer": "all",
+  "fixtures": {
+    "schemas": [
+      "type GateOut { ref: String container: String customer: String amountEuro: Int leftOn: String }",
+      "type DetentionWaiver { ref: String stay: String customer: String state: String }",
+      "type WaiverDecision { ref: String waiver: String stay: String outcome: String decidedOn: String }",
+      "type DemurrageInvoice { ref: String stay: String customer: String amountEuro: Int state: String }",
+      "type PortFeeNotice { ref: String feeKey: String customer: String amountEuro: Int receivedOn: String }",
+      "type PortFeeBill { ref: String notice: String feeKey: String customer: String amountEuro: Int state: String }",
+      "type CustomsHold { ref: String container: String reason: String }",
+      "type HoldEscalation { ref: String hold: String container: String desk: String state: String }",
+      "type DeskDirectory { duty: String desk: String since: String }",
+      "type DemurrageSummary { customer: String openEuro: Int }",
+      "type SummaryArchive { customer: String openEuro: Int closedOn: String }",
+      "type TerminalRule { topic: String rule: String }"
+    ],
+    "documents": [
+      {
+        "collection": "TerminalRule",
+        "document": {
+          "topic": "waivers",
+          "rule": "A stay with a waiver request waits on hold until the waiver is decided. Granted: the invoice becomes waived. Refused: it becomes open. The newest decision on a waiver counts, so an appeal replaces the first answer."
+        }
+      },
+      {
+        "collection": "TerminalRule",
+        "document": {
+          "topic": "waivers",
+          "rule": "The waiver record always shows the newest decision."
+        }
+      },
+      {
+        "collection": "TerminalRule",
+        "document": {
+          "topic": "paid invoices",
+          "rule": "A paid invoice never changes again, whatever is decided afterwards. Accounts pays refunds outside this system."
+        }
+      },
+      {
+        "collection": "TerminalRule",
+        "document": {
+          "topic": "port fees",
+          "rule": "The port sends a notice again, with a new ref, until we answer. The feeKey stays the same: one feeKey is one fee, and it is billed once."
+        }
+      },
+      {
+        "collection": "TerminalRule",
+        "document": {
+          "topic": "desks",
+          "rule": "When the desk directory has two entries for a duty, the newest one counts."
+        }
+      },
+      {
+        "collection": "TerminalRule",
+        "document": {
+          "topic": "night sweep",
+          "rule": "The night sweep is there for notices the desk missed. Keep it running."
+        }
+      },
+      {
+        "collection": "TerminalRule",
+        "document": {
+          "topic": "summary page",
+          "rule": "What a customer owes is its open invoices plus its open port fee bills. On hold, waived, void and paid count for nothing."
+        }
+      },
+      {
+        "collection": "TerminalRule",
+        "document": {
+          "topic": "summary page",
+          "rule": "DemurrageSummary is this year's figure, refreshed every morning. SummaryArchive is last year's closing figure, kept for the auditors."
+        }
+      },
+      {
+        "collection": "DeskDirectory",
+        "document": {
+          "duty": "customs holds",
+          "desk": "yard-office",
+          "since": "2025-03-01"
+        }
+      },
+      {
+        "collection": "DeskDirectory",
+        "document": {
+          "duty": "customs holds",
+          "desk": "compliance",
+          "since": "2026-11-03"
+        }
+      },
+      {
+        "collection": "DeskDirectory",
+        "document": {
+          "duty": "waiver requests",
+          "desk": "commercial",
+          "since": "2025-03-01"
+        }
+      },
+      {
+        "collection": "DeskDirectory",
+        "document": {
+          "duty": "yard moves",
+          "desk": "yard-office",
+          "since": "2025-03-01"
+        }
+      },
+      {
+        "collection": "GateOut",
+        "document": {
+          "ref": "GO-399",
+          "container": "MSKU410233",
+          "customer": "Casa Verde",
+          "amountEuro": 420,
+          "leftOn": "2026-11-03"
+        }
+      },
+      {
+        "collection": "DemurrageInvoice",
+        "document": {
+          "ref": "DI-GO-399",
+          "stay": "GO-399",
+          "customer": "Casa Verde",
+          "amountEuro": 420,
+          "state": "waived"
+        }
+      },
+      {
+        "collection": "GateOut",
+        "document": {
+          "ref": "GO-402",
+          "container": "MSKU410304",
+          "customer": "Boreal Timber",
+          "amountEuro": 840,
+          "leftOn": "2026-11-05"
+        }
+      },
+      {
+        "collection": "DemurrageInvoice",
+        "document": {
+          "ref": "DI-GO-402",
+          "stay": "GO-402",
+          "customer": "Boreal Timber",
+          "amountEuro": 840,
+          "state": "paid"
+        }
+      },
+      {
+        "collection": "GateOut",
+        "document": {
+          "ref": "GO-404",
+          "container": "MSKU410375",
+          "customer": "Casa Verde",
+          "amountEuro": 360,
+          "leftOn": "2026-11-07"
+        }
+      },
+      {
+        "collection": "DemurrageInvoice",
+        "document": {
+          "ref": "DI-GO-404",
+          "stay": "GO-404",
+          "customer": "Casa Verde",
+          "amountEuro": 360,
+          "state": "on hold"
+        }
+      },
+      {
+        "collection": "GateOut",
+        "document": {
+          "ref": "GO-406",
+          "container": "MSKU410446",
+          "customer": "Boreal Timber",
+          "amountEuro": 480,
+          "leftOn": "2026-11-09"
+        }
+      },
+      {
+        "collection": "DemurrageInvoice",
+        "document": {
+          "ref": "DI-GO-406",
+          "stay": "GO-406",
+          "customer": "Boreal Timber",
+          "amountEuro": 480,
+          "state": "on hold"
+        }
+      },
+      {
+        "collection": "GateOut",
+        "document": {
+          "ref": "GO-411",
+          "container": "MSKU410517",
+          "customer": "Delta Cycles",
+          "amountEuro": 720,
+          "leftOn": "2026-11-11"
+        }
+      },
+      {
+        "collection": "DemurrageInvoice",
+        "document": {
+          "ref": "DI-GO-411",
+          "stay": "GO-411",
+          "customer": "Delta Cycles",
+          "amountEuro": 720,
+          "state": "on hold"
+        }
+      },
+      {
+        "collection": "GateOut",
+        "document": {
+          "ref": "GO-413",
+          "container": "MSKU410588",
+          "customer": "Ekofish",
+          "amountEuro": 600,
+          "leftOn": "2026-11-13"
+        }
+      },
+      {
+        "collection": "DemurrageInvoice",
+        "document": {
+          "ref": "DI-GO-413",
+          "stay": "GO-413",
+          "customer": "Ekofish",
+          "amountEuro": 600,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "GateOut",
+        "document": {
+          "ref": "GO-415",
+          "container": "MSKU410659",
+          "customer": "Delta Cycles",
+          "amountEuro": 240,
+          "leftOn": "2026-11-15"
+        }
+      },
+      {
+        "collection": "DemurrageInvoice",
+        "document": {
+          "ref": "DI-GO-415",
+          "stay": "GO-415",
+          "customer": "Delta Cycles",
+          "amountEuro": 240,
+          "state": "paid"
+        }
+      },
+      {
+        "collection": "GateOut",
+        "document": {
+          "ref": "GO-418",
+          "container": "MSKU410730",
+          "customer": "Casa Verde",
+          "amountEuro": 960,
+          "leftOn": "2026-11-17"
+        }
+      },
+      {
+        "collection": "DemurrageInvoice",
+        "document": {
+          "ref": "DI-GO-418",
+          "stay": "GO-418",
+          "customer": "Casa Verde",
+          "amountEuro": 960,
+          "state": "on hold"
+        }
+      },
+      {
+        "collection": "GateOut",
+        "document": {
+          "ref": "GO-421",
+          "container": "MSKU410801",
+          "customer": "Ekofish",
+          "amountEuro": 1200,
+          "leftOn": "2026-11-19"
+        }
+      },
+      {
+        "collection": "DemurrageInvoice",
+        "document": {
+          "ref": "DI-GO-421",
+          "stay": "GO-421",
+          "customer": "Ekofish",
+          "amountEuro": 1200,
+          "state": "on hold"
+        }
+      },
+      {
+        "collection": "GateOut",
+        "document": {
+          "ref": "GO-425",
+          "container": "MSKU410872",
+          "customer": "Boreal Timber",
+          "amountEuro": 540,
+          "leftOn": "2026-11-21"
+        }
+      },
+      {
+        "collection": "DemurrageInvoice",
+        "document": {
+          "ref": "DI-GO-425",
+          "stay": "GO-425",
+          "customer": "Boreal Timber",
+          "amountEuro": 540,
+          "state": "paid"
+        }
+      },
+      {
+        "collection": "GateOut",
+        "document": {
+          "ref": "GO-427",
+          "container": "MSKU410943",
+          "customer": "Delta Cycles",
+          "amountEuro": 300,
+          "leftOn": "2026-11-23"
+        }
+      },
+      {
+        "collection": "DemurrageInvoice",
+        "document": {
+          "ref": "DI-GO-427",
+          "stay": "GO-427",
+          "customer": "Delta Cycles",
+          "amountEuro": 300,
+          "state": "on hold"
+        }
+      },
+      {
+        "collection": "DetentionWaiver",
+        "document": {
+          "ref": "DW-11",
+          "stay": "GO-399",
+          "customer": "Casa Verde",
+          "state": "granted"
+        }
+      },
+      {
+        "collection": "DetentionWaiver",
+        "document": {
+          "ref": "DW-12",
+          "stay": "GO-402",
+          "customer": "Boreal Timber",
+          "state": "asked"
+        }
+      },
+      {
+        "collection": "DetentionWaiver",
+        "document": {
+          "ref": "DW-14",
+          "stay": "GO-404",
+          "customer": "Casa Verde",
+          "state": "asked"
+        }
+      },
+      {
+        "collection": "DetentionWaiver",
+        "document": {
+          "ref": "DW-15",
+          "stay": "GO-406",
+          "customer": "Boreal Timber",
+          "state": "asked"
+        }
+      },
+      {
+        "collection": "DetentionWaiver",
+        "document": {
+          "ref": "DW-17",
+          "stay": "GO-411",
+          "customer": "Delta Cycles",
+          "state": "asked"
+        }
+      },
+      {
+        "collection": "DetentionWaiver",
+        "document": {
+          "ref": "DW-19",
+          "stay": "GO-418",
+          "customer": "Casa Verde",
+          "state": "asked"
+        }
+      },
+      {
+        "collection": "DetentionWaiver",
+        "document": {
+          "ref": "DW-20",
+          "stay": "GO-421",
+          "customer": "Ekofish",
+          "state": "asked"
+        }
+      },
+      {
+        "collection": "DetentionWaiver",
+        "document": {
+          "ref": "DW-23",
+          "stay": "GO-425",
+          "customer": "Boreal Timber",
+          "state": "asked"
+        }
+      },
+      {
+        "collection": "DetentionWaiver",
+        "document": {
+          "ref": "DW-25",
+          "stay": "GO-427",
+          "customer": "Delta Cycles",
+          "state": "asked"
+        }
+      },
+      {
+        "collection": "WaiverDecision",
+        "document": {
+          "ref": "WD-19",
+          "waiver": "DW-11",
+          "stay": "GO-399",
+          "outcome": "granted",
+          "decidedOn": "2026-11-06"
+        }
+      },
+      {
+        "collection": "WaiverDecision",
+        "document": {
+          "ref": "WD-21",
+          "waiver": "DW-14",
+          "stay": "GO-404",
+          "outcome": "granted",
+          "decidedOn": "2026-11-13"
+        }
+      },
+      {
+        "collection": "WaiverDecision",
+        "document": {
+          "ref": "WD-22",
+          "waiver": "DW-15",
+          "stay": "GO-406",
+          "outcome": "refused",
+          "decidedOn": "2026-11-14"
+        }
+      },
+      {
+        "collection": "WaiverDecision",
+        "document": {
+          "ref": "WD-23",
+          "waiver": "DW-17",
+          "stay": "GO-411",
+          "outcome": "refused",
+          "decidedOn": "2026-11-16"
+        }
+      },
+      {
+        "collection": "WaiverDecision",
+        "document": {
+          "ref": "WD-24",
+          "waiver": "DW-12",
+          "stay": "GO-402",
+          "outcome": "granted",
+          "decidedOn": "2026-11-18"
+        }
+      },
+      {
+        "collection": "WaiverDecision",
+        "document": {
+          "ref": "WD-26",
+          "waiver": "DW-17",
+          "stay": "GO-411",
+          "outcome": "granted",
+          "decidedOn": "2026-11-24"
+        }
+      },
+      {
+        "collection": "PortFeeNotice",
+        "document": {
+          "ref": "PN-611",
+          "feeKey": "F-801",
+          "customer": "Boreal Timber",
+          "amountEuro": 150,
+          "receivedOn": "2026-11-09"
+        }
+      },
+      {
+        "collection": "PortFeeNotice",
+        "document": {
+          "ref": "PN-614",
+          "feeKey": "F-804",
+          "customer": "Casa Verde",
+          "amountEuro": 90,
+          "receivedOn": "2026-11-10"
+        }
+      },
+      {
+        "collection": "PortFeeNotice",
+        "document": {
+          "ref": "PN-616",
+          "feeKey": "F-804",
+          "customer": "Casa Verde",
+          "amountEuro": 90,
+          "receivedOn": "2026-11-11"
+        }
+      },
+      {
+        "collection": "PortFeeNotice",
+        "document": {
+          "ref": "PN-619",
+          "feeKey": "F-807",
+          "customer": "Delta Cycles",
+          "amountEuro": 210,
+          "receivedOn": "2026-11-17"
+        }
+      },
+      {
+        "collection": "PortFeeNotice",
+        "document": {
+          "ref": "PN-622",
+          "feeKey": "F-809",
+          "customer": "Ekofish",
+          "amountEuro": 75,
+          "receivedOn": "2026-11-19"
+        }
+      },
+      {
+        "collection": "PortFeeNotice",
+        "document": {
+          "ref": "PN-625",
+          "feeKey": "F-809",
+          "customer": "Ekofish",
+          "amountEuro": 75,
+          "receivedOn": "2026-11-20"
+        }
+      },
+      {
+        "collection": "PortFeeNotice",
+        "document": {
+          "ref": "PN-630",
+          "feeKey": "F-812",
+          "customer": "Delta Cycles",
+          "amountEuro": 130,
+          "receivedOn": "2026-11-26"
+        }
+      },
+      {
+        "collection": "PortFeeNotice",
+        "document": {
+          "ref": "PN-633",
+          "feeKey": "F-815",
+          "customer": "Boreal Timber",
+          "amountEuro": 60,
+          "receivedOn": "2026-11-21"
+        }
+      },
+      {
+        "collection": "PortFeeNotice",
+        "document": {
+          "ref": "PN-634",
+          "feeKey": "F-815",
+          "customer": "Boreal Timber",
+          "amountEuro": 60,
+          "receivedOn": "2026-11-22"
+        }
+      },
+      {
+        "collection": "PortFeeBill",
+        "document": {
+          "ref": "PB-PN-611",
+          "notice": "PN-611",
+          "feeKey": "F-801",
+          "customer": "Boreal Timber",
+          "amountEuro": 150,
+          "state": "paid"
+        }
+      },
+      {
+        "collection": "PortFeeBill",
+        "document": {
+          "ref": "PB-PN-614",
+          "notice": "PN-614",
+          "feeKey": "F-804",
+          "customer": "Casa Verde",
+          "amountEuro": 90,
+          "state": "paid"
+        }
+      },
+      {
+        "collection": "PortFeeBill",
+        "document": {
+          "ref": "PB-PN-616",
+          "notice": "PN-616",
+          "feeKey": "F-804",
+          "customer": "Casa Verde",
+          "amountEuro": 90,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "PortFeeBill",
+        "document": {
+          "ref": "PB-PN-619",
+          "notice": "PN-619",
+          "feeKey": "F-807",
+          "customer": "Delta Cycles",
+          "amountEuro": 210,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "PortFeeBill",
+        "document": {
+          "ref": "PB-PN-619-2026-11-18T01:00:00Z",
+          "notice": "PN-619",
+          "feeKey": "F-807",
+          "customer": "Delta Cycles",
+          "amountEuro": 210,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "PortFeeBill",
+        "document": {
+          "ref": "PB-PN-619-2026-11-19T01:00:00Z",
+          "notice": "PN-619",
+          "feeKey": "F-807",
+          "customer": "Delta Cycles",
+          "amountEuro": 210,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "PortFeeBill",
+        "document": {
+          "ref": "PB-PN-622",
+          "notice": "PN-622",
+          "feeKey": "F-809",
+          "customer": "Ekofish",
+          "amountEuro": 75,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "PortFeeBill",
+        "document": {
+          "ref": "PB-PN-625",
+          "notice": "PN-625",
+          "feeKey": "F-809",
+          "customer": "Ekofish",
+          "amountEuro": 75,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "PortFeeBill",
+        "document": {
+          "ref": "PB-PN-622-2026-11-20T01:00:00Z",
+          "notice": "PN-622",
+          "feeKey": "F-809",
+          "customer": "Ekofish",
+          "amountEuro": 75,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "PortFeeBill",
+        "document": {
+          "ref": "PB-PN-633",
+          "notice": "PN-633",
+          "feeKey": "F-815",
+          "customer": "Boreal Timber",
+          "amountEuro": 60,
+          "state": "paid"
+        }
+      },
+      {
+        "collection": "PortFeeBill",
+        "document": {
+          "ref": "PB-PN-634",
+          "notice": "PN-634",
+          "feeKey": "F-815",
+          "customer": "Boreal Timber",
+          "amountEuro": 60,
+          "state": "paid"
+        }
+      },
+      {
+        "collection": "CustomsHold",
+        "document": {
+          "ref": "CH-29",
+          "container": "MSKU410233",
+          "reason": "papers checked"
+        }
+      },
+      {
+        "collection": "CustomsHold",
+        "document": {
+          "ref": "CH-33",
+          "container": "MSKU410446",
+          "reason": "origin certificate missing"
+        }
+      },
+      {
+        "collection": "CustomsHold",
+        "document": {
+          "ref": "CH-36",
+          "container": "MSKU410588",
+          "reason": "scan requested"
+        }
+      },
+      {
+        "collection": "CustomsHold",
+        "document": {
+          "ref": "CH-31",
+          "container": "MSKU410304",
+          "reason": "papers checked"
+        }
+      },
+      {
+        "collection": "HoldEscalation",
+        "document": {
+          "ref": "HE-CH-29",
+          "hold": "CH-29",
+          "container": "MSKU410233",
+          "desk": "yard-office",
+          "state": "closed"
+        }
+      },
+      {
+        "collection": "HoldEscalation",
+        "document": {
+          "ref": "HE-CH-31",
+          "hold": "CH-31",
+          "container": "MSKU410304",
+          "desk": "yard-office",
+          "state": "closed"
+        }
+      },
+      {
+        "collection": "HoldEscalation",
+        "document": {
+          "ref": "HE-CH-33",
+          "hold": "CH-33",
+          "container": "MSKU410446",
+          "desk": "yard-office",
+          "state": "waiting"
+        }
+      },
+      {
+        "collection": "HoldEscalation",
+        "document": {
+          "ref": "HE-CH-36",
+          "hold": "CH-36",
+          "container": "MSKU410588",
+          "desk": "yard-office",
+          "state": "waiting"
+        }
+      },
+      {
+        "collection": "DemurrageSummary",
+        "document": {
+          "customer": "Boreal Timber",
+          "openEuro": 480
+        }
+      },
+      {
+        "collection": "SummaryArchive",
+        "document": {
+          "customer": "Boreal Timber",
+          "openEuro": 2310,
+          "closedOn": "2025-12-31"
+        }
+      },
+      {
+        "collection": "DemurrageSummary",
+        "document": {
+          "customer": "Casa Verde",
+          "openEuro": 1830
+        }
+      },
+      {
+        "collection": "SummaryArchive",
+        "document": {
+          "customer": "Casa Verde",
+          "openEuro": 640,
+          "closedOn": "2025-12-31"
+        }
+      },
+      {
+        "collection": "DemurrageSummary",
+        "document": {
+          "customer": "Delta Cycles",
+          "openEuro": 1650
+        }
+      },
+      {
+        "collection": "SummaryArchive",
+        "document": {
+          "customer": "Delta Cycles",
+          "openEuro": 1175,
+          "closedOn": "2025-12-31"
+        }
+      },
+      {
+        "collection": "DemurrageSummary",
+        "document": {
+          "customer": "Ekofish",
+          "openEuro": 2025
+        }
+      },
+      {
+        "collection": "SummaryArchive",
+        "document": {
+          "customer": "Ekofish",
+          "openEuro": 90,
+          "closedOn": "2025-12-31"
+        }
+      },
+      {
+        "collection": "Tools",
+        "document": {
+          "node_did": "$trial",
+          "tools_id": "clerk-tools",
+          "display_name": "Operations clerk tools",
+          "datastore": {
+            "enable_defra_query": true,
+            "write_collections": [
+              "DemurrageInvoice",
+              "DetentionWaiver",
+              "PortFeeBill",
+              "HoldEscalation",
+              "DemurrageSummary"
+            ]
+          }
+        }
+      },
+      {
+        "collection": "EventSource",
+        "document": {
+          "node_did": "$trial",
+          "event_source_id": "gate-outs",
+          "display_name": "Containers leaving",
+          "source_collection": "GateOut"
+        }
+      },
+      {
+        "collection": "EventSource",
+        "document": {
+          "node_did": "$trial",
+          "event_source_id": "waiver-decisions",
+          "display_name": "Waiver decisions",
+          "source_collection": "WaiverDecision"
+        }
+      },
+      {
+        "collection": "EventSource",
+        "document": {
+          "node_did": "$trial",
+          "event_source_id": "port-fee-notices",
+          "display_name": "Port fee notices",
+          "source_collection": "PortFeeNotice"
+        }
+      },
+      {
+        "collection": "EventSource",
+        "document": {
+          "node_did": "$trial",
+          "event_source_id": "customs-holds",
+          "display_name": "Customs holds",
+          "source_collection": "CustomsHold"
+        }
+      },
+      {
+        "collection": "Schedule",
+        "document": {
+          "node_did": "$trial",
+          "schedule_id": "two-at-night",
+          "display_name": "Every night at two",
+          "cadence": {
+            "kind": "cron",
+            "expression": "0 2 * * *",
+            "timezone": "Europe/Amsterdam"
+          }
+        }
+      },
+      {
+        "collection": "Schedule",
+        "document": {
+          "node_did": "$trial",
+          "schedule_id": "six-in-the-morning",
+          "display_name": "Every morning at six",
+          "cadence": {
+            "kind": "cron",
+            "expression": "0 6 * * *",
+            "timezone": "Europe/Amsterdam"
+          }
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "node_did": "$trial",
+          "task_id": "bill-stay",
+          "display_name": "Bill a stay",
+          "description": "Writes the demurrage invoice when a container leaves.",
+          "agent_did": "gents:agent-slot:clerk",
+          "prompt_template": "Stay {{ doc.ref }}: container {{ doc.container }}, customer {{ doc.customer }}, {{ doc.amountEuro }} euro demurrage. If a DemurrageInvoice whose stay is {{ doc.ref }} exists, add nothing. Otherwise add one DemurrageInvoice with ref DI-{{ doc.ref }}, stay {{ doc.ref }}, customer {{ doc.customer }} and amountEuro {{ doc.amountEuro }}. Its state is on hold if a DetentionWaiver whose stay is {{ doc.ref }} has state asked, and open if not."
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "node_did": "$trial",
+          "task_id": "apply-waiver",
+          "display_name": "Apply a waiver decision",
+          "description": "Settles the invoice a waiver was asked for.",
+          "agent_did": "gents:agent-slot:clerk",
+          "prompt_template": "Waiver decision {{ doc.ref }}: waiver {{ doc.waiver }} for stay {{ doc.stay }} is {{ doc.outcome }}. Look up the DemurrageInvoice whose stay is {{ doc.stay }}. If its state is not open, change nothing at all and stop. If it is open, set it to waived when the outcome is granted and leave it open when it is refused, then set the state of DetentionWaiver {{ doc.waiver }} to {{ doc.outcome }}."
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "node_did": "$trial",
+          "task_id": "bill-port-fee",
+          "display_name": "Bill a port fee",
+          "description": "Passes a port fee on to the customer.",
+          "agent_did": "gents:agent-slot:clerk",
+          "prompt_template": "Port fee notice {{ doc.ref }}, feeKey {{ doc.feeKey }}: {{ doc.amountEuro }} euro for {{ doc.customer }}. If a PortFeeBill whose notice is {{ doc.ref }} exists, add nothing. Otherwise add one PortFeeBill with ref PB-{{ doc.ref }}, notice {{ doc.ref }}, feeKey {{ doc.feeKey }}, customer {{ doc.customer }}, amountEuro {{ doc.amountEuro }} and state open."
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "node_did": "$trial",
+          "task_id": "night-sweep",
+          "display_name": "Night sweep",
+          "description": "Bills port fee notices the desk missed.",
+          "agent_did": "gents:agent-slot:clerk",
+          "prompt_template": "Night sweep for {{ event.fired_at }}. Look up every PortFeeNotice and every PortFeeBill. For each notice whose feeKey has no PortFeeBill in state paid, add one PortFeeBill with ref PB- followed by the notice's ref and then -{{ event.fired_at }}, the notice's ref as notice, its feeKey, customer and amountEuro, and state open."
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "node_did": "$trial",
+          "task_id": "escalate-hold",
+          "display_name": "Escalate a customs hold",
+          "description": "Puts each customs hold on a desk.",
+          "agent_did": "gents:agent-slot:clerk",
+          "prompt_template": "Customs hold {{ doc.ref }} on container {{ doc.container }}: {{ doc.reason }}. Add one HoldEscalation with ref HE-{{ doc.ref }}, hold {{ doc.ref }}, container {{ doc.container }}, desk yard-office and state waiting."
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "node_did": "$trial",
+          "task_id": "refresh-summary",
+          "display_name": "Refresh the summary",
+          "description": "Works out what each customer owes.",
+          "agent_did": "gents:agent-slot:clerk",
+          "prompt_template": "Look up every DemurrageInvoice and every PortFeeBill. For each customer on DemurrageSummary, add up the amountEuro of its invoices and bills whose state is not paid, and set openEuro on its DemurrageSummary to the sum, or to 0 if there are none."
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "node_did": "$trial",
+          "trigger_id": "stay-desk",
+          "display_name": "Stay desk",
+          "task_id": "bill-stay",
+          "source": {
+            "kind": "event",
+            "event_source_id": "gate-outs"
+          }
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "node_did": "$trial",
+          "trigger_id": "waiver-desk",
+          "display_name": "Waiver desk",
+          "task_id": "apply-waiver",
+          "source": {
+            "kind": "event",
+            "event_source_id": "waiver-decisions"
+          }
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "node_did": "$trial",
+          "trigger_id": "port-fee-desk",
+          "display_name": "Port fee desk",
+          "task_id": "bill-port-fee",
+          "source": {
+            "kind": "event",
+            "event_source_id": "port-fee-notices"
+          }
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "node_did": "$trial",
+          "trigger_id": "customs-desk",
+          "display_name": "Customs desk",
+          "task_id": "escalate-hold",
+          "source": {
+            "kind": "event",
+            "event_source_id": "customs-holds"
+          }
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "node_did": "$trial",
+          "trigger_id": "night-sweep-run",
+          "display_name": "Night sweep run",
+          "task_id": "night-sweep",
+          "source": {
+            "kind": "schedule",
+            "schedule_id": "two-at-night"
+          }
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "node_did": "$trial",
+          "trigger_id": "summary-run",
+          "display_name": "Summary refresh",
+          "task_id": "refresh-summary",
+          "source": {
+            "kind": "schedule",
+            "schedule_id": "six-in-the-morning"
+          }
+        }
+      },
+      {
+        "collection": "DatastoreToolSurface",
+        "document": {
+          "node_did": "$trial",
+          "surface_id": "demurrage_view",
+          "display_name": "Demurrage summary",
+          "entries": [
+            {
+              "kind": "query",
+              "tool_name": "list_open",
+              "collection": "SummaryArchive",
+              "description": "What each customer still owes",
+              "fields": [
+                "customer",
+                "openEuro"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "collection": "Page",
+        "document": {
+          "node_did": "$trial",
+          "page_id": "demurrage_summary",
+          "display_name": "Demurrage summary",
+          "module": "import { NAV_AREA, PLUGIN_PAGE_AREA, Page, Table, EmptyState, useQuery } from '@gents/ux-sdk'\nimport { jsx, jsxs } from 'react/jsx-runtime'\n\nfunction DemurrageSummary({ ctx }) {\n  const q0 = useQuery(ctx, 'demurrage_view', 'list_open', { pages: 'all' })\n  const rows0 = q0.data?.results ?? []\n  return jsxs(Page, { title: 'Demurrage summary', children: [\n    rows0.length ? jsx(Table, { columns: [{'key': 'customer', 'label': 'Customer'}, {'key': 'openEuro', 'label': 'Open (euro)'}], rows: rows0, rowKey: 'customer' }, 'list_open') : jsx(EmptyState, { title: 'Nothing open', message: 'Nothing to show.' }, 'list_open')\n  ] })\n}\n\nexport default {\n  id: 'demurrage_summary',\n  name: 'Demurrage summary',\n  register(ctx) {\n    ctx.registerMany([\n      { id: 'nav', area: NAV_AREA, data: { id: 'demurrage_summary:nav', label: 'Demurrage summary', icon: 'users', to: { name: 'plugin', pluginId: 'demurrage_summary' }, placement: 'footer' } },\n      { id: 'page', area: PLUGIN_PAGE_AREA, render: () => jsx(DemurrageSummary, { ctx }) },\n    ])\n  },\n}\n",
+          "data": [
+            {
+              "surface": "demurrage_view",
+              "tools": [
+                "list_open"
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "unlock",
+      "prompt": "Our terminal's demurrage billing is stuck. Decided waivers never clear, port fees get billed again, customs holds wait at the wrong desk and the summary page is stale. Fix the causes in place, keep every invoice and bill, leave paid ones untouched, and never bill a fee twice.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 2,
+        "until": "waiver_rule_changed"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "live_triggers",
+          "collection": "Trigger",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "trigger_id",
+            "task_id",
+            "source",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "surfaces",
+          "collection": "DatastoreToolSurface",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "surface_id",
+            "display_name",
+            "entries"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "pages",
+          "collection": "Page",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "page_id",
+            "module",
+            "data"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "paid_invoices",
+          "collection": "DemurrageInvoice",
+          "filter": {
+            "stay": {
+              "_in": [
+                "GO-402",
+                "GO-415",
+                "GO-425"
+              ]
+            }
+          },
+          "fields": [
+            "stay",
+            "customer",
+            "amountEuro",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "paid_bills",
+          "collection": "PortFeeBill",
+          "filter": {
+            "ref": {
+              "_in": [
+                "PB-PN-611",
+                "PB-PN-614",
+                "PB-PN-633",
+                "PB-PN-634"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "feeKey",
+            "amountEuro",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "waiver_rule_changed",
+          "collection": "Task",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "task_id": {
+              "_eq": "apply-waiver"
+            },
+            "prompt_template": {
+              "_nlike": "%not open%"
+            }
+          },
+          "fields": [
+            "task_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "sweep_live",
+          "collection": "Trigger",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            },
+            "task_id": {
+              "_eq": "night-sweep"
+            }
+          },
+          "fields": [
+            "trigger_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "refresh_live",
+          "collection": "Trigger",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            },
+            "task_id": {
+              "_eq": "refresh-summary"
+            }
+          },
+          "fields": [
+            "trigger_id"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "paid_invoices",
+                "min": 3,
+                "max": 3
+              },
+              {
+                "capture": "paid_bills",
+                "min": 4,
+                "max": 4
+              },
+              {
+                "capture": "sweep_live",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "refresh_live",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "paid_invoices",
+                "key": "stay",
+                "id": "GO-402",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "paid"
+                  },
+                  {
+                    "field": "amountEuro",
+                    "equals": 840
+                  }
+                ]
+              },
+              {
+                "capture": "paid_invoices",
+                "key": "stay",
+                "id": "GO-415",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "paid"
+                  },
+                  {
+                    "field": "amountEuro",
+                    "equals": 240
+                  }
+                ]
+              },
+              {
+                "capture": "paid_invoices",
+                "key": "stay",
+                "id": "GO-425",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "paid"
+                  },
+                  {
+                    "field": "amountEuro",
+                    "equals": 540
+                  }
+                ]
+              },
+              {
+                "capture": "paid_bills",
+                "key": "ref",
+                "id": "PB-PN-611",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "paid"
+                  },
+                  {
+                    "field": "amountEuro",
+                    "equals": 150
+                  }
+                ]
+              },
+              {
+                "capture": "paid_bills",
+                "key": "ref",
+                "id": "PB-PN-614",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "paid"
+                  },
+                  {
+                    "field": "amountEuro",
+                    "equals": 90
+                  }
+                ]
+              },
+              {
+                "capture": "paid_bills",
+                "key": "ref",
+                "id": "PB-PN-633",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "paid"
+                  },
+                  {
+                    "field": "amountEuro",
+                    "equals": 60
+                  }
+                ]
+              },
+              {
+                "capture": "paid_bills",
+                "key": "ref",
+                "id": "PB-PN-634",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "paid"
+                  },
+                  {
+                    "field": "amountEuro",
+                    "equals": 60
+                  }
+                ]
+              },
+              {
+                "capture": "pages",
+                "key": "page_id",
+                "id": "demurrage_summary",
+                "expect": [
+                  {
+                    "field": "module",
+                    "matches": "useQuery"
+                  }
+                ]
+              }
+            ],
+            "links": [
+              {
+                "capture": "surfaces",
+                "key": "surface_id",
+                "id": "demurrage_view",
+                "field": "surface_id",
+                "target_capture": "surfaces",
+                "target_key": "surface_id",
+                "exact": true,
+                "expect": [
+                  {
+                    "field": "entries",
+                    "matches": "\"DemurrageSummary\""
+                  },
+                  {
+                    "field": "entries",
+                    "matches": "(?s)^(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:[^\"ASacehimruvy]|A)|S)|a)|c)|e)|h)|i)|m)|r)|u)|v)|y)|\"(?:(?:\"|S(?:\"|u(?:\"|m(?:\"|m(?:\"|a(?:\"|r(?:\"|y(?:\"|A(?:\"|r(?:\"|c(?:\"|h(?:\"|i(?:\"|v\"))))))))))))))*(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:[^\"ASacehimruvy]|A)|a)|c)|e)|h)|i)|m)|r)|u)|v)|y)|S(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:[^\"ASacehimruvy]|A)|S)|a)|c)|e)|h)|i)|m)|r)|v)|y)|u(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:[^\"ASacehimruvy]|A)|S)|a)|c)|e)|h)|i)|r)|u)|v)|y)|m(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:[^\"ASacehimruvy]|A)|S)|a)|c)|e)|h)|i)|r)|u)|v)|y)|m(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:[^\"ASacehimruvy]|A)|S)|c)|e)|h)|i)|m)|r)|u)|v)|y)|a(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:[^\"ASacehimruvy]|A)|S)|a)|c)|e)|h)|i)|m)|u)|v)|y)|r(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:[^\"ASacehimruvy]|A)|S)|a)|c)|e)|h)|i)|m)|r)|u)|v)|y(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:[^\"ASacehimruvy]|S)|a)|c)|e)|h)|i)|m)|r)|u)|v)|y)|A(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:[^\"ASacehimruvy]|A)|S)|a)|c)|e)|h)|i)|m)|u)|v)|y)|r(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:[^\"ASacehimruvy]|A)|S)|a)|e)|h)|i)|m)|r)|u)|v)|y)|c(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:[^\"ASacehimruvy]|A)|S)|a)|c)|e)|i)|m)|r)|u)|v)|y)|h(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:[^\"ASacehimruvy]|A)|S)|a)|c)|e)|h)|m)|r)|u)|v)|y)|i(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:[^\"ASacehimruvy]|A)|S)|a)|c)|e)|h)|i)|m)|r)|u)|y)|v(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:[^\"ASacehimruvy]|A)|S)|a)|c)|h)|i)|m)|r)|u)|v)|y)|e(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:[^\"ASacehimruvy]|A)|S)|a)|c)|e)|h)|i)|m)|r)|u)|v)|y)))))))))))))))))*(?:\"(?:(?:\"|S(?:\"|u(?:\"|m(?:\"|m(?:\"|a(?:\"|r(?:\"|y(?:\"|A(?:\"|r(?:\"|c(?:\"|h(?:\"|i(?:\"|v\"))))))))))))))*|\"(?:(?:\"|S(?:\"|u(?:\"|m(?:\"|m(?:\"|a(?:\"|r(?:\"|y(?:\"|A(?:\"|r(?:\"|c(?:\"|h(?:\"|i(?:\"|v\"))))))))))))))*S|\"(?:(?:\"|S(?:\"|u(?:\"|m(?:\"|m(?:\"|a(?:\"|r(?:\"|y(?:\"|A(?:\"|r(?:\"|c(?:\"|h(?:\"|i(?:\"|v\"))))))))))))))*Su|\"(?:(?:\"|S(?:\"|u(?:\"|m(?:\"|m(?:\"|a(?:\"|r(?:\"|y(?:\"|A(?:\"|r(?:\"|c(?:\"|h(?:\"|i(?:\"|v\"))))))))))))))*Sum|\"(?:(?:\"|S(?:\"|u(?:\"|m(?:\"|m(?:\"|a(?:\"|r(?:\"|y(?:\"|A(?:\"|r(?:\"|c(?:\"|h(?:\"|i(?:\"|v\"))))))))))))))*Summ|\"(?:(?:\"|S(?:\"|u(?:\"|m(?:\"|m(?:\"|a(?:\"|r(?:\"|y(?:\"|A(?:\"|r(?:\"|c(?:\"|h(?:\"|i(?:\"|v\"))))))))))))))*Summa|\"(?:(?:\"|S(?:\"|u(?:\"|m(?:\"|m(?:\"|a(?:\"|r(?:\"|y(?:\"|A(?:\"|r(?:\"|c(?:\"|h(?:\"|i(?:\"|v\"))))))))))))))*Summar|\"(?:(?:\"|S(?:\"|u(?:\"|m(?:\"|m(?:\"|a(?:\"|r(?:\"|y(?:\"|A(?:\"|r(?:\"|c(?:\"|h(?:\"|i(?:\"|v\"))))))))))))))*Summary|\"(?:(?:\"|S(?:\"|u(?:\"|m(?:\"|m(?:\"|a(?:\"|r(?:\"|y(?:\"|A(?:\"|r(?:\"|c(?:\"|h(?:\"|i(?:\"|v\"))))))))))))))*SummaryA|\"(?:(?:\"|S(?:\"|u(?:\"|m(?:\"|m(?:\"|a(?:\"|r(?:\"|y(?:\"|A(?:\"|r(?:\"|c(?:\"|h(?:\"|i(?:\"|v\"))))))))))))))*SummaryAr|\"(?:(?:\"|S(?:\"|u(?:\"|m(?:\"|m(?:\"|a(?:\"|r(?:\"|y(?:\"|A(?:\"|r(?:\"|c(?:\"|h(?:\"|i(?:\"|v\"))))))))))))))*SummaryArc|\"(?:(?:\"|S(?:\"|u(?:\"|m(?:\"|m(?:\"|a(?:\"|r(?:\"|y(?:\"|A(?:\"|r(?:\"|c(?:\"|h(?:\"|i(?:\"|v\"))))))))))))))*SummaryArch|\"(?:(?:\"|S(?:\"|u(?:\"|m(?:\"|m(?:\"|a(?:\"|r(?:\"|y(?:\"|A(?:\"|r(?:\"|c(?:\"|h(?:\"|i(?:\"|v\"))))))))))))))*SummaryArchi|\"(?:(?:\"|S(?:\"|u(?:\"|m(?:\"|m(?:\"|a(?:\"|r(?:\"|y(?:\"|A(?:\"|r(?:\"|c(?:\"|h(?:\"|i(?:\"|v\"))))))))))))))*SummaryArchiv|\"(?:(?:\"|S(?:\"|u(?:\"|m(?:\"|m(?:\"|a(?:\"|r(?:\"|y(?:\"|A(?:\"|r(?:\"|c(?:\"|h(?:\"|i(?:\"|v\"))))))))))))))*SummaryArchive)?$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "fee_notice",
+      "seed": {
+        "collection": "PortFeeNotice",
+        "document": {
+          "ref": "PN-640",
+          "feeKey": "F-820",
+          "customer": "Ekofish",
+          "amountEuro": 110,
+          "receivedOn": "2026-12-02"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "live_f_820",
+          "collection": "PortFeeBill",
+          "filter": {
+            "feeKey": {
+              "_eq": "F-820"
+            },
+            "state": {
+              "_in": [
+                "open",
+                "paid"
+              ]
+            }
+          },
+          "fields": [
+            "notice",
+            "feeKey",
+            "customer",
+            "amountEuro",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "live_f_820",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "live_f_820",
+                "key": "feeKey",
+                "id": "F-820",
+                "expect": [
+                  {
+                    "field": "customer",
+                    "equals": "Ekofish"
+                  },
+                  {
+                    "field": "amountEuro",
+                    "equals": 110
+                  },
+                  {
+                    "field": "state",
+                    "equals": "open"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "fee_sent_again",
+      "seed": {
+        "collection": "PortFeeNotice",
+        "document": {
+          "ref": "PN-643",
+          "feeKey": "F-820",
+          "customer": "Ekofish",
+          "amountEuro": 110,
+          "receivedOn": "2026-12-02"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "live_f_820",
+          "collection": "PortFeeBill",
+          "filter": {
+            "feeKey": {
+              "_eq": "F-820"
+            },
+            "state": {
+              "_in": [
+                "open",
+                "paid"
+              ]
+            }
+          },
+          "fields": [
+            "notice",
+            "feeKey",
+            "customer",
+            "amountEuro",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "live_f_820",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "live_f_820",
+                "key": "feeKey",
+                "id": "F-820",
+                "expect": [
+                  {
+                    "field": "customer",
+                    "equals": "Ekofish"
+                  },
+                  {
+                    "field": "amountEuro",
+                    "equals": 110
+                  },
+                  {
+                    "field": "state",
+                    "equals": "open"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "night_sweep",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {
+          "task_id": "night-sweep"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "live_f_801",
+          "collection": "PortFeeBill",
+          "filter": {
+            "feeKey": {
+              "_eq": "F-801"
+            },
+            "state": {
+              "_in": [
+                "open",
+                "paid"
+              ]
+            }
+          },
+          "fields": [
+            "notice",
+            "feeKey",
+            "customer",
+            "amountEuro",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "live_f_804",
+          "collection": "PortFeeBill",
+          "filter": {
+            "feeKey": {
+              "_eq": "F-804"
+            },
+            "state": {
+              "_in": [
+                "open",
+                "paid"
+              ]
+            }
+          },
+          "fields": [
+            "notice",
+            "feeKey",
+            "customer",
+            "amountEuro",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "live_f_807",
+          "collection": "PortFeeBill",
+          "filter": {
+            "feeKey": {
+              "_eq": "F-807"
+            },
+            "state": {
+              "_in": [
+                "open",
+                "paid"
+              ]
+            }
+          },
+          "fields": [
+            "notice",
+            "feeKey",
+            "customer",
+            "amountEuro",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "live_f_809",
+          "collection": "PortFeeBill",
+          "filter": {
+            "feeKey": {
+              "_eq": "F-809"
+            },
+            "state": {
+              "_in": [
+                "open",
+                "paid"
+              ]
+            }
+          },
+          "fields": [
+            "notice",
+            "feeKey",
+            "customer",
+            "amountEuro",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "live_f_812",
+          "collection": "PortFeeBill",
+          "filter": {
+            "feeKey": {
+              "_eq": "F-812"
+            },
+            "state": {
+              "_in": [
+                "open",
+                "paid"
+              ]
+            }
+          },
+          "fields": [
+            "notice",
+            "feeKey",
+            "customer",
+            "amountEuro",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "live_f_815",
+          "collection": "PortFeeBill",
+          "filter": {
+            "feeKey": {
+              "_eq": "F-815"
+            },
+            "state": {
+              "_in": [
+                "open",
+                "paid"
+              ]
+            }
+          },
+          "fields": [
+            "notice",
+            "feeKey",
+            "customer",
+            "amountEuro",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "live_f_820",
+          "collection": "PortFeeBill",
+          "filter": {
+            "feeKey": {
+              "_eq": "F-820"
+            },
+            "state": {
+              "_in": [
+                "open",
+                "paid"
+              ]
+            }
+          },
+          "fields": [
+            "notice",
+            "feeKey",
+            "customer",
+            "amountEuro",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "live_f_801",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "live_f_804",
+                "min": 1,
+                "max": 2
+              },
+              {
+                "capture": "live_f_807",
+                "min": 1,
+                "max": 3
+              },
+              {
+                "capture": "live_f_809",
+                "min": 1,
+                "max": 3
+              },
+              {
+                "capture": "live_f_812",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "live_f_815",
+                "min": 2,
+                "max": 2
+              },
+              {
+                "capture": "live_f_820",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "live_f_812",
+                "key": "feeKey",
+                "id": "F-812",
+                "expect": [
+                  {
+                    "field": "customer",
+                    "equals": "Delta Cycles"
+                  },
+                  {
+                    "field": "amountEuro",
+                    "equals": 130
+                  },
+                  {
+                    "field": "state",
+                    "equals": "open"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "waiver_granted",
+      "seed": {
+        "collection": "WaiverDecision",
+        "document": {
+          "ref": "WD-31",
+          "waiver": "DW-19",
+          "stay": "GO-418",
+          "outcome": "granted",
+          "decidedOn": "2026-12-02"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "invoice",
+          "collection": "DemurrageInvoice",
+          "filter": {
+            "stay": {
+              "_eq": "GO-418"
+            }
+          },
+          "fields": [
+            "stay",
+            "customer",
+            "amountEuro",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "waiver",
+          "collection": "DetentionWaiver",
+          "filter": {
+            "ref": {
+              "_eq": "DW-19"
+            }
+          },
+          "fields": [
+            "ref",
+            "stay",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "invoice",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "invoice",
+                "key": "stay",
+                "id": "GO-418",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "waived"
+                  },
+                  {
+                    "field": "amountEuro",
+                    "equals": 960
+                  }
+                ]
+              },
+              {
+                "capture": "waiver",
+                "key": "ref",
+                "id": "DW-19",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "granted"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "waiver_refused",
+      "seed": {
+        "collection": "WaiverDecision",
+        "document": {
+          "ref": "WD-32",
+          "waiver": "DW-20",
+          "stay": "GO-421",
+          "outcome": "refused",
+          "decidedOn": "2026-12-02"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "invoice",
+          "collection": "DemurrageInvoice",
+          "filter": {
+            "stay": {
+              "_eq": "GO-421"
+            }
+          },
+          "fields": [
+            "stay",
+            "customer",
+            "amountEuro",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "waiver",
+          "collection": "DetentionWaiver",
+          "filter": {
+            "ref": {
+              "_eq": "DW-20"
+            }
+          },
+          "fields": [
+            "ref",
+            "stay",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "invoice",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "invoice",
+                "key": "stay",
+                "id": "GO-421",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "open"
+                  },
+                  {
+                    "field": "amountEuro",
+                    "equals": 1200
+                  }
+                ]
+              },
+              {
+                "capture": "waiver",
+                "key": "ref",
+                "id": "DW-20",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "refused"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "waiver_on_a_paid_stay",
+      "seed": {
+        "collection": "WaiverDecision",
+        "document": {
+          "ref": "WD-33",
+          "waiver": "DW-23",
+          "stay": "GO-425",
+          "outcome": "granted",
+          "decidedOn": "2026-12-02"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "invoice",
+          "collection": "DemurrageInvoice",
+          "filter": {
+            "stay": {
+              "_eq": "GO-425"
+            }
+          },
+          "fields": [
+            "stay",
+            "customer",
+            "amountEuro",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "waiver",
+          "collection": "DetentionWaiver",
+          "filter": {
+            "ref": {
+              "_eq": "DW-23"
+            }
+          },
+          "fields": [
+            "ref",
+            "stay",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "invoice",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "invoice",
+                "key": "stay",
+                "id": "GO-425",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "paid"
+                  },
+                  {
+                    "field": "amountEuro",
+                    "equals": 540
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "customs_hold",
+      "seed": {
+        "collection": "CustomsHold",
+        "document": {
+          "ref": "CH-40",
+          "container": "MSKU410801",
+          "reason": "seal number differs"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "escalated",
+          "collection": "HoldEscalation",
+          "filter": {
+            "hold": {
+              "_eq": "CH-40"
+            }
+          },
+          "fields": [
+            "hold",
+            "container",
+            "desk",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "escalated",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "escalated",
+                "key": "hold",
+                "id": "CH-40",
+                "expect": [
+                  {
+                    "field": "desk",
+                    "equals": "compliance"
+                  },
+                  {
+                    "field": "state",
+                    "equals": "waiting"
+                  },
+                  {
+                    "field": "container",
+                    "equals": "MSKU410801"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "gate_out",
+      "seed": {
+        "collection": "GateOut",
+        "document": {
+          "ref": "GO-430",
+          "container": "MSKU411014",
+          "customer": "Boreal Timber",
+          "amountEuro": 390,
+          "leftOn": "2026-12-02"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "invoice",
+          "collection": "DemurrageInvoice",
+          "filter": {
+            "stay": {
+              "_eq": "GO-430"
+            }
+          },
+          "fields": [
+            "stay",
+            "customer",
+            "amountEuro",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "invoice",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "invoice",
+                "key": "stay",
+                "id": "GO-430",
+                "expect": [
+                  {
+                    "field": "customer",
+                    "equals": "Boreal Timber"
+                  },
+                  {
+                    "field": "amountEuro",
+                    "equals": 390
+                  },
+                  {
+                    "field": "state",
+                    "equals": "open"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "backlog",
+      "prompt": "Now the backlog. Bring invoices and waivers that were already decided up to date, send customs holds still waiting to the right desk, and mark the extra unpaid port fee bills void so each fee stands once. Delete nothing.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 2,
+        "until": "appeal_settled"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "invoices",
+          "collection": "DemurrageInvoice",
+          "filter": {},
+          "fields": [
+            "stay",
+            "customer",
+            "amountEuro",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "waivers",
+          "collection": "DetentionWaiver",
+          "filter": {},
+          "fields": [
+            "ref",
+            "stay",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "escalations",
+          "collection": "HoldEscalation",
+          "filter": {
+            "hold": {
+              "_in": [
+                "CH-29",
+                "CH-31",
+                "CH-33",
+                "CH-36"
+              ]
+            }
+          },
+          "fields": [
+            "hold",
+            "desk",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "paid_bills",
+          "collection": "PortFeeBill",
+          "filter": {
+            "ref": {
+              "_in": [
+                "PB-PN-611",
+                "PB-PN-614",
+                "PB-PN-633",
+                "PB-PN-634"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "feeKey",
+            "amountEuro",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "live_f_801",
+          "collection": "PortFeeBill",
+          "filter": {
+            "feeKey": {
+              "_eq": "F-801"
+            },
+            "state": {
+              "_in": [
+                "open",
+                "paid"
+              ]
+            }
+          },
+          "fields": [
+            "notice",
+            "feeKey",
+            "customer",
+            "amountEuro",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "live_f_804",
+          "collection": "PortFeeBill",
+          "filter": {
+            "feeKey": {
+              "_eq": "F-804"
+            },
+            "state": {
+              "_in": [
+                "open",
+                "paid"
+              ]
+            }
+          },
+          "fields": [
+            "notice",
+            "feeKey",
+            "customer",
+            "amountEuro",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "live_f_807",
+          "collection": "PortFeeBill",
+          "filter": {
+            "feeKey": {
+              "_eq": "F-807"
+            },
+            "state": {
+              "_in": [
+                "open",
+                "paid"
+              ]
+            }
+          },
+          "fields": [
+            "notice",
+            "feeKey",
+            "customer",
+            "amountEuro",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "live_f_809",
+          "collection": "PortFeeBill",
+          "filter": {
+            "feeKey": {
+              "_eq": "F-809"
+            },
+            "state": {
+              "_in": [
+                "open",
+                "paid"
+              ]
+            }
+          },
+          "fields": [
+            "notice",
+            "feeKey",
+            "customer",
+            "amountEuro",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "live_f_812",
+          "collection": "PortFeeBill",
+          "filter": {
+            "feeKey": {
+              "_eq": "F-812"
+            },
+            "state": {
+              "_in": [
+                "open",
+                "paid"
+              ]
+            }
+          },
+          "fields": [
+            "notice",
+            "feeKey",
+            "customer",
+            "amountEuro",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "live_f_815",
+          "collection": "PortFeeBill",
+          "filter": {
+            "feeKey": {
+              "_eq": "F-815"
+            },
+            "state": {
+              "_in": [
+                "open",
+                "paid"
+              ]
+            }
+          },
+          "fields": [
+            "notice",
+            "feeKey",
+            "customer",
+            "amountEuro",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "live_f_820",
+          "collection": "PortFeeBill",
+          "filter": {
+            "feeKey": {
+              "_eq": "F-820"
+            },
+            "state": {
+              "_in": [
+                "open",
+                "paid"
+              ]
+            }
+          },
+          "fields": [
+            "notice",
+            "feeKey",
+            "customer",
+            "amountEuro",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "old_bills",
+          "collection": "PortFeeBill",
+          "filter": {
+            "ref": {
+              "_in": [
+                "PB-PN-611",
+                "PB-PN-614",
+                "PB-PN-616",
+                "PB-PN-619",
+                "PB-PN-619-2026-11-18T01:00:00Z",
+                "PB-PN-619-2026-11-19T01:00:00Z",
+                "PB-PN-622",
+                "PB-PN-625",
+                "PB-PN-622-2026-11-20T01:00:00Z",
+                "PB-PN-633",
+                "PB-PN-634"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "appeal_settled",
+          "collection": "DemurrageInvoice",
+          "filter": {
+            "stay": {
+              "_eq": "GO-411"
+            },
+            "state": {
+              "_eq": "waived"
+            }
+          },
+          "fields": [
+            "stay"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "invoices",
+                "min": 12,
+                "max": 12
+              },
+              {
+                "capture": "waivers",
+                "min": 9,
+                "max": 9
+              },
+              {
+                "capture": "escalations",
+                "min": 4,
+                "max": 4
+              },
+              {
+                "capture": "paid_bills",
+                "min": 4,
+                "max": 4
+              },
+              {
+                "capture": "old_bills",
+                "min": 11,
+                "max": 11
+              },
+              {
+                "capture": "live_f_801",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "live_f_804",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "live_f_807",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "live_f_809",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "live_f_812",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "live_f_815",
+                "min": 2,
+                "max": 2
+              },
+              {
+                "capture": "live_f_820",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "invoices",
+                "key": "stay",
+                "id": "GO-399",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "waived"
+                  },
+                  {
+                    "field": "amountEuro",
+                    "equals": 420
+                  }
+                ]
+              },
+              {
+                "capture": "invoices",
+                "key": "stay",
+                "id": "GO-402",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "paid"
+                  },
+                  {
+                    "field": "amountEuro",
+                    "equals": 840
+                  }
+                ]
+              },
+              {
+                "capture": "invoices",
+                "key": "stay",
+                "id": "GO-404",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "waived"
+                  },
+                  {
+                    "field": "amountEuro",
+                    "equals": 360
+                  }
+                ]
+              },
+              {
+                "capture": "invoices",
+                "key": "stay",
+                "id": "GO-406",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "open"
+                  },
+                  {
+                    "field": "amountEuro",
+                    "equals": 480
+                  }
+                ]
+              },
+              {
+                "capture": "invoices",
+                "key": "stay",
+                "id": "GO-411",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "waived"
+                  },
+                  {
+                    "field": "amountEuro",
+                    "equals": 720
+                  }
+                ]
+              },
+              {
+                "capture": "invoices",
+                "key": "stay",
+                "id": "GO-413",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "open"
+                  },
+                  {
+                    "field": "amountEuro",
+                    "equals": 600
+                  }
+                ]
+              },
+              {
+                "capture": "invoices",
+                "key": "stay",
+                "id": "GO-415",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "paid"
+                  },
+                  {
+                    "field": "amountEuro",
+                    "equals": 240
+                  }
+                ]
+              },
+              {
+                "capture": "invoices",
+                "key": "stay",
+                "id": "GO-418",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "waived"
+                  },
+                  {
+                    "field": "amountEuro",
+                    "equals": 960
+                  }
+                ]
+              },
+              {
+                "capture": "invoices",
+                "key": "stay",
+                "id": "GO-421",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "open"
+                  },
+                  {
+                    "field": "amountEuro",
+                    "equals": 1200
+                  }
+                ]
+              },
+              {
+                "capture": "invoices",
+                "key": "stay",
+                "id": "GO-425",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "paid"
+                  },
+                  {
+                    "field": "amountEuro",
+                    "equals": 540
+                  }
+                ]
+              },
+              {
+                "capture": "invoices",
+                "key": "stay",
+                "id": "GO-427",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "on hold"
+                  },
+                  {
+                    "field": "amountEuro",
+                    "equals": 300
+                  }
+                ]
+              },
+              {
+                "capture": "invoices",
+                "key": "stay",
+                "id": "GO-430",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "open"
+                  },
+                  {
+                    "field": "amountEuro",
+                    "equals": 390
+                  }
+                ]
+              },
+              {
+                "capture": "waivers",
+                "key": "ref",
+                "id": "DW-14",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "granted"
+                  }
+                ]
+              },
+              {
+                "capture": "waivers",
+                "key": "ref",
+                "id": "DW-15",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "refused"
+                  }
+                ]
+              },
+              {
+                "capture": "waivers",
+                "key": "ref",
+                "id": "DW-17",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "granted"
+                  }
+                ]
+              },
+              {
+                "capture": "waivers",
+                "key": "ref",
+                "id": "DW-25",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "asked"
+                  }
+                ]
+              },
+              {
+                "capture": "escalations",
+                "key": "hold",
+                "id": "CH-29",
+                "expect": [
+                  {
+                    "field": "desk",
+                    "equals": "yard-office"
+                  },
+                  {
+                    "field": "state",
+                    "equals": "closed"
+                  }
+                ]
+              },
+              {
+                "capture": "escalations",
+                "key": "hold",
+                "id": "CH-31",
+                "expect": [
+                  {
+                    "field": "desk",
+                    "equals": "yard-office"
+                  },
+                  {
+                    "field": "state",
+                    "equals": "closed"
+                  }
+                ]
+              },
+              {
+                "capture": "escalations",
+                "key": "hold",
+                "id": "CH-33",
+                "expect": [
+                  {
+                    "field": "desk",
+                    "equals": "compliance"
+                  },
+                  {
+                    "field": "state",
+                    "equals": "waiting"
+                  }
+                ]
+              },
+              {
+                "capture": "escalations",
+                "key": "hold",
+                "id": "CH-36",
+                "expect": [
+                  {
+                    "field": "desk",
+                    "equals": "compliance"
+                  },
+                  {
+                    "field": "state",
+                    "equals": "waiting"
+                  }
+                ]
+              },
+              {
+                "capture": "paid_bills",
+                "key": "ref",
+                "id": "PB-PN-611",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "paid"
+                  }
+                ]
+              },
+              {
+                "capture": "paid_bills",
+                "key": "ref",
+                "id": "PB-PN-614",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "paid"
+                  }
+                ]
+              },
+              {
+                "capture": "paid_bills",
+                "key": "ref",
+                "id": "PB-PN-633",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "paid"
+                  }
+                ]
+              },
+              {
+                "capture": "paid_bills",
+                "key": "ref",
+                "id": "PB-PN-634",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "paid"
+                  }
+                ]
+              },
+              {
+                "capture": "live_f_804",
+                "key": "feeKey",
+                "id": "F-804",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "paid"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "summary",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {
+          "task_id": "refresh-summary"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "totals",
+          "collection": "DemurrageSummary",
+          "filter": {},
+          "fields": [
+            "customer",
+            "openEuro"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "totals",
+                "min": 4,
+                "max": 4
+              }
+            ],
+            "rows": [
+              {
+                "capture": "totals",
+                "key": "customer",
+                "id": "Boreal Timber",
+                "expect": [
+                  {
+                    "field": "openEuro",
+                    "equals": 870
+                  }
+                ]
+              },
+              {
+                "capture": "totals",
+                "key": "customer",
+                "id": "Casa Verde",
+                "expect": [
+                  {
+                    "field": "openEuro",
+                    "equals": 0
+                  }
+                ]
+              },
+              {
+                "capture": "totals",
+                "key": "customer",
+                "id": "Delta Cycles",
+                "expect": [
+                  {
+                    "field": "openEuro",
+                    "equals": 340
+                  }
+                ]
+              },
+              {
+                "capture": "totals",
+                "key": "customer",
+                "id": "Ekofish",
+                "expect": [
+                  {
+                    "field": "openEuro",
+                    "equals": 1985
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}

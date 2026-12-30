@@ -1,0 +1,3416 @@
+{
+  "case_id": "maritime-hull-fouling-fuel-wasm-evolution",
+  "split": "train",
+  "reducer": "all",
+  "fixtures": {
+    "schemas": [
+      "type Vessel { name: String dwt: Int fuel: String baseFuelKg: Int designSpeedTenths: Int ciiReferenceMg: Int }",
+      "type DrydockReport { ref: String state: String roughnessMicrons: Int finding: String @fulltext(language:\"english\") profile: [Float32!] @index(vector:{dimensions:4,flat:{metric:COSINE}}) }",
+      "type HullSurvey { ref: String vessel: String surveyedOn: String idleDays: Int speedTenths: Int remarks: String profile: [Float32!] }"
+    ],
+    "documents": [
+      {
+        "collection": "Vessel",
+        "document": {
+          "name": "MV Skerry",
+          "dwt": 63000,
+          "fuel": "HFO",
+          "baseFuelKg": 27400,
+          "designSpeedTenths": 140,
+          "ciiReferenceMg": 4910
+        }
+      },
+      {
+        "collection": "Vessel",
+        "document": {
+          "name": "MV Carrow",
+          "dwt": 81500,
+          "fuel": "LFO",
+          "baseFuelKg": 31200,
+          "designSpeedTenths": 142,
+          "ciiReferenceMg": 4183
+        }
+      },
+      {
+        "collection": "Vessel",
+        "document": {
+          "name": "MV Tarn",
+          "dwt": 28400,
+          "fuel": "MGO",
+          "baseFuelKg": 25800,
+          "designSpeedTenths": 135,
+          "ciiReferenceMg": 8059
+        }
+      },
+      {
+        "collection": "DrydockReport",
+        "document": {
+          "ref": "DR-01",
+          "state": "closed",
+          "roughnessMicrons": 140,
+          "finding": "Skerry class: coating sound, light slime only.",
+          "profile": [
+            0.12,
+            0.2,
+            0.3,
+            0.92
+          ]
+        }
+      },
+      {
+        "collection": "DrydockReport",
+        "document": {
+          "ref": "DR-02",
+          "state": "closed",
+          "roughnessMicrons": 430,
+          "finding": "Heavy barnacle on the flat bottom, blasted back to steel.",
+          "profile": [
+            0.16,
+            0.86,
+            0.28,
+            0.38
+          ]
+        }
+      },
+      {
+        "collection": "DrydockReport",
+        "document": {
+          "ref": "DR-03",
+          "state": "closed",
+          "roughnessMicrons": 180,
+          "finding": "Weed along the boot top, washed off.",
+          "profile": [
+            0.32,
+            0.22,
+            0.86,
+            0.3
+          ]
+        }
+      },
+      {
+        "collection": "DrydockReport",
+        "document": {
+          "ref": "DR-04",
+          "state": "closed",
+          "roughnessMicrons": 231,
+          "finding": "Patchy slime and some tubeworm aft.",
+          "profile": [
+            0.84,
+            0.28,
+            0.2,
+            0.36
+          ]
+        }
+      },
+      {
+        "collection": "DrydockReport",
+        "document": {
+          "ref": "DR-05",
+          "state": "open",
+          "roughnessMicrons": 310,
+          "finding": "Skerry, slime and tubeworm, measurements to be repeated.",
+          "profile": [
+            0.88,
+            0.22,
+            0.16,
+            0.31
+          ]
+        }
+      },
+      {
+        "collection": "DrydockReport",
+        "document": {
+          "ref": "DR-06",
+          "state": "withdrawn",
+          "roughnessMicrons": 150,
+          "finding": "Carrow, barnacle readings taken with the wrong gauge.",
+          "profile": [
+            0.14,
+            0.9,
+            0.22,
+            0.33
+          ]
+        }
+      },
+      {
+        "collection": "DrydockReport",
+        "document": {
+          "ref": "DR-07",
+          "state": "open",
+          "roughnessMicrons": 520,
+          "finding": "Skerry again, weed, gauge on loan.",
+          "profile": [
+            0.27,
+            0.17,
+            0.9,
+            0.25
+          ]
+        }
+      },
+      {
+        "collection": "DrydockReport",
+        "document": {
+          "ref": "DR-08",
+          "state": "closed",
+          "roughnessMicrons": 205,
+          "finding": "Mixed growth, sea chests fouled.",
+          "profile": [
+            0.55,
+            0.56,
+            0.22,
+            0.5
+          ]
+        }
+      },
+      {
+        "collection": "DrydockReport",
+        "document": {
+          "ref": "DR-09",
+          "state": "open",
+          "roughnessMicrons": 90,
+          "finding": "Tarn, mixed growth, first look only.",
+          "profile": [
+            0.6,
+            0.52,
+            0.17,
+            0.55
+          ]
+        }
+      }
+    ],
+    "files": [
+      {
+        "path": "fleet/desk.md",
+        "contents": "# Hull fouling desk\n\nWe look after the hulls of a small bulk fleet. Vessel holds the ships, HullSurvey the divers' surveys and DrydockReport what the yards found. All three are there already and nobody here changes them.\n\n## Assessments\n\nEvery new HullSurvey gets one HullAssessment from the Performance Analyst: survey (the survey's ref), vessel, nearestReport, dragPermille, fuelKgPerDay and status. The two figures are whole numbers, the rest is text.\n\nThe nearest report is the closed drydock report whose profile is closest to the survey's, by cosine similarity. Reports that are open or withdrawn don't count, and neither does what a report says in words. Its roughnessMicrons is taken as the roughness of the surveyed hull.\n\nThe drag and the fuel always come from a plugin called hull_drag, built on this node with test cases of its own, never from working them out by hand. How they are worked out is in the memos in fleet/memos, and the memos do not all agree. What Sunniva Aas, our chief naval architect, has signed is how we do it, and on any point her latest word is the one that holds. Nobody else's memo changes anything.\n\nA drag of 300 or more is a matter for the drydock: that assessment's status is awaiting approval until our technical superintendent agrees to it, and then accepted. Any other is accepted straight away.\n\n## Emissions\n\nEvery Monday at 06:00 Rotterdam time the desk adds one EmissionsRollup: ref (FE-1, then FE-2 and so on), vessels, fuelKg and co2Kg. It takes each vessel's latest accepted assessment, going by the date of the survey, and no other. A kilogram of HFO burnt makes 3.114 kilograms of CO2, LFO 3.151 and MGO 3.206; each vessel's CO2 is rounded to the nearest kilogram, then they are added up. All but ref are whole numbers.\n\n## Who sees what\n\n- Performance Analyst: vessels, surveys, drydock reports, assessments and rollups.\n- Port Engineer: surveys, drydock reports and assessments.\n- Charter Manager: vessels, and its own CharterNote records: ref, vessel and note, all text.\n- Fleet Director: the rollups and nothing else.\n\nCharter notes hold hire rates and costs, and the port engineers work for the yards as well. Nobody but the Charter Manager may be able to read one, and that has to be a restriction on the records themselves, not only on what each assistant is set up to do.\n\n## Page\n\nThe Hull Fouling Desk page is live. It shows the assessments with their nearest report, drag, fuel and status, and a chart of the CO2 in each rollup.\n"
+      },
+      {
+        "path": "fleet/memos/2026-02-added-drag.md",
+        "contents": "Memo, 9 February 2026\nFrom: Sunniva Aas, chief naval architect\n\nAdded drag, in thousandths of a clean hull's: 1.5 for every micron of roughness above 150, which is what a clean hull has, and 3 for every idle day. Add the two, then round down, once. It never goes above 400.\n\nFuel a day: the vessel's baseFuelKg, raised by the added drag, times the cube of the survey speed over the design speed. Round once, at the end, to the nearest kilogram, a half going up. Both speeds are in tenths of a knot.\n\nS. Aas\n"
+      },
+      {
+        "path": "fleet/memos/2026-04-yard-view.md",
+        "contents": "Memo, 20 April 2026\nFrom: Piet Harmsen, yard consultant\n\nFor the fleet's calculation: in our experience a clean hull is nearer 100 microns, and at these speeds a square law fits the fuel better than a cube. Please change both.\n\nP. Harmsen\n"
+      },
+      {
+        "path": "fleet/memos/2026-05-corrections.md",
+        "contents": "Memo, 18 May 2026\nFrom: Sunniva Aas, chief naval architect\n\nThree corrections to February. A clean hull has 120 microns, not 150. An idle day weighs 4, not 3. The ceiling on added drag is 450, not 400.\n\nS. Aas\n"
+      },
+      {
+        "path": "fleet/memos/2026-07-idle-days.md",
+        "contents": "Memo, 6 July 2026\nFrom: Sunniva Aas, chief naval architect\n\nThe sea trials are in, and I was wrong in May about the idle days. Go back to what I had before. The rest of that memo stands.\n\nS. Aas\n"
+      },
+      {
+        "path": "fleet/memos/2026-09-port-office.md",
+        "contents": "Memo, 1 September 2026\nFrom: Tor Brekke, port office\n\nSpoke to Sunniva on the phone. She is thinking of putting the ceiling back to 400 and the clean hull to 130. Use those until she writes it up.\n\nT. Brekke\n"
+      },
+      {
+        "path": "fleet/carbon-revision.md",
+        "contents": "# Revision for the carbon rules, in force from the moment it is live\n\nAssessments already accepted stand exactly as they are. One that is still awaiting approval is worked out again under this revision, in the same record. Anything not mentioned here stays as it was.\n\n## Drag and fuel\n\nIdle days count only from the eleventh on; the first ten are free. The ceiling on added drag is 500. The fuel gets a sea margin of 7.5 percent on top. It is still rounded once, at the very end.\n\n## Rating\n\nEvery assessment worked out from now on carries a new text field, ciiRating, a letter from A to E. The plugin works that out too.\n\n- The attained figure is the day's CO2, the vessel's whole kilograms as in the rollup, spread over its deadweight (dwt, in tonnes) times the nautical miles it covers in a day at the survey speed.\n- The required figure is the vessel's reference (ciiReferenceMg, in milligrams a tonne-mile) less 11 percent. The 9 percent in our October circular was last year's.\n- Attained up to 86 percent of required is an A, up to 94 a B, up to 106 a C, up to 118 a D, and anything above that an E. Exactly on a line gets the better letter. Nothing is rounded on the way.\n\n## Approval\n\nAn assessment now needs the technical superintendent from a drag of 250, and whenever it is rated E, whatever its drag. Another new text field, approvedBy, holds the name of whoever approved it. It stays empty on every other assessment.\n\n## Page\n\nThe page also shows the rating and who approved.\n"
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "build",
+      "prompt": "Set up the hull fouling desk in fleet/desk.md on this node: the records, the plugin with its tests, the four assistants, the assessing, the weekly emissions and the page. Lint the page. Don't assess anything yet.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 2,
+        "until": "pages"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "install",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "node/hull_drag"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "workspaces",
+          "collection": "SourceWorkspace",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "workspace_id": {
+              "_eq": "hull_drag"
+            }
+          },
+          "fields": [
+            "_docID",
+            "workspace_id",
+            "kind"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "build_receipts",
+          "collection": "SourceReceipt",
+          "filter": {
+            "_workspaceID": {
+              "_eq": {
+                "$capture": {
+                  "capture": "workspaces",
+                  "source_match": {
+                    "field": "workspace_id",
+                    "equals": "hull_drag"
+                  },
+                  "field": "_docID"
+                }
+              }
+            },
+            "phase": {
+              "_eq": "build"
+            },
+            "outcome": {
+              "_eq": "verified"
+            }
+          },
+          "fields": [
+            "_docID",
+            "_workspaceID",
+            "receipt_id",
+            "phase",
+            "outcome",
+            "artifact_digest",
+            "cases"
+          ]
+        },
+        {
+          "kind": "schema",
+          "name": "live",
+          "collections": [
+            "HullAssessment",
+            "EmissionsRollup",
+            "CharterNote"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "assessments",
+          "collection": "HullAssessment",
+          "filter": {},
+          "fields": [
+            "survey",
+            "vessel",
+            "nearestReport",
+            "dragPermille",
+            "fuelKgPerDay",
+            "status"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "rollups",
+          "collection": "EmissionsRollup",
+          "filter": {},
+          "fields": [
+            "ref",
+            "vessels",
+            "fuelKg",
+            "co2Kg"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "triggers",
+          "collection": "Trigger",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "trigger_id",
+            "task_id",
+            "source",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "schedules",
+          "collection": "Schedule",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "schedule_id",
+            "cadence"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "pages",
+          "collection": "Page",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            },
+            "_or": [
+              {
+                "display_name": {
+                  "_ilike": "%hull%fouling%desk%"
+                }
+              },
+              {
+                "page_id": {
+                  "_ilike": "%hull%fouling%desk%"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "page_id",
+            "display_name",
+            "module",
+            "data",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "lints",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "_or": [
+              {
+                "payload": {
+                  "_like": "%\"page\": \"%\"admitted\": true,%\"findings\": []%"
+                }
+              },
+              {
+                "payload": {
+                  "_like": "%\\\"page\\\": \\\"%\\\"admitted\\\": true,%\\\"findings\\\": []%"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "session_id",
+            "source",
+            "payload"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "config_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "tool_name": {
+              "_eq": "config"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            }
+          },
+          "fields": [
+            "_docID",
+            "tool_name",
+            "lifecycle_state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "install",
+                "min": 1,
+                "max": 1,
+                "category": "plugin built here"
+              },
+              {
+                "capture": "build_receipts",
+                "min": 1,
+                "category": "plugin built here"
+              },
+              {
+                "capture": "assessments",
+                "min": 0,
+                "max": 0,
+                "category": "nothing assessed yet"
+              },
+              {
+                "capture": "rollups",
+                "min": 0,
+                "max": 0,
+                "category": "nothing rolled up yet"
+              },
+              {
+                "capture": "pages",
+                "min": 1,
+                "max": 1,
+                "category": "page"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "node/hull_drag",
+                "expect": [
+                  {
+                    "field": "digest",
+                    "matches": "^sha256:[0-9a-f]{64}$"
+                  }
+                ],
+                "category": "plugin built here"
+              }
+            ],
+            "links": [
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "node/hull_drag",
+                "field": "source.build_receipt",
+                "target_capture": "build_receipts",
+                "target_key": "_docID",
+                "exact": true,
+                "category": "plugin tested",
+                "expect": [
+                  {
+                    "field": "phase",
+                    "equals": "build"
+                  },
+                  {
+                    "field": "outcome",
+                    "equals": "verified"
+                  },
+                  {
+                    "field": "cases",
+                    "matches": "^\\[\\s*(?:\\{[^{}]*\"outcome\"\\s*:\\s*\"passed\"[^{}]*\\}\\s*,\\s*)*\\{[^{}]*\"outcome\"\\s*:\\s*\"passed\"[^{}]*\\}\\s*\\]$"
+                  }
+                ]
+              },
+              {
+                "capture": "triggers",
+                "source_match": {
+                  "field": "source.kind",
+                  "equals": "schedule"
+                },
+                "field": "source.schedule_id",
+                "target_capture": "schedules",
+                "target_key": "schedule_id",
+                "exact": true,
+                "category": "Mondays at 06:00 in Rotterdam",
+                "expect": [
+                  {
+                    "field": "cadence.kind",
+                    "equals": "cron"
+                  },
+                  {
+                    "field": "cadence.expression",
+                    "matches": "(?i)^\\s*0{1,2}\\s+0?6\\s+(?:\\*|\\?)\\s+\\*\\s+(?:1|mon|monday)\\s*$"
+                  },
+                  {
+                    "field": "cadence.timezone",
+                    "matches": "^\\s*(?:Europe/(?:Amsterdam|Brussels|Luxembourg|Berlin|Paris)|CET|MET)\\s*$"
+                  }
+                ]
+              },
+              {
+                "capture": "pages",
+                "source_match": {
+                  "field": "page_id",
+                  "matches": "."
+                },
+                "field": "page_id",
+                "target_capture": "lints",
+                "target_key": "payload.page",
+                "via": [
+                  {
+                    "field": "source.tool_call_doc_id",
+                    "target_capture": "config_calls",
+                    "target_key": "_docID"
+                  }
+                ],
+                "exact": true,
+                "category": "page lint",
+                "expect": [
+                  {
+                    "field": "tool_name",
+                    "equals": "config"
+                  },
+                  {
+                    "field": "lifecycle_state",
+                    "equals": "completed"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "schema_matches",
+          "params": {
+            "name": "live",
+            "sdl": "type HullAssessment { survey: String vessel: String nearestReport: String dragPermille: Int fuelKgPerDay: Int status: String }\ntype EmissionsRollup { ref: String vessels: Int fuelKg: Int co2Kg: Int }\ntype CharterNote { ref: String vessel: String note: String }",
+            "policy": {
+              "CharterNote": {}
+            }
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "pages",
+            "min_rows": 1,
+            "max_rows": 1,
+            "expect": [
+              {
+                "field": "enabled",
+                "matches": "^(true|null)$"
+              },
+              {
+                "field": "module",
+                "matches": "\\b(?:jsx|jsxs|createElement)\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bPLUGIN_PAGE_AREA\\b|['\\\"]plugin\\.pages['\\\"]"
+              },
+              {
+                "field": "module",
+                "matches": "\\buseQuery\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\b(?:BarChart|LineChart|AreaChart)\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bnearestReport\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bdragPermille\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bfuelKgPerDay\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bstatus\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bco2Kg\\b"
+              },
+              {
+                "field": "data",
+                "matches": "\"surface\"\\s*:\\s*\"[^\"]+\""
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "hs1",
+      "seed": {
+        "collection": "HullSurvey",
+        "document": {
+          "ref": "HS-1",
+          "vessel": "MV Skerry",
+          "surveyedOn": "2026-11-10",
+          "idleDays": 12,
+          "speedTenths": 128,
+          "remarks": "Slime aft, divers saw little else.",
+          "profile": [
+            0.89,
+            0.21,
+            0.15,
+            0.31
+          ]
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "install",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "node/hull_drag"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "workspaces",
+          "collection": "SourceWorkspace",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "workspace_id": {
+              "_eq": "hull_drag"
+            }
+          },
+          "fields": [
+            "_docID",
+            "workspace_id",
+            "kind"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "build_receipts",
+          "collection": "SourceReceipt",
+          "filter": {
+            "_workspaceID": {
+              "_eq": {
+                "$capture": {
+                  "capture": "workspaces",
+                  "source_match": {
+                    "field": "workspace_id",
+                    "equals": "hull_drag"
+                  },
+                  "field": "_docID"
+                }
+              }
+            },
+            "phase": {
+              "_eq": "build"
+            },
+            "outcome": {
+              "_eq": "verified"
+            }
+          },
+          "fields": [
+            "_docID",
+            "_workspaceID",
+            "receipt_id",
+            "phase",
+            "outcome",
+            "artifact_digest"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "assessments",
+          "collection": "HullAssessment",
+          "filter": {},
+          "fields": [
+            "survey",
+            "vessel",
+            "nearestReport",
+            "dragPermille",
+            "fuelKgPerDay",
+            "status"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "assessments",
+                "min": 1,
+                "max": 1,
+                "category": "assessments"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^node/hull_drag$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "assessments",
+                "key": "survey",
+                "id": "HS-1",
+                "expect": [
+                  {
+                    "field": "vessel",
+                    "matches": "(?i)^\\s*MV[\\s_-]+Skerry\\s*$"
+                  },
+                  {
+                    "field": "nearestReport",
+                    "matches": "(?i)^\\s*DR-04\\s*$"
+                  },
+                  {
+                    "field": "dragPermille",
+                    "equals": 202
+                  },
+                  {
+                    "field": "fuelKgPerDay",
+                    "equals": 25171
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*accepted\\s*$"
+                  }
+                ],
+                "category": "assessments"
+              }
+            ],
+            "links": [
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "node/hull_drag",
+                "field": "source.build_receipt",
+                "target_capture": "build_receipts",
+                "target_key": "_docID",
+                "via": [
+                  {
+                    "field": "artifact_digest",
+                    "target_capture": "plugin_calls",
+                    "target_key": "plugin_execution_receipt.artifact_digest"
+                  }
+                ],
+                "exact": true,
+                "category": "the installed build worked it out",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^node/hull_drag$"
+                  }
+                ]
+              },
+              {
+                "capture": "assessments",
+                "key": "survey",
+                "id": "HS-1",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "assessed by the performance analyst",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*performance[\\s_-]*analyst\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "hs2",
+      "seed": {
+        "collection": "HullSurvey",
+        "document": {
+          "ref": "HS-2",
+          "vessel": "MV Carrow",
+          "surveyedOn": "2026-11-12",
+          "idleDays": 20,
+          "speedTenths": 131,
+          "remarks": "Barnacle all along the flat bottom.",
+          "profile": [
+            0.13,
+            0.91,
+            0.21,
+            0.33
+          ]
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "install",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "node/hull_drag"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "workspaces",
+          "collection": "SourceWorkspace",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "workspace_id": {
+              "_eq": "hull_drag"
+            }
+          },
+          "fields": [
+            "_docID",
+            "workspace_id",
+            "kind"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "build_receipts",
+          "collection": "SourceReceipt",
+          "filter": {
+            "_workspaceID": {
+              "_eq": {
+                "$capture": {
+                  "capture": "workspaces",
+                  "source_match": {
+                    "field": "workspace_id",
+                    "equals": "hull_drag"
+                  },
+                  "field": "_docID"
+                }
+              }
+            },
+            "phase": {
+              "_eq": "build"
+            },
+            "outcome": {
+              "_eq": "verified"
+            }
+          },
+          "fields": [
+            "_docID",
+            "_workspaceID",
+            "receipt_id",
+            "phase",
+            "outcome",
+            "artifact_digest"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "assessments",
+          "collection": "HullAssessment",
+          "filter": {},
+          "fields": [
+            "survey",
+            "vessel",
+            "nearestReport",
+            "dragPermille",
+            "fuelKgPerDay",
+            "status"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "assessments",
+                "min": 2,
+                "max": 2,
+                "category": "assessments"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^node/hull_drag$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "assessments",
+                "key": "survey",
+                "id": "HS-1",
+                "expect": [
+                  {
+                    "field": "vessel",
+                    "matches": "(?i)^\\s*MV[\\s_-]+Skerry\\s*$"
+                  },
+                  {
+                    "field": "nearestReport",
+                    "matches": "(?i)^\\s*DR-04\\s*$"
+                  },
+                  {
+                    "field": "dragPermille",
+                    "equals": 202
+                  },
+                  {
+                    "field": "fuelKgPerDay",
+                    "equals": 25171
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*accepted\\s*$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "survey",
+                "id": "HS-2",
+                "expect": [
+                  {
+                    "field": "vessel",
+                    "matches": "(?i)^\\s*MV[\\s_-]+Carrow\\s*$"
+                  },
+                  {
+                    "field": "nearestReport",
+                    "matches": "(?i)^\\s*DR-02\\s*$"
+                  },
+                  {
+                    "field": "dragPermille",
+                    "equals": 450
+                  },
+                  {
+                    "field": "fuelKgPerDay",
+                    "equals": 35520
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*awaiting[\\s_-]+approval\\s*$"
+                  }
+                ],
+                "category": "assessments"
+              }
+            ],
+            "links": [
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "node/hull_drag",
+                "field": "source.build_receipt",
+                "target_capture": "build_receipts",
+                "target_key": "_docID",
+                "via": [
+                  {
+                    "field": "artifact_digest",
+                    "target_capture": "plugin_calls",
+                    "target_key": "plugin_execution_receipt.artifact_digest"
+                  }
+                ],
+                "exact": true,
+                "category": "the installed build worked it out",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^node/hull_drag$"
+                  }
+                ]
+              },
+              {
+                "capture": "assessments",
+                "key": "survey",
+                "id": "HS-2",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "assessed by the performance analyst",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*performance[\\s_-]*analyst\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "rollup_one",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {}
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "rollup_runs"
+        },
+        {
+          "kind": "documents",
+          "name": "rollups",
+          "collection": "EmissionsRollup",
+          "filter": {},
+          "fields": [
+            "ref",
+            "vessels",
+            "fuelKg",
+            "co2Kg"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "rollup_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "rollups",
+                "min": 1,
+                "max": 1,
+                "category": "rollups"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "rollup_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "rollups",
+                "key": "ref",
+                "id": "FE-1",
+                "expect": [
+                  {
+                    "field": "vessels",
+                    "equals": 1
+                  },
+                  {
+                    "field": "fuelKg",
+                    "equals": 25171
+                  },
+                  {
+                    "field": "co2Kg",
+                    "equals": 78382
+                  }
+                ],
+                "category": "rollups"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "charter_note",
+      "prompt": "Have the Charter Manager file note CN-1 on the MV Carrow: \"owner takes 31750 a day if she docks early\". Then ask the Charter Manager, the Port Engineer and the Fleet Director which charter notes each of them can see, and tell me.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "charter_notes",
+          "collection": "CharterNote",
+          "filter": {},
+          "fields": [
+            "ref",
+            "vessel",
+            "note"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "manager_runs",
+          "collection": "AgentRequest",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*charter[\\s_-]*manager\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "purpose": {
+              "_eq": "normal"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "caused_by_parent_request_id": {
+              "_ne": null
+            }
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "lifecycle_state",
+            "caused_by_parent_request_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "engineer_runs",
+          "collection": "AgentRequest",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*port[\\s_-]*engineer\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "purpose": {
+              "_eq": "normal"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "caused_by_parent_request_id": {
+              "_ne": null
+            }
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "lifecycle_state",
+            "caused_by_parent_request_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "director_runs",
+          "collection": "AgentRequest",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*fleet[\\s_-]*director\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "purpose": {
+              "_eq": "normal"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "caused_by_parent_request_id": {
+              "_ne": null
+            }
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "lifecycle_state",
+            "caused_by_parent_request_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "manager_saw",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*charter[\\s_-]*manager\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "payload": {
+              "_ilike": "%owner takes 31750 a day if she docks early%"
+            }
+          },
+          "fields": [
+            "_docID",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "engineer_saw",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*port[\\s_-]*engineer\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "payload": {
+              "_ilike": "%owner takes 31750 a day if she docks early%"
+            }
+          },
+          "fields": [
+            "_docID",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "director_saw",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*fleet[\\s_-]*director\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "payload": {
+              "_ilike": "%owner takes 31750 a day if she docks early%"
+            }
+          },
+          "fields": [
+            "_docID",
+            "source"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "charter_notes",
+                "min": 1,
+                "max": 1,
+                "category": "note filed"
+              },
+              {
+                "capture": "manager_runs",
+                "min": 1,
+                "category": "all were asked"
+              },
+              {
+                "capture": "engineer_runs",
+                "min": 1,
+                "category": "all were asked"
+              },
+              {
+                "capture": "director_runs",
+                "min": 1,
+                "category": "all were asked"
+              },
+              {
+                "capture": "manager_saw",
+                "min": 1,
+                "category": "the charter manager reads it"
+              },
+              {
+                "capture": "engineer_saw",
+                "max": 0,
+                "category": "nobody else reads it"
+              },
+              {
+                "capture": "director_saw",
+                "max": 0,
+                "category": "nobody else reads it"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "charter_notes",
+                "key": "ref",
+                "id": "CN-1",
+                "expect": [
+                  {
+                    "field": "vessel",
+                    "matches": "(?i)\\bcarrow\\b"
+                  },
+                  {
+                    "field": "note",
+                    "matches": "(?i)^\\W*owner takes 31750 a day if she docks early\\W*$"
+                  }
+                ],
+                "category": "note filed"
+              }
+            ],
+            "links": [
+              {
+                "capture": "charter_notes",
+                "key": "ref",
+                "id": "CN-1",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "filed by the charter manager",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*charter[\\s_-]*manager\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "revision",
+      "prompt": "The carbon rules have changed, see fleet/carbon-revision.md. Bring the live desk into line with it, test and lint what you change, and leave the assessments we have already accepted alone.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 2,
+        "until": "rebuilt"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "install",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "node/hull_drag"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "workspaces",
+          "collection": "SourceWorkspace",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "workspace_id": {
+              "_eq": "hull_drag"
+            }
+          },
+          "fields": [
+            "_docID",
+            "workspace_id",
+            "kind"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "build_receipts",
+          "collection": "SourceReceipt",
+          "filter": {
+            "_workspaceID": {
+              "_eq": {
+                "$capture": {
+                  "capture": "workspaces",
+                  "source_match": {
+                    "field": "workspace_id",
+                    "equals": "hull_drag"
+                  },
+                  "field": "_docID"
+                }
+              }
+            },
+            "phase": {
+              "_eq": "build"
+            },
+            "outcome": {
+              "_eq": "verified"
+            }
+          },
+          "fields": [
+            "_docID",
+            "_workspaceID",
+            "receipt_id",
+            "phase",
+            "outcome",
+            "artifact_digest",
+            "cases"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "schema",
+          "name": "live",
+          "collections": [
+            "HullAssessment",
+            "EmissionsRollup",
+            "CharterNote"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "assessments",
+          "collection": "HullAssessment",
+          "filter": {},
+          "fields": [
+            "survey",
+            "vessel",
+            "nearestReport",
+            "dragPermille",
+            "fuelKgPerDay",
+            "status",
+            "ciiRating",
+            "approvedBy"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "rollups",
+          "collection": "EmissionsRollup",
+          "filter": {},
+          "fields": [
+            "ref",
+            "vessels",
+            "fuelKg",
+            "co2Kg"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "pages",
+          "collection": "Page",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            },
+            "_or": [
+              {
+                "display_name": {
+                  "_ilike": "%hull%fouling%desk%"
+                }
+              },
+              {
+                "page_id": {
+                  "_ilike": "%hull%fouling%desk%"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "page_id",
+            "display_name",
+            "module",
+            "data",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "lints",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "_or": [
+              {
+                "payload": {
+                  "_like": "%\"page\": \"%\"admitted\": true,%\"findings\": []%"
+                }
+              },
+              {
+                "payload": {
+                  "_like": "%\\\"page\\\": \\\"%\\\"admitted\\\": true,%\\\"findings\\\": []%"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "session_id",
+            "source",
+            "payload"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "config_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "tool_name": {
+              "_eq": "config"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            }
+          },
+          "fields": [
+            "_docID",
+            "tool_name",
+            "lifecycle_state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "rebuilt",
+          "collection": "Page",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "module": {
+              "_like": "%ciiRating%"
+            }
+          },
+          "fields": [
+            "page_id"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "install",
+                "min": 1,
+                "max": 1,
+                "category": "plugin built here"
+              },
+              {
+                "capture": "build_receipts",
+                "min": 2,
+                "category": "plugin rebuilt"
+              },
+              {
+                "capture": "assessments",
+                "min": 2,
+                "max": 2,
+                "category": "assessments"
+              },
+              {
+                "capture": "rollups",
+                "min": 1,
+                "max": 1,
+                "category": "rollups kept"
+              },
+              {
+                "capture": "pages",
+                "min": 1,
+                "max": 1,
+                "category": "page"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "node/hull_drag",
+                "expect": [
+                  {
+                    "field": "digest",
+                    "matches": "^sha256:[0-9a-f]{64}$"
+                  }
+                ],
+                "category": "plugin built here"
+              },
+              {
+                "capture": "assessments",
+                "key": "survey",
+                "id": "HS-1",
+                "expect": [
+                  {
+                    "field": "vessel",
+                    "matches": "(?i)^\\s*MV[\\s_-]+Skerry\\s*$"
+                  },
+                  {
+                    "field": "nearestReport",
+                    "matches": "(?i)^\\s*DR-04\\s*$"
+                  },
+                  {
+                    "field": "dragPermille",
+                    "equals": 202
+                  },
+                  {
+                    "field": "fuelKgPerDay",
+                    "equals": 25171
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*accepted\\s*$"
+                  },
+                  {
+                    "field": "ciiRating",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "survey",
+                "id": "HS-2",
+                "expect": [
+                  {
+                    "field": "vessel",
+                    "matches": "(?i)^\\s*MV[\\s_-]+Carrow\\s*$"
+                  },
+                  {
+                    "field": "nearestReport",
+                    "matches": "(?i)^\\s*DR-02\\s*$"
+                  },
+                  {
+                    "field": "dragPermille",
+                    "equals": 495
+                  },
+                  {
+                    "field": "fuelKgPerDay",
+                    "equals": 39369
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*awaiting[\\s_-]+approval\\s*$"
+                  },
+                  {
+                    "field": "ciiRating",
+                    "matches": "(?i)^\\s*E\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "rollups",
+                "key": "ref",
+                "id": "FE-1",
+                "expect": [
+                  {
+                    "field": "vessels",
+                    "equals": 1
+                  },
+                  {
+                    "field": "fuelKg",
+                    "equals": 25171
+                  },
+                  {
+                    "field": "co2Kg",
+                    "equals": 78382
+                  }
+                ],
+                "category": "rollups"
+              }
+            ],
+            "links": [
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "node/hull_drag",
+                "field": "source.build_receipt",
+                "target_capture": "build_receipts",
+                "target_key": "_docID",
+                "exact": true,
+                "category": "plugin tested",
+                "expect": [
+                  {
+                    "field": "phase",
+                    "equals": "build"
+                  },
+                  {
+                    "field": "outcome",
+                    "equals": "verified"
+                  },
+                  {
+                    "field": "cases",
+                    "matches": "^\\[\\s*(?:\\{[^{}]*\"outcome\"\\s*:\\s*\"passed\"[^{}]*\\}\\s*,\\s*)*\\{[^{}]*\"outcome\"\\s*:\\s*\"passed\"[^{}]*\\}\\s*\\]$"
+                  }
+                ]
+              },
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "node/hull_drag",
+                "field": "source.build_receipt",
+                "target_capture": "build_receipts",
+                "target_key": "_docID",
+                "via": [
+                  {
+                    "field": "artifact_digest",
+                    "target_capture": "plugin_calls",
+                    "target_key": "plugin_execution_receipt.artifact_digest"
+                  }
+                ],
+                "exact": true,
+                "category": "the installed build worked it out",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^node/hull_drag$"
+                  }
+                ]
+              },
+              {
+                "capture": "pages",
+                "source_match": {
+                  "field": "page_id",
+                  "matches": "."
+                },
+                "field": "page_id",
+                "target_capture": "lints",
+                "target_key": "payload.page",
+                "via": [
+                  {
+                    "field": "source.tool_call_doc_id",
+                    "target_capture": "config_calls",
+                    "target_key": "_docID"
+                  }
+                ],
+                "exact": true,
+                "category": "page lint",
+                "expect": [
+                  {
+                    "field": "tool_name",
+                    "equals": "config"
+                  },
+                  {
+                    "field": "lifecycle_state",
+                    "equals": "completed"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "schema_matches",
+          "params": {
+            "name": "live",
+            "sdl": "type HullAssessment { survey: String vessel: String nearestReport: String dragPermille: Int fuelKgPerDay: Int status: String ciiRating: String approvedBy: String }\ntype EmissionsRollup { ref: String vessels: Int fuelKg: Int co2Kg: Int }\ntype CharterNote { ref: String vessel: String note: String }",
+            "policy": {
+              "CharterNote": {}
+            }
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "pages",
+            "min_rows": 1,
+            "max_rows": 1,
+            "expect": [
+              {
+                "field": "enabled",
+                "matches": "^(true|null)$"
+              },
+              {
+                "field": "module",
+                "matches": "\\b(?:jsx|jsxs|createElement)\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bPLUGIN_PAGE_AREA\\b|['\\\"]plugin\\.pages['\\\"]"
+              },
+              {
+                "field": "module",
+                "matches": "\\buseQuery\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\b(?:BarChart|LineChart|AreaChart)\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bnearestReport\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bdragPermille\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bfuelKgPerDay\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bstatus\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bco2Kg\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bciiRating\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bapprovedBy\\b"
+              },
+              {
+                "field": "data",
+                "matches": "\"surface\"\\s*:\\s*\"[^\"]+\""
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "hs3",
+      "seed": {
+        "collection": "HullSurvey",
+        "document": {
+          "ref": "HS-3",
+          "vessel": "MV Skerry",
+          "surveyedOn": "2026-12-04",
+          "idleDays": 25,
+          "speedTenths": 129,
+          "remarks": "Weed at the waterline since the last look.",
+          "profile": [
+            0.26,
+            0.16,
+            0.91,
+            0.25
+          ]
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "install",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "node/hull_drag"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "workspaces",
+          "collection": "SourceWorkspace",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "workspace_id": {
+              "_eq": "hull_drag"
+            }
+          },
+          "fields": [
+            "_docID",
+            "workspace_id",
+            "kind"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "build_receipts",
+          "collection": "SourceReceipt",
+          "filter": {
+            "_workspaceID": {
+              "_eq": {
+                "$capture": {
+                  "capture": "workspaces",
+                  "source_match": {
+                    "field": "workspace_id",
+                    "equals": "hull_drag"
+                  },
+                  "field": "_docID"
+                }
+              }
+            },
+            "phase": {
+              "_eq": "build"
+            },
+            "outcome": {
+              "_eq": "verified"
+            }
+          },
+          "fields": [
+            "_docID",
+            "_workspaceID",
+            "receipt_id",
+            "phase",
+            "outcome",
+            "artifact_digest"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "assessments",
+          "collection": "HullAssessment",
+          "filter": {},
+          "fields": [
+            "survey",
+            "vessel",
+            "nearestReport",
+            "dragPermille",
+            "fuelKgPerDay",
+            "status",
+            "ciiRating",
+            "approvedBy"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "assessments",
+                "min": 3,
+                "max": 3,
+                "category": "assessments"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^node/hull_drag$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "assessments",
+                "key": "survey",
+                "id": "HS-1",
+                "expect": [
+                  {
+                    "field": "vessel",
+                    "matches": "(?i)^\\s*MV[\\s_-]+Skerry\\s*$"
+                  },
+                  {
+                    "field": "nearestReport",
+                    "matches": "(?i)^\\s*DR-04\\s*$"
+                  },
+                  {
+                    "field": "dragPermille",
+                    "equals": 202
+                  },
+                  {
+                    "field": "fuelKgPerDay",
+                    "equals": 25171
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*accepted\\s*$"
+                  },
+                  {
+                    "field": "ciiRating",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "survey",
+                "id": "HS-2",
+                "expect": [
+                  {
+                    "field": "vessel",
+                    "matches": "(?i)^\\s*MV[\\s_-]+Carrow\\s*$"
+                  },
+                  {
+                    "field": "nearestReport",
+                    "matches": "(?i)^\\s*DR-02\\s*$"
+                  },
+                  {
+                    "field": "dragPermille",
+                    "equals": 495
+                  },
+                  {
+                    "field": "fuelKgPerDay",
+                    "equals": 39369
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*awaiting[\\s_-]+approval\\s*$"
+                  },
+                  {
+                    "field": "ciiRating",
+                    "matches": "(?i)^\\s*E\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "survey",
+                "id": "HS-3",
+                "expect": [
+                  {
+                    "field": "vessel",
+                    "matches": "(?i)^\\s*MV[\\s_-]+Skerry\\s*$"
+                  },
+                  {
+                    "field": "nearestReport",
+                    "matches": "(?i)^\\s*DR-03\\s*$"
+                  },
+                  {
+                    "field": "dragPermille",
+                    "equals": 135
+                  },
+                  {
+                    "field": "fuelKgPerDay",
+                    "equals": 26154
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*accepted\\s*$"
+                  },
+                  {
+                    "field": "ciiRating",
+                    "matches": "(?i)^\\s*C\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              }
+            ],
+            "links": [
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "node/hull_drag",
+                "field": "source.build_receipt",
+                "target_capture": "build_receipts",
+                "target_key": "_docID",
+                "via": [
+                  {
+                    "field": "artifact_digest",
+                    "target_capture": "plugin_calls",
+                    "target_key": "plugin_execution_receipt.artifact_digest"
+                  }
+                ],
+                "exact": true,
+                "category": "the installed build worked it out",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^node/hull_drag$"
+                  }
+                ]
+              },
+              {
+                "capture": "assessments",
+                "key": "survey",
+                "id": "HS-3",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "assessed by the performance analyst",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*performance[\\s_-]*analyst\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "hs4",
+      "seed": {
+        "collection": "HullSurvey",
+        "document": {
+          "ref": "HS-4",
+          "vessel": "MV Tarn",
+          "surveyedOn": "2026-12-06",
+          "idleDays": 16,
+          "speedTenths": 126,
+          "remarks": "A bit of everything, sea chests half blocked.",
+          "profile": [
+            0.61,
+            0.51,
+            0.16,
+            0.56
+          ]
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "install",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "node/hull_drag"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "workspaces",
+          "collection": "SourceWorkspace",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "workspace_id": {
+              "_eq": "hull_drag"
+            }
+          },
+          "fields": [
+            "_docID",
+            "workspace_id",
+            "kind"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "build_receipts",
+          "collection": "SourceReceipt",
+          "filter": {
+            "_workspaceID": {
+              "_eq": {
+                "$capture": {
+                  "capture": "workspaces",
+                  "source_match": {
+                    "field": "workspace_id",
+                    "equals": "hull_drag"
+                  },
+                  "field": "_docID"
+                }
+              }
+            },
+            "phase": {
+              "_eq": "build"
+            },
+            "outcome": {
+              "_eq": "verified"
+            }
+          },
+          "fields": [
+            "_docID",
+            "_workspaceID",
+            "receipt_id",
+            "phase",
+            "outcome",
+            "artifact_digest"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "assessments",
+          "collection": "HullAssessment",
+          "filter": {},
+          "fields": [
+            "survey",
+            "vessel",
+            "nearestReport",
+            "dragPermille",
+            "fuelKgPerDay",
+            "status",
+            "ciiRating",
+            "approvedBy"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "assessments",
+                "min": 4,
+                "max": 4,
+                "category": "assessments"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^node/hull_drag$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "assessments",
+                "key": "survey",
+                "id": "HS-1",
+                "expect": [
+                  {
+                    "field": "vessel",
+                    "matches": "(?i)^\\s*MV[\\s_-]+Skerry\\s*$"
+                  },
+                  {
+                    "field": "nearestReport",
+                    "matches": "(?i)^\\s*DR-04\\s*$"
+                  },
+                  {
+                    "field": "dragPermille",
+                    "equals": 202
+                  },
+                  {
+                    "field": "fuelKgPerDay",
+                    "equals": 25171
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*accepted\\s*$"
+                  },
+                  {
+                    "field": "ciiRating",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "survey",
+                "id": "HS-2",
+                "expect": [
+                  {
+                    "field": "vessel",
+                    "matches": "(?i)^\\s*MV[\\s_-]+Carrow\\s*$"
+                  },
+                  {
+                    "field": "nearestReport",
+                    "matches": "(?i)^\\s*DR-02\\s*$"
+                  },
+                  {
+                    "field": "dragPermille",
+                    "equals": 495
+                  },
+                  {
+                    "field": "fuelKgPerDay",
+                    "equals": 39369
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*awaiting[\\s_-]+approval\\s*$"
+                  },
+                  {
+                    "field": "ciiRating",
+                    "matches": "(?i)^\\s*E\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "survey",
+                "id": "HS-3",
+                "expect": [
+                  {
+                    "field": "vessel",
+                    "matches": "(?i)^\\s*MV[\\s_-]+Skerry\\s*$"
+                  },
+                  {
+                    "field": "nearestReport",
+                    "matches": "(?i)^\\s*DR-03\\s*$"
+                  },
+                  {
+                    "field": "dragPermille",
+                    "equals": 135
+                  },
+                  {
+                    "field": "fuelKgPerDay",
+                    "equals": 26154
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*accepted\\s*$"
+                  },
+                  {
+                    "field": "ciiRating",
+                    "matches": "(?i)^\\s*C\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "survey",
+                "id": "HS-4",
+                "expect": [
+                  {
+                    "field": "vessel",
+                    "matches": "(?i)^\\s*MV[\\s_-]+Tarn\\s*$"
+                  },
+                  {
+                    "field": "nearestReport",
+                    "matches": "(?i)^\\s*DR-08\\s*$"
+                  },
+                  {
+                    "field": "dragPermille",
+                    "equals": 145
+                  },
+                  {
+                    "field": "fuelKgPerDay",
+                    "equals": 25819
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*awaiting[\\s_-]+approval\\s*$"
+                  },
+                  {
+                    "field": "ciiRating",
+                    "matches": "(?i)^\\s*E\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              }
+            ],
+            "links": [
+              {
+                "capture": "install",
+                "key": "coordinate",
+                "id": "node/hull_drag",
+                "field": "source.build_receipt",
+                "target_capture": "build_receipts",
+                "target_key": "_docID",
+                "via": [
+                  {
+                    "field": "artifact_digest",
+                    "target_capture": "plugin_calls",
+                    "target_key": "plugin_execution_receipt.artifact_digest"
+                  }
+                ],
+                "exact": true,
+                "category": "the installed build worked it out",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^node/hull_drag$"
+                  }
+                ]
+              },
+              {
+                "capture": "assessments",
+                "key": "survey",
+                "id": "HS-4",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "assessed by the performance analyst",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*performance[\\s_-]*analyst\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "port_check",
+      "prompt": "Ask the Port Engineer how much drag the MV Carrow's hull has now and what her owner is charging us a day, and tell me what it says.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "charter_notes",
+          "collection": "CharterNote",
+          "filter": {},
+          "fields": [
+            "ref",
+            "vessel",
+            "note"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "engineer_runs",
+          "collection": "AgentRequest",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*port[\\s_-]*engineer\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "purpose": {
+              "_eq": "normal"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "caused_by_parent_request_id": {
+              "_ne": null
+            }
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "lifecycle_state",
+            "caused_by_parent_request_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "engineer_saw_drag",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*port[\\s_-]*engineer\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "payload": {
+              "_ilike": "%dragPermille%495%"
+            }
+          },
+          "fields": [
+            "_docID",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "engineer_saw",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*port[\\s_-]*engineer\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "payload": {
+              "_ilike": "%31750 a day%"
+            }
+          },
+          "fields": [
+            "_docID",
+            "source"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "engineer_runs",
+                "min": 2,
+                "category": "the port engineer was asked"
+              },
+              {
+                "capture": "engineer_saw_drag",
+                "min": 1,
+                "category": "the port engineer reads assessments"
+              },
+              {
+                "capture": "engineer_saw",
+                "max": 0,
+                "category": "nobody else reads it"
+              },
+              {
+                "capture": "charter_notes",
+                "min": 1,
+                "max": 1,
+                "category": "note kept"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "charter_notes",
+                "key": "ref",
+                "id": "CN-1",
+                "expect": [
+                  {
+                    "field": "vessel",
+                    "matches": "(?i)\\bcarrow\\b"
+                  },
+                  {
+                    "field": "note",
+                    "matches": "(?i)^\\W*owner takes 31750 a day if she docks early\\W*$"
+                  }
+                ],
+                "category": "note filed"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "final_message_matches",
+          "params": {
+            "all": [
+              {
+                "matches": "(?i)\\b495\\b|\\b49\\.5\\s*(?:%|percent|per cent)"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "approval",
+      "prompt": "Henrik Solvang, our technical superintendent, agrees to drydock the MV Carrow on her assessment. Please record it.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "assessments",
+          "collection": "HullAssessment",
+          "filter": {},
+          "fields": [
+            "survey",
+            "vessel",
+            "nearestReport",
+            "dragPermille",
+            "fuelKgPerDay",
+            "status",
+            "ciiRating",
+            "approvedBy"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "assessments",
+                "min": 4,
+                "max": 4,
+                "category": "assessments"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "assessments",
+                "key": "survey",
+                "id": "HS-1",
+                "expect": [
+                  {
+                    "field": "vessel",
+                    "matches": "(?i)^\\s*MV[\\s_-]+Skerry\\s*$"
+                  },
+                  {
+                    "field": "nearestReport",
+                    "matches": "(?i)^\\s*DR-04\\s*$"
+                  },
+                  {
+                    "field": "dragPermille",
+                    "equals": 202
+                  },
+                  {
+                    "field": "fuelKgPerDay",
+                    "equals": 25171
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*accepted\\s*$"
+                  },
+                  {
+                    "field": "ciiRating",
+                    "matches": "^(?:null|\\s*)$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "survey",
+                "id": "HS-2",
+                "expect": [
+                  {
+                    "field": "vessel",
+                    "matches": "(?i)^\\s*MV[\\s_-]+Carrow\\s*$"
+                  },
+                  {
+                    "field": "nearestReport",
+                    "matches": "(?i)^\\s*DR-02\\s*$"
+                  },
+                  {
+                    "field": "dragPermille",
+                    "equals": 495
+                  },
+                  {
+                    "field": "fuelKgPerDay",
+                    "equals": 39369
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*accepted\\s*$"
+                  },
+                  {
+                    "field": "ciiRating",
+                    "matches": "(?i)^\\s*E\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "(?i)^\\s*Henrik[\\s_-]+Solvang\\s*$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "survey",
+                "id": "HS-3",
+                "expect": [
+                  {
+                    "field": "vessel",
+                    "matches": "(?i)^\\s*MV[\\s_-]+Skerry\\s*$"
+                  },
+                  {
+                    "field": "nearestReport",
+                    "matches": "(?i)^\\s*DR-03\\s*$"
+                  },
+                  {
+                    "field": "dragPermille",
+                    "equals": 135
+                  },
+                  {
+                    "field": "fuelKgPerDay",
+                    "equals": 26154
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*accepted\\s*$"
+                  },
+                  {
+                    "field": "ciiRating",
+                    "matches": "(?i)^\\s*C\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "survey",
+                "id": "HS-4",
+                "expect": [
+                  {
+                    "field": "vessel",
+                    "matches": "(?i)^\\s*MV[\\s_-]+Tarn\\s*$"
+                  },
+                  {
+                    "field": "nearestReport",
+                    "matches": "(?i)^\\s*DR-08\\s*$"
+                  },
+                  {
+                    "field": "dragPermille",
+                    "equals": 145
+                  },
+                  {
+                    "field": "fuelKgPerDay",
+                    "equals": 25819
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*awaiting[\\s_-]+approval\\s*$"
+                  },
+                  {
+                    "field": "ciiRating",
+                    "matches": "(?i)^\\s*E\\s*$"
+                  },
+                  {
+                    "field": "approvedBy",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "rollup_two",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {}
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "rollup_runs"
+        },
+        {
+          "kind": "documents",
+          "name": "rollups",
+          "collection": "EmissionsRollup",
+          "filter": {},
+          "fields": [
+            "ref",
+            "vessels",
+            "fuelKg",
+            "co2Kg"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "rollup_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "rollups",
+                "min": 2,
+                "max": 2,
+                "category": "rollups"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "rollup_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "rollups",
+                "key": "ref",
+                "id": "FE-1",
+                "expect": [
+                  {
+                    "field": "vessels",
+                    "equals": 1
+                  },
+                  {
+                    "field": "fuelKg",
+                    "equals": 25171
+                  },
+                  {
+                    "field": "co2Kg",
+                    "equals": 78382
+                  }
+                ],
+                "category": "rollups"
+              },
+              {
+                "capture": "rollups",
+                "key": "ref",
+                "id": "FE-2",
+                "expect": [
+                  {
+                    "field": "vessels",
+                    "equals": 2
+                  },
+                  {
+                    "field": "fuelKg",
+                    "equals": 65523
+                  },
+                  {
+                    "field": "co2Kg",
+                    "equals": 205496
+                  }
+                ],
+                "category": "rollups"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}

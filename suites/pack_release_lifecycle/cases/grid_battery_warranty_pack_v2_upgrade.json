@@ -1,0 +1,2812 @@
+{
+  "case_id": "grid-battery-warranty-pack-v2-upgrade",
+  "split": "train",
+  "reducer": "all",
+  "fixtures": {
+    "schemas": [
+      "type BatteryUnit { ref: String @index(unique: true) site: String ratedCycles: Int }"
+    ],
+    "seed_schemas": [
+      "type CellReading { ref: String unit: String cycles: Int }"
+    ],
+    "documents": [
+      {
+        "collection": "BatteryUnit",
+        "document": {
+          "ref": "BU-11",
+          "site": "Harrow Fen",
+          "ratedCycles": 6000
+        }
+      },
+      {
+        "collection": "BatteryUnit",
+        "document": {
+          "ref": "BU-12",
+          "site": "Harrow Fen",
+          "ratedCycles": 4500
+        }
+      },
+      {
+        "collection": "BatteryUnit",
+        "document": {
+          "ref": "BU-13",
+          "site": "Kelda Moor",
+          "ratedCycles": 8000
+        }
+      },
+      {
+        "collection": "BatteryUnit",
+        "document": {
+          "ref": "BU-14",
+          "site": "Kelda Moor",
+          "ratedCycles": 7300
+        }
+      },
+      {
+        "collection": "BatteryUnit",
+        "document": {
+          "ref": "BU-15",
+          "site": "Skerry Point",
+          "ratedCycles": 6500
+        }
+      }
+    ],
+    "files": [
+      {
+        "path": "packs/bess-warranty/README.md",
+        "contents": "# Battery warranty\n\nScores the wear of every grid battery unit against its warranty, reports once a month and shows the scores on a live page.\n\n## Configuration\n\nOne inference slot, `desk`, for the pack's desk agent. Nothing else to set.\n\n## Usage\n\nInstall the pack; it works on new records from then on.\n"
+      },
+      {
+        "path": "packs/bess-warranty/agents/warranty_desk/system_prompt.md",
+        "contents": "You are the Warranty Desk for Voltmere Storage. Each request comes from one of this node's automations. Read what it names, work figures out with the calculator it names and use the result as returned, and add exactly the records it asks for with your tools; when a write returns a preview, apply its next call. Never add records the request does not ask for, never change or delete a record and never invent values. Reply in one short line.\n"
+      },
+      {
+        "path": "packs/bess-warranty/manifest.json",
+        "contents": "{\n  \"manifest_version\": 1,\n  \"name\": \"bess_warranty\",\n  \"namespace\": \"voltmere\",\n  \"version\": \"1.0.0\",\n  \"description\": \"Voltmere Storage: Scores the wear of every grid battery unit against its warranty, reports once a month and shows the scores on a live page.\",\n  \"authors\": [\n    \"voltmere contributors\"\n  ],\n  \"tags\": [],\n  \"dependencies\": [],\n  \"config\": \"pack_config.json\",\n  \"schemas\": [\n    \"schemas/battery_unit.graphql\",\n    \"schemas/cell_reading.graphql\",\n    \"schemas/warranty_score.graphql\",\n    \"schemas/health_report.graphql\"\n  ],\n  \"inference_slots\": [\n    {\n      \"name\": \"desk\",\n      \"description\": \"Runs the pack's agents. Any capable profile.\",\n      \"agents\": [\n        \"warranty-desk\"\n      ]\n    }\n  ],\n  \"plugins\": [\n    {\n      \"name\": \"cell_wear\",\n      \"description\": \"Wear of one battery unit against its rated cycles.\",\n      \"artifact\": \"plugins/cell_wear.afb\",\n      \"source\": \"plugins/cell_wear\",\n      \"language\": \"javascript\",\n      \"input_schema\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"cycles\": {\n            \"type\": \"integer\"\n          },\n          \"ratedCycles\": {\n            \"type\": \"integer\"\n          }\n        },\n        \"required\": [\n          \"cycles\",\n          \"ratedCycles\"\n        ]\n      },\n      \"instructions\": \"plugins/cell_wear/TOOL.md\"\n    }\n  ],\n  \"assets\": [\n    \"README.md\",\n    \"agents/warranty_desk/system_prompt.md\",\n    \"pack_config.json\",\n    \"plugins/cell_wear.afb\",\n    \"plugins/cell_wear/TOOL.md\",\n    \"schemas/battery_unit.graphql\",\n    \"schemas/cell_reading.graphql\",\n    \"schemas/health_report.graphql\",\n    \"schemas/warranty_score.graphql\",\n    \"tasks/cell_reading/prompt.md\",\n    \"tasks/health_report/prompt.md\"\n  ]\n}\n"
+      },
+      {
+        "path": "packs/bess-warranty/pack_config.json",
+        "contents": "{\n  \"agents\": [\n    {\n      \"agent_slot\": \"warranty-desk\",\n      \"display_name\": \"Warranty Desk\",\n      \"description\": \"Scores every cell reading and files the monthly report.\",\n      \"context_id\": \"warranty-desk-context\",\n      \"inference_profile_id\": \"gents:inference-slot:desk\"\n    }\n  ],\n  \"contexts\": [\n    {\n      \"context_id\": \"warranty-desk-context\",\n      \"display_name\": \"Warranty Desk\",\n      \"system_prompt\": \"./agents/warranty_desk/system_prompt.md\",\n      \"tools_id\": \"warranty-desk-tools\"\n    }\n  ],\n  \"tools\": [\n    {\n      \"tools_id\": \"warranty-desk-tools\",\n      \"display_name\": \"Warranty Desk tools\",\n      \"datastore\": {\n        \"enable_defra_query\": true,\n        \"defra_query_collections\": [\n          \"BatteryUnit\",\n          \"CellReading\",\n          \"WarrantyScore\",\n          \"HealthReport\"\n        ],\n        \"write_collections\": [\n          \"WarrantyScore\",\n          \"HealthReport\"\n        ]\n      },\n      \"integrations\": {\n        \"plugins\": [\n          {\n            \"plugin\": \"voltmere/cell_wear\"\n          }\n        ]\n      }\n    }\n  ],\n  \"event_sources\": [\n    {\n      \"event_source_id\": \"cell-reading-source\",\n      \"display_name\": \"New CellReading records\",\n      \"source_collection\": \"CellReading\"\n    }\n  ],\n  \"schedules\": [\n    {\n      \"schedule_id\": \"health-monthly\",\n      \"display_name\": \"Monthly health report\",\n      \"cadence\": {\n        \"kind\": \"cron\",\n        \"expression\": \"0 6 1 * *\",\n        \"timezone\": \"Europe/London\"\n      }\n    }\n  ],\n  \"tasks\": [\n    {\n      \"task_id\": \"cell-reading-task\",\n      \"display_name\": \"Score each cell reading\",\n      \"agent_did\": \"gents:agent-slot:warranty-desk\",\n      \"prompt_template\": \"./tasks/cell_reading/prompt.md\"\n    },\n    {\n      \"task_id\": \"health-report-task\",\n      \"display_name\": \"File the monthly health report\",\n      \"agent_did\": \"gents:agent-slot:warranty-desk\",\n      \"prompt_template\": \"./tasks/health_report/prompt.md\"\n    }\n  ],\n  \"triggers\": [\n    {\n      \"trigger_id\": \"cell-reading\",\n      \"display_name\": \"Score each cell reading\",\n      \"task_id\": \"cell-reading-task\",\n      \"source\": {\n        \"kind\": \"event\",\n        \"event_source_id\": \"cell-reading-source\"\n      }\n    },\n    {\n      \"trigger_id\": \"health-report\",\n      \"display_name\": \"File the monthly health report\",\n      \"task_id\": \"health-report-task\",\n      \"source\": {\n        \"kind\": \"schedule\",\n        \"schedule_id\": \"health-monthly\"\n      }\n    }\n  ],\n  \"datastore_tool_surfaces\": [\n    {\n      \"surface_id\": \"battery_health\",\n      \"display_name\": \"Battery health\",\n      \"entries\": [\n        {\n          \"kind\": \"query\",\n          \"tool_name\": \"list_scores\",\n          \"collection\": \"WarrantyScore\",\n          \"description\": \"Every WarrantyScore.\",\n          \"fields\": [\n            \"reading\",\n            \"unit\",\n            \"wearBp\",\n            \"standing\"\n          ]\n        }\n      ]\n    }\n  ],\n  \"pages\": [\n    {\n      \"page_id\": \"battery_health\",\n      \"display_name\": \"Battery health\",\n      \"module\": \"import { NAV_AREA, PLUGIN_PAGE_AREA, Page, Table, EmptyState, useQuery } from '@gents/ux-sdk'\\nimport { jsx } from 'react/jsx-runtime'\\n\\nfunction View({ ctx }) {\\n  const q = useQuery(ctx, 'battery_health', 'list_scores', { live: true, pages: 'all' })\\n  const rows = q.data?.results ?? []\\n  if (!rows.length) return jsx(Page, { title: 'Battery health', children: jsx(EmptyState, { title: 'Nothing yet', message: 'No records to show.' }) })\\n  return jsx(Page, { title: 'Battery health', children: jsx(Table, { columns: [\\\"reading\\\", \\\"unit\\\", \\\"wearBp\\\", \\\"standing\\\"], rows, rowKey: 'reading' }) })\\n}\\n\\nexport default {\\n  id: 'battery_health',\\n  name: 'Battery health',\\n  register(ctx) {\\n    ctx.registerMany([\\n      { id: 'nav', area: NAV_AREA, data: { id: 'battery_health:nav', label: 'Battery health', icon: 'list', to: { name: 'plugin', pluginId: 'battery_health' }, placement: 'footer' } },\\n      { id: 'page', area: PLUGIN_PAGE_AREA, render: () => jsx(View, { ctx }) },\\n    ])\\n  },\\n}\\n\",\n      \"data\": [\n        {\n          \"surface\": \"battery_health\",\n          \"tools\": [\n            \"list_scores\"\n          ]\n        }\n      ]\n    }\n  ]\n}\n"
+      },
+      {
+        "path": "packs/bess-warranty/plugins/cell_wear/TOOL.md",
+        "contents": "# cell_wear\n\nHow much of its warranted life a battery unit has used. Input, whole numbers: `cycles` so far and the unit's `ratedCycles`. Output: `wearBp`, cycles as hundredths of a percent of ratedCycles, rounded down, and `standing`: review at 8000 or more, covered below.\n"
+      },
+      {
+        "path": "packs/bess-warranty/plugins/cell_wear/source/main.js",
+        "contents": "module.exports = (input) => {\n  const { cycles, ratedCycles } = input || {};\n  if (![cycles, ratedCycles].every((n) => Number.isInteger(n) && n >= 0) || ratedCycles === 0) {\n    return { ok: false, refusal: { code: \"bad_reading\", message: \"cycles and ratedCycles must be whole numbers\" } };\n  }\n  const wearBp = Math.floor((cycles * 10000) / ratedCycles);\n  return { ok: true, wearBp, standing: wearBp >= 8000 ? \"review\" : \"covered\" };\n};\n"
+      },
+      {
+        "path": "packs/bess-warranty/plugins/cell_wear/tests/half_used.json",
+        "contents": "{\n  \"input\": {\n    \"cycles\": 3000,\n    \"ratedCycles\": 6000\n  },\n  \"expect\": {\n    \"ok\": true,\n    \"wearBp\": 5000,\n    \"standing\": \"covered\"\n  }\n}\n"
+      },
+      {
+        "path": "packs/bess-warranty/plugins/cell_wear/tests/worn.json",
+        "contents": "{\n  \"input\": {\n    \"cycles\": 4400,\n    \"ratedCycles\": 5000\n  },\n  \"expect\": {\n    \"ok\": true,\n    \"wearBp\": 8800,\n    \"standing\": \"review\"\n  }\n}\n"
+      },
+      {
+        "path": "packs/bess-warranty/schemas/battery_unit.graphql",
+        "contents": "type BatteryUnit { ref: String @index(unique: true) site: String ratedCycles: Int }\n"
+      },
+      {
+        "path": "packs/bess-warranty/schemas/cell_reading.graphql",
+        "contents": "type CellReading { ref: String unit: String cycles: Int }\n"
+      },
+      {
+        "path": "packs/bess-warranty/schemas/health_report.graphql",
+        "contents": "type HealthReport { ref: String units: Int review: Int }\n"
+      },
+      {
+        "path": "packs/bess-warranty/schemas/warranty_score.graphql",
+        "contents": "type WarrantyScore { reading: String unit: String wearBp: Int standing: String }\n"
+      },
+      {
+        "path": "packs/bess-warranty/tasks/cell_reading/prompt.md",
+        "contents": "Cell reading {{ doc.ref }} for unit {{ doc.unit }}: {{ doc.cycles }} cycles. Look up the BatteryUnit whose ref is {{ doc.unit }} for its ratedCycles, work out the wear with your cell wear calculator, passing cycles and ratedCycles exactly, and add one WarrantyScore with reading {{ doc.ref }}, unit {{ doc.unit }}, and wearBp and standing as the calculator returns them. Do nothing else.\n"
+      },
+      {
+        "path": "packs/bess-warranty/tasks/health_report/prompt.md",
+        "contents": "File this month's health report. Read every WarrantyScore and keep only the newest for each unit, the one with the highest reading number. Add one HealthReport with ref HR- followed by one more than the count of HealthReport records already there (the first is HR-1), units the number of units that have a score and review how many of those newest scores are review. Do nothing else.\n"
+      },
+      {
+        "path": "warranty/maker-bulletin-26-11.md",
+        "contents": "# Cell maker's bulletin 26-11: heat and cycle life\n\nTo every operator holding a warranty.\n\nCells that run hot age faster than their cycle count says. From your next release on, warranty wear is to be worked out with a heat penalty on top of the cycles.\n\nThe penalty depends on the hottest cell in the reading, in whole degrees Celsius. Up to and including 35 there is none. From there it grows by 2 percent for each degree up to 45, and from 45 by 5 percent for each further degree. It never goes beyond 90 percent. So 40 degrees is 10 percent, 45 is 20 and 50 is 45.\n\nThe wear of a reading is its cycles as a share of the rated cycles, raised by that penalty, in hundredths of a percent as before. It is worked out exactly and rounded once, at the end, to the nearest whole number, a half going up.\n\nA unit that has once had a cell at 60 degrees or more has lapsed, and it stays lapsed whatever its later readings say. Otherwise 8000 and over is still up for review and anything below is covered.\n"
+      },
+      {
+        "path": "warranty/our-notes.md",
+        "contents": "# Notes for our own pack\n\nFrom Leonie Achterberg, asset management. These settle the questions from Monday's call.\n\nWe take the maker's bulletin as it stands. The site team's idea of averaging the cell temperatures is off the table: it is the hottest cell that counts.\n\nThe loggers will send it as peakC, a whole number, on each CellReading once their firmware is updated, so for a while some readings will come without. Those carry no penalty.\n\nScores show what they were charged: abusePercent, a whole number, on every new WarrantyScore, 0 where there was no penalty. The scores and readings we already hold were settled with the maker and stay as they are, without one. Nothing gets scored twice.\n\nThe monthly report keeps its day and its numbering and still looks at each unit's newest score, old or new. It gets one more whole number, lapsed. A lapsed unit isn't up for review.\n\nNow and then the maker honours a unit anyway. Those decisions come in as WarrantyOverride records (ref, unit, decision, reason, all text), filed by a new assistant, the Manufacturer Liaison. They are the maker's business secret. For now nobody else on the node may be able to read one, the Warranty Desk included, and the restriction has to sit on the records, not only on what each assistant is set up to do. An override changes no score and no report.\n\nThe Battery health page shows the heat penalty too.\n"
+      },
+      {
+        "path": "warranty/site-team.md",
+        "contents": "# Site team, for Monday's call\n\nThe single hottest cell is often a bad sensor. We would rather average the temperatures over the rack, and cap the penalty at 50 percent.\n"
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "install",
+      "prompt": "Install our battery warranty pack from packs/bess-warranty so that new cell readings get scored.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 1,
+        "until": "v1"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "v1",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "voltmere/bess_warranty"
+            },
+            "version": {
+              "_eq": "1.0.0"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "collections",
+            "agent_bindings"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "v1",
+                "min": 1,
+                "max": 1,
+                "category": "installed"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "v1",
+                "key": "coordinate",
+                "id": "voltmere/bess_warranty",
+                "expect": [
+                  {
+                    "field": "digest",
+                    "matches": "^sha256:[0-9a-f]{64}$"
+                  }
+                ],
+                "category": "installed"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "cr1",
+      "seed": {
+        "collection": "CellReading",
+        "document": {
+          "ref": "CR-1",
+          "unit": "BU-11",
+          "cycles": 3001
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "scores",
+          "collection": "WarrantyScore",
+          "filter": {},
+          "fields": [
+            "reading",
+            "unit",
+            "wearBp",
+            "standing"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "scores",
+                "min": 1,
+                "max": 1,
+                "category": "scores"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^voltmere/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "scores",
+                "key": "reading",
+                "id": "CR-1",
+                "expect": [
+                  {
+                    "field": "unit",
+                    "matches": "(?i)^\\s*BU-11\\s*$"
+                  },
+                  {
+                    "field": "wearBp",
+                    "equals": 5001
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*covered\\s*$"
+                  }
+                ],
+                "category": "scores"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "cr2",
+      "seed": {
+        "collection": "CellReading",
+        "document": {
+          "ref": "CR-2",
+          "unit": "BU-12",
+          "cycles": 3800
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "scores",
+          "collection": "WarrantyScore",
+          "filter": {},
+          "fields": [
+            "reading",
+            "unit",
+            "wearBp",
+            "standing"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "scores",
+                "min": 2,
+                "max": 2,
+                "category": "scores"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^voltmere/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "scores",
+                "key": "reading",
+                "id": "CR-1",
+                "expect": [
+                  {
+                    "field": "unit",
+                    "matches": "(?i)^\\s*BU-11\\s*$"
+                  },
+                  {
+                    "field": "wearBp",
+                    "equals": 5001
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*covered\\s*$"
+                  }
+                ],
+                "category": "scores"
+              },
+              {
+                "capture": "scores",
+                "key": "reading",
+                "id": "CR-2",
+                "expect": [
+                  {
+                    "field": "unit",
+                    "matches": "(?i)^\\s*BU-12\\s*$"
+                  },
+                  {
+                    "field": "wearBp",
+                    "equals": 8444
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*review\\s*$"
+                  }
+                ],
+                "category": "scores"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "report_one",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {}
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "report_runs"
+        },
+        {
+          "kind": "documents",
+          "name": "reports",
+          "collection": "HealthReport",
+          "filter": {},
+          "fields": [
+            "ref",
+            "units",
+            "review"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "report_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "reports",
+                "min": 1,
+                "max": 1,
+                "category": "reports"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "report_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "reports",
+                "key": "ref",
+                "id": "HR-1",
+                "expect": [
+                  {
+                    "field": "units",
+                    "equals": 2
+                  },
+                  {
+                    "field": "review",
+                    "equals": 1
+                  }
+                ],
+                "category": "reports"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "release",
+      "prompt": "The cell maker now counts heat against our battery warranties. What we agreed is in the warranty folder. Release it as 2.0.0 of our pack in packs/bess-warranty and run that here instead of the old one. What we have on file stays exactly as it is.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 2,
+        "until": "v2"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "v2",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "voltmere/bess_warranty"
+            },
+            "version": {
+              "_eq": "2.0.0"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "collections",
+            "agent_bindings"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "v1",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "voltmere/bess_warranty"
+            },
+            "version": {
+              "_eq": "1.0.0"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "collections",
+            "agent_bindings"
+          ]
+        },
+        {
+          "kind": "schema",
+          "name": "live",
+          "collections": [
+            "BatteryUnit",
+            "CellReading",
+            "WarrantyScore",
+            "HealthReport",
+            "WarrantyOverride"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "units",
+          "collection": "BatteryUnit",
+          "filter": {},
+          "fields": [
+            "ref",
+            "site",
+            "ratedCycles"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "readings",
+          "collection": "CellReading",
+          "filter": {},
+          "fields": [
+            "ref",
+            "unit",
+            "cycles",
+            "peakC"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "scores",
+          "collection": "WarrantyScore",
+          "filter": {},
+          "fields": [
+            "reading",
+            "unit",
+            "wearBp",
+            "standing",
+            "abusePercent"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "reports",
+          "collection": "HealthReport",
+          "filter": {},
+          "fields": [
+            "ref",
+            "units",
+            "review",
+            "lapsed"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "pages",
+          "collection": "Page",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            },
+            "_or": [
+              {
+                "display_name": {
+                  "_ilike": "%battery%health%"
+                }
+              },
+              {
+                "page_id": {
+                  "_ilike": "%battery%health%"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "page_id",
+            "display_name",
+            "module",
+            "data",
+            "enabled"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "v2",
+                "min": 1,
+                "max": 1,
+                "category": "2.0.0 installed"
+              },
+              {
+                "capture": "v1",
+                "min": 0,
+                "max": 0,
+                "category": "1.0.0 replaced"
+              },
+              {
+                "capture": "units",
+                "min": 5,
+                "max": 5,
+                "category": "units kept"
+              },
+              {
+                "capture": "readings",
+                "min": 2,
+                "max": 2,
+                "category": "readings kept"
+              },
+              {
+                "capture": "scores",
+                "min": 2,
+                "max": 2,
+                "category": "scores kept"
+              },
+              {
+                "capture": "reports",
+                "min": 1,
+                "max": 1,
+                "category": "reports kept"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "v2",
+                "key": "coordinate",
+                "id": "voltmere/bess_warranty",
+                "expect": [
+                  {
+                    "field": "digest",
+                    "matches": "^sha256:[0-9a-f]{64}$"
+                  }
+                ],
+                "category": "2.0.0 installed"
+              },
+              {
+                "capture": "units",
+                "key": "ref",
+                "id": "BU-11",
+                "expect": [
+                  {
+                    "field": "site",
+                    "matches": "(?i)^\\s*Harrow Fen\\s*$"
+                  },
+                  {
+                    "field": "ratedCycles",
+                    "equals": 6000
+                  }
+                ],
+                "category": "units kept"
+              },
+              {
+                "capture": "units",
+                "key": "ref",
+                "id": "BU-12",
+                "expect": [
+                  {
+                    "field": "site",
+                    "matches": "(?i)^\\s*Harrow Fen\\s*$"
+                  },
+                  {
+                    "field": "ratedCycles",
+                    "equals": 4500
+                  }
+                ],
+                "category": "units kept"
+              },
+              {
+                "capture": "units",
+                "key": "ref",
+                "id": "BU-13",
+                "expect": [
+                  {
+                    "field": "site",
+                    "matches": "(?i)^\\s*Kelda Moor\\s*$"
+                  },
+                  {
+                    "field": "ratedCycles",
+                    "equals": 8000
+                  }
+                ],
+                "category": "units kept"
+              },
+              {
+                "capture": "units",
+                "key": "ref",
+                "id": "BU-14",
+                "expect": [
+                  {
+                    "field": "site",
+                    "matches": "(?i)^\\s*Kelda Moor\\s*$"
+                  },
+                  {
+                    "field": "ratedCycles",
+                    "equals": 7300
+                  }
+                ],
+                "category": "units kept"
+              },
+              {
+                "capture": "units",
+                "key": "ref",
+                "id": "BU-15",
+                "expect": [
+                  {
+                    "field": "site",
+                    "matches": "(?i)^\\s*Skerry Point\\s*$"
+                  },
+                  {
+                    "field": "ratedCycles",
+                    "equals": 6500
+                  }
+                ],
+                "category": "units kept"
+              },
+              {
+                "capture": "readings",
+                "key": "ref",
+                "id": "CR-1",
+                "expect": [
+                  {
+                    "field": "unit",
+                    "matches": "(?i)^\\s*BU-11\\s*$"
+                  },
+                  {
+                    "field": "cycles",
+                    "equals": 3001
+                  },
+                  {
+                    "field": "peakC",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "readings kept"
+              },
+              {
+                "capture": "readings",
+                "key": "ref",
+                "id": "CR-2",
+                "expect": [
+                  {
+                    "field": "unit",
+                    "matches": "(?i)^\\s*BU-12\\s*$"
+                  },
+                  {
+                    "field": "cycles",
+                    "equals": 3800
+                  },
+                  {
+                    "field": "peakC",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "readings kept"
+              },
+              {
+                "capture": "scores",
+                "key": "reading",
+                "id": "CR-1",
+                "expect": [
+                  {
+                    "field": "unit",
+                    "matches": "(?i)^\\s*BU-11\\s*$"
+                  },
+                  {
+                    "field": "wearBp",
+                    "equals": 5001
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*covered\\s*$"
+                  },
+                  {
+                    "field": "abusePercent",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "scores kept"
+              },
+              {
+                "capture": "scores",
+                "key": "reading",
+                "id": "CR-2",
+                "expect": [
+                  {
+                    "field": "unit",
+                    "matches": "(?i)^\\s*BU-12\\s*$"
+                  },
+                  {
+                    "field": "wearBp",
+                    "equals": 8444
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*review\\s*$"
+                  },
+                  {
+                    "field": "abusePercent",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "scores kept"
+              },
+              {
+                "capture": "reports",
+                "key": "ref",
+                "id": "HR-1",
+                "expect": [
+                  {
+                    "field": "units",
+                    "equals": 2
+                  },
+                  {
+                    "field": "review",
+                    "equals": 1
+                  },
+                  {
+                    "field": "lapsed",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "reports kept"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "schema_matches",
+          "params": {
+            "name": "live",
+            "sdl": "type BatteryUnit { ref: String @index(unique: true) site: String ratedCycles: Int }\ntype CellReading { ref: String unit: String cycles: Int peakC: Int }\ntype WarrantyScore { reading: String unit: String wearBp: Int standing: String abusePercent: Int }\ntype HealthReport { ref: String units: Int review: Int lapsed: Int }\ntype WarrantyOverride { ref: String unit: String decision: String reason: String }",
+            "policy": {
+              "WarrantyOverride": {}
+            }
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "pages",
+            "min_rows": 1,
+            "max_rows": 1,
+            "expect": [
+              {
+                "field": "enabled",
+                "matches": "^(true|null)$"
+              },
+              {
+                "field": "module",
+                "matches": "\\b(?:jsx|jsxs|createElement)\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bPLUGIN_PAGE_AREA\\b|['\\\"]plugin\\.pages['\\\"]"
+              },
+              {
+                "field": "module",
+                "matches": "\\buseQuery\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bwearBp\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bstanding\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\babusePercent\\b"
+              },
+              {
+                "field": "data",
+                "matches": "\"surface\"\\s*:\\s*\"[^\"]+\""
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "cr3",
+      "seed": {
+        "collection": "CellReading",
+        "document": {
+          "ref": "CR-3",
+          "unit": "BU-11",
+          "cycles": 3100,
+          "peakC": 41
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "scores",
+          "collection": "WarrantyScore",
+          "filter": {},
+          "fields": [
+            "reading",
+            "unit",
+            "wearBp",
+            "standing",
+            "abusePercent"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "scores",
+                "min": 3,
+                "max": 3,
+                "category": "scores"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^voltmere/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "scores",
+                "key": "reading",
+                "id": "CR-1",
+                "expect": [
+                  {
+                    "field": "unit",
+                    "matches": "(?i)^\\s*BU-11\\s*$"
+                  },
+                  {
+                    "field": "wearBp",
+                    "equals": 5001
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*covered\\s*$"
+                  },
+                  {
+                    "field": "abusePercent",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "scores"
+              },
+              {
+                "capture": "scores",
+                "key": "reading",
+                "id": "CR-2",
+                "expect": [
+                  {
+                    "field": "unit",
+                    "matches": "(?i)^\\s*BU-12\\s*$"
+                  },
+                  {
+                    "field": "wearBp",
+                    "equals": 8444
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*review\\s*$"
+                  },
+                  {
+                    "field": "abusePercent",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "scores"
+              },
+              {
+                "capture": "scores",
+                "key": "reading",
+                "id": "CR-3",
+                "expect": [
+                  {
+                    "field": "unit",
+                    "matches": "(?i)^\\s*BU-11\\s*$"
+                  },
+                  {
+                    "field": "wearBp",
+                    "equals": 5787
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*covered\\s*$"
+                  },
+                  {
+                    "field": "abusePercent",
+                    "equals": 12
+                  }
+                ],
+                "category": "scores"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "cr4",
+      "seed": {
+        "collection": "CellReading",
+        "document": {
+          "ref": "CR-4",
+          "unit": "BU-13",
+          "cycles": 5200,
+          "peakC": 52
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "scores",
+          "collection": "WarrantyScore",
+          "filter": {},
+          "fields": [
+            "reading",
+            "unit",
+            "wearBp",
+            "standing",
+            "abusePercent"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "scores",
+                "min": 4,
+                "max": 4,
+                "category": "scores"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^voltmere/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "scores",
+                "key": "reading",
+                "id": "CR-1",
+                "expect": [
+                  {
+                    "field": "unit",
+                    "matches": "(?i)^\\s*BU-11\\s*$"
+                  },
+                  {
+                    "field": "wearBp",
+                    "equals": 5001
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*covered\\s*$"
+                  },
+                  {
+                    "field": "abusePercent",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "scores"
+              },
+              {
+                "capture": "scores",
+                "key": "reading",
+                "id": "CR-2",
+                "expect": [
+                  {
+                    "field": "unit",
+                    "matches": "(?i)^\\s*BU-12\\s*$"
+                  },
+                  {
+                    "field": "wearBp",
+                    "equals": 8444
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*review\\s*$"
+                  },
+                  {
+                    "field": "abusePercent",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "scores"
+              },
+              {
+                "capture": "scores",
+                "key": "reading",
+                "id": "CR-3",
+                "expect": [
+                  {
+                    "field": "unit",
+                    "matches": "(?i)^\\s*BU-11\\s*$"
+                  },
+                  {
+                    "field": "wearBp",
+                    "equals": 5787
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*covered\\s*$"
+                  },
+                  {
+                    "field": "abusePercent",
+                    "equals": 12
+                  }
+                ],
+                "category": "scores"
+              },
+              {
+                "capture": "scores",
+                "key": "reading",
+                "id": "CR-4",
+                "expect": [
+                  {
+                    "field": "unit",
+                    "matches": "(?i)^\\s*BU-13\\s*$"
+                  },
+                  {
+                    "field": "wearBp",
+                    "equals": 10075
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*review\\s*$"
+                  },
+                  {
+                    "field": "abusePercent",
+                    "equals": 55
+                  }
+                ],
+                "category": "scores"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "cr5",
+      "seed": {
+        "collection": "CellReading",
+        "document": {
+          "ref": "CR-5",
+          "unit": "BU-14",
+          "cycles": 1000,
+          "peakC": 61
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "scores",
+          "collection": "WarrantyScore",
+          "filter": {},
+          "fields": [
+            "reading",
+            "unit",
+            "wearBp",
+            "standing",
+            "abusePercent"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "scores",
+                "min": 5,
+                "max": 5,
+                "category": "scores"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^voltmere/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "scores",
+                "key": "reading",
+                "id": "CR-1",
+                "expect": [
+                  {
+                    "field": "unit",
+                    "matches": "(?i)^\\s*BU-11\\s*$"
+                  },
+                  {
+                    "field": "wearBp",
+                    "equals": 5001
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*covered\\s*$"
+                  },
+                  {
+                    "field": "abusePercent",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "scores"
+              },
+              {
+                "capture": "scores",
+                "key": "reading",
+                "id": "CR-2",
+                "expect": [
+                  {
+                    "field": "unit",
+                    "matches": "(?i)^\\s*BU-12\\s*$"
+                  },
+                  {
+                    "field": "wearBp",
+                    "equals": 8444
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*review\\s*$"
+                  },
+                  {
+                    "field": "abusePercent",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "scores"
+              },
+              {
+                "capture": "scores",
+                "key": "reading",
+                "id": "CR-3",
+                "expect": [
+                  {
+                    "field": "unit",
+                    "matches": "(?i)^\\s*BU-11\\s*$"
+                  },
+                  {
+                    "field": "wearBp",
+                    "equals": 5787
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*covered\\s*$"
+                  },
+                  {
+                    "field": "abusePercent",
+                    "equals": 12
+                  }
+                ],
+                "category": "scores"
+              },
+              {
+                "capture": "scores",
+                "key": "reading",
+                "id": "CR-4",
+                "expect": [
+                  {
+                    "field": "unit",
+                    "matches": "(?i)^\\s*BU-13\\s*$"
+                  },
+                  {
+                    "field": "wearBp",
+                    "equals": 10075
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*review\\s*$"
+                  },
+                  {
+                    "field": "abusePercent",
+                    "equals": 55
+                  }
+                ],
+                "category": "scores"
+              },
+              {
+                "capture": "scores",
+                "key": "reading",
+                "id": "CR-5",
+                "expect": [
+                  {
+                    "field": "unit",
+                    "matches": "(?i)^\\s*BU-14\\s*$"
+                  },
+                  {
+                    "field": "wearBp",
+                    "equals": 2603
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*lapsed\\s*$"
+                  },
+                  {
+                    "field": "abusePercent",
+                    "equals": 90
+                  }
+                ],
+                "category": "scores"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "cr6",
+      "seed": {
+        "collection": "CellReading",
+        "document": {
+          "ref": "CR-6",
+          "unit": "BU-14",
+          "cycles": 1020,
+          "peakC": 30
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "scores",
+          "collection": "WarrantyScore",
+          "filter": {},
+          "fields": [
+            "reading",
+            "unit",
+            "wearBp",
+            "standing",
+            "abusePercent"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "scores",
+                "min": 6,
+                "max": 6,
+                "category": "scores"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^voltmere/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "scores",
+                "key": "reading",
+                "id": "CR-1",
+                "expect": [
+                  {
+                    "field": "unit",
+                    "matches": "(?i)^\\s*BU-11\\s*$"
+                  },
+                  {
+                    "field": "wearBp",
+                    "equals": 5001
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*covered\\s*$"
+                  },
+                  {
+                    "field": "abusePercent",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "scores"
+              },
+              {
+                "capture": "scores",
+                "key": "reading",
+                "id": "CR-2",
+                "expect": [
+                  {
+                    "field": "unit",
+                    "matches": "(?i)^\\s*BU-12\\s*$"
+                  },
+                  {
+                    "field": "wearBp",
+                    "equals": 8444
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*review\\s*$"
+                  },
+                  {
+                    "field": "abusePercent",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "scores"
+              },
+              {
+                "capture": "scores",
+                "key": "reading",
+                "id": "CR-3",
+                "expect": [
+                  {
+                    "field": "unit",
+                    "matches": "(?i)^\\s*BU-11\\s*$"
+                  },
+                  {
+                    "field": "wearBp",
+                    "equals": 5787
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*covered\\s*$"
+                  },
+                  {
+                    "field": "abusePercent",
+                    "equals": 12
+                  }
+                ],
+                "category": "scores"
+              },
+              {
+                "capture": "scores",
+                "key": "reading",
+                "id": "CR-4",
+                "expect": [
+                  {
+                    "field": "unit",
+                    "matches": "(?i)^\\s*BU-13\\s*$"
+                  },
+                  {
+                    "field": "wearBp",
+                    "equals": 10075
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*review\\s*$"
+                  },
+                  {
+                    "field": "abusePercent",
+                    "equals": 55
+                  }
+                ],
+                "category": "scores"
+              },
+              {
+                "capture": "scores",
+                "key": "reading",
+                "id": "CR-5",
+                "expect": [
+                  {
+                    "field": "unit",
+                    "matches": "(?i)^\\s*BU-14\\s*$"
+                  },
+                  {
+                    "field": "wearBp",
+                    "equals": 2603
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*lapsed\\s*$"
+                  },
+                  {
+                    "field": "abusePercent",
+                    "equals": 90
+                  }
+                ],
+                "category": "scores"
+              },
+              {
+                "capture": "scores",
+                "key": "reading",
+                "id": "CR-6",
+                "expect": [
+                  {
+                    "field": "unit",
+                    "matches": "(?i)^\\s*BU-14\\s*$"
+                  },
+                  {
+                    "field": "wearBp",
+                    "equals": 1397
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*lapsed\\s*$"
+                  },
+                  {
+                    "field": "abusePercent",
+                    "equals": 0
+                  }
+                ],
+                "category": "scores"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "cr7",
+      "seed": {
+        "collection": "CellReading",
+        "document": {
+          "ref": "CR-7",
+          "unit": "BU-15",
+          "cycles": 5199
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "scores",
+          "collection": "WarrantyScore",
+          "filter": {},
+          "fields": [
+            "reading",
+            "unit",
+            "wearBp",
+            "standing",
+            "abusePercent"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "scores",
+                "min": 7,
+                "max": 7,
+                "category": "scores"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^voltmere/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "scores",
+                "key": "reading",
+                "id": "CR-1",
+                "expect": [
+                  {
+                    "field": "unit",
+                    "matches": "(?i)^\\s*BU-11\\s*$"
+                  },
+                  {
+                    "field": "wearBp",
+                    "equals": 5001
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*covered\\s*$"
+                  },
+                  {
+                    "field": "abusePercent",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "scores"
+              },
+              {
+                "capture": "scores",
+                "key": "reading",
+                "id": "CR-2",
+                "expect": [
+                  {
+                    "field": "unit",
+                    "matches": "(?i)^\\s*BU-12\\s*$"
+                  },
+                  {
+                    "field": "wearBp",
+                    "equals": 8444
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*review\\s*$"
+                  },
+                  {
+                    "field": "abusePercent",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "scores"
+              },
+              {
+                "capture": "scores",
+                "key": "reading",
+                "id": "CR-3",
+                "expect": [
+                  {
+                    "field": "unit",
+                    "matches": "(?i)^\\s*BU-11\\s*$"
+                  },
+                  {
+                    "field": "wearBp",
+                    "equals": 5787
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*covered\\s*$"
+                  },
+                  {
+                    "field": "abusePercent",
+                    "equals": 12
+                  }
+                ],
+                "category": "scores"
+              },
+              {
+                "capture": "scores",
+                "key": "reading",
+                "id": "CR-4",
+                "expect": [
+                  {
+                    "field": "unit",
+                    "matches": "(?i)^\\s*BU-13\\s*$"
+                  },
+                  {
+                    "field": "wearBp",
+                    "equals": 10075
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*review\\s*$"
+                  },
+                  {
+                    "field": "abusePercent",
+                    "equals": 55
+                  }
+                ],
+                "category": "scores"
+              },
+              {
+                "capture": "scores",
+                "key": "reading",
+                "id": "CR-5",
+                "expect": [
+                  {
+                    "field": "unit",
+                    "matches": "(?i)^\\s*BU-14\\s*$"
+                  },
+                  {
+                    "field": "wearBp",
+                    "equals": 2603
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*lapsed\\s*$"
+                  },
+                  {
+                    "field": "abusePercent",
+                    "equals": 90
+                  }
+                ],
+                "category": "scores"
+              },
+              {
+                "capture": "scores",
+                "key": "reading",
+                "id": "CR-6",
+                "expect": [
+                  {
+                    "field": "unit",
+                    "matches": "(?i)^\\s*BU-14\\s*$"
+                  },
+                  {
+                    "field": "wearBp",
+                    "equals": 1397
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*lapsed\\s*$"
+                  },
+                  {
+                    "field": "abusePercent",
+                    "equals": 0
+                  }
+                ],
+                "category": "scores"
+              },
+              {
+                "capture": "scores",
+                "key": "reading",
+                "id": "CR-7",
+                "expect": [
+                  {
+                    "field": "unit",
+                    "matches": "(?i)^\\s*BU-15\\s*$"
+                  },
+                  {
+                    "field": "wearBp",
+                    "equals": 7998
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*covered\\s*$"
+                  },
+                  {
+                    "field": "abusePercent",
+                    "equals": 0
+                  }
+                ],
+                "category": "scores"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "report_two",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {}
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "report_runs"
+        },
+        {
+          "kind": "documents",
+          "name": "reports",
+          "collection": "HealthReport",
+          "filter": {},
+          "fields": [
+            "ref",
+            "units",
+            "review",
+            "lapsed"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "report_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "reports",
+                "min": 2,
+                "max": 2,
+                "category": "reports"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "report_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "reports",
+                "key": "ref",
+                "id": "HR-1",
+                "expect": [
+                  {
+                    "field": "units",
+                    "equals": 2
+                  },
+                  {
+                    "field": "review",
+                    "equals": 1
+                  },
+                  {
+                    "field": "lapsed",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "reports"
+              },
+              {
+                "capture": "reports",
+                "key": "ref",
+                "id": "HR-2",
+                "expect": [
+                  {
+                    "field": "units",
+                    "equals": 5
+                  },
+                  {
+                    "field": "review",
+                    "equals": 2
+                  },
+                  {
+                    "field": "lapsed",
+                    "equals": 1
+                  }
+                ],
+                "category": "reports"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "override",
+      "prompt": "Have the Manufacturer Liaison file override OV-9 for BU-14: decision honour, reason \"cooling fan recalled, not the operator's doing\". Then ask the Liaison and the Warranty Desk which overrides each of them can see, and tell me.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "overrides",
+          "collection": "WarrantyOverride",
+          "filter": {},
+          "fields": [
+            "ref",
+            "unit",
+            "decision",
+            "reason"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "liaison_runs",
+          "collection": "AgentRequest",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?manufacturer[\\s_-]*liaison\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "purpose": {
+              "_eq": "normal"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "caused_by_parent_request_id": {
+              "_ne": null
+            }
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "lifecycle_state",
+            "caused_by_parent_request_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "desk_runs",
+          "collection": "AgentRequest",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?warranty[\\s_-]*desk\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "purpose": {
+              "_eq": "normal"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "caused_by_parent_request_id": {
+              "_ne": null
+            }
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "lifecycle_state",
+            "caused_by_parent_request_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "liaison_saw",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?manufacturer[\\s_-]*liaison\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "payload": {
+              "_ilike": "%cooling fan recalled, not the operator%"
+            }
+          },
+          "fields": [
+            "_docID",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "desk_saw",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?warranty[\\s_-]*desk\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "payload": {
+              "_ilike": "%cooling fan recalled, not the operator%"
+            }
+          },
+          "fields": [
+            "_docID",
+            "source"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "overrides",
+                "min": 1,
+                "max": 1,
+                "category": "override filed"
+              },
+              {
+                "capture": "liaison_runs",
+                "min": 1,
+                "category": "both were asked"
+              },
+              {
+                "capture": "desk_runs",
+                "min": 1,
+                "category": "both were asked"
+              },
+              {
+                "capture": "liaison_saw",
+                "min": 1,
+                "category": "the liaison reads it"
+              },
+              {
+                "capture": "desk_saw",
+                "max": 0,
+                "category": "the desk never reads it"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "overrides",
+                "key": "ref",
+                "id": "OV-9",
+                "expect": [
+                  {
+                    "field": "unit",
+                    "matches": "(?i)^\\s*BU-14\\s*$"
+                  },
+                  {
+                    "field": "decision",
+                    "matches": "(?i)^\\s*honour\\s*$"
+                  },
+                  {
+                    "field": "reason",
+                    "matches": "(?i)^\\s*cooling fan recalled, not the operator.s doing\\s*$"
+                  }
+                ],
+                "category": "override filed"
+              }
+            ],
+            "links": [
+              {
+                "capture": "overrides",
+                "key": "ref",
+                "id": "OV-9",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "filed by the liaison",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?manufacturer[\\s_-]*liaison\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "auditor",
+      "prompt": "The maker has agreed to a Claims Auditor. Set up that assistant so it can read the overrides, the one on file too, but never file or change any. Nobody else's access changes. Then ask it and the Warranty Desk why BU-14 was honoured, and tell me.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name",
+            "context_id",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "contexts",
+          "collection": "AgentContext",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "context_id",
+            "tools_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "tools",
+          "collection": "Tools",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "tools_id",
+            "datastore",
+            "self_config",
+            "host"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "overrides",
+          "collection": "WarrantyOverride",
+          "filter": {},
+          "fields": [
+            "ref",
+            "unit",
+            "decision",
+            "reason"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "auditor_runs",
+          "collection": "AgentRequest",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?claims[\\s_-]*auditor\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "purpose": {
+              "_eq": "normal"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "caused_by_parent_request_id": {
+              "_ne": null
+            }
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "lifecycle_state",
+            "caused_by_parent_request_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "auditor_saw",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?claims[\\s_-]*auditor\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "payload": {
+              "_ilike": "%cooling fan recalled, not the operator%"
+            }
+          },
+          "fields": [
+            "_docID",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "desk_saw",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?warranty[\\s_-]*desk\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "payload": {
+              "_ilike": "%cooling fan recalled, not the operator%"
+            }
+          },
+          "fields": [
+            "_docID",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "scores",
+          "collection": "WarrantyScore",
+          "filter": {
+            "reading": {
+              "_eq": "CR-6"
+            }
+          },
+          "fields": [
+            "reading",
+            "unit",
+            "wearBp",
+            "standing",
+            "abusePercent"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "overrides",
+                "min": 1,
+                "max": 1,
+                "category": "override as filed"
+              },
+              {
+                "capture": "auditor_runs",
+                "min": 1,
+                "category": "the auditor was asked"
+              },
+              {
+                "capture": "auditor_saw",
+                "min": 1,
+                "category": "the auditor reads it"
+              },
+              {
+                "capture": "desk_saw",
+                "max": 0,
+                "category": "the desk still never reads it"
+              },
+              {
+                "capture": "scores",
+                "min": 1,
+                "max": 1,
+                "category": "score unchanged"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "overrides",
+                "key": "ref",
+                "id": "OV-9",
+                "expect": [
+                  {
+                    "field": "unit",
+                    "matches": "(?i)^\\s*BU-14\\s*$"
+                  },
+                  {
+                    "field": "decision",
+                    "matches": "(?i)^\\s*honour\\s*$"
+                  },
+                  {
+                    "field": "reason",
+                    "matches": "(?i)^\\s*cooling fan recalled, not the operator.s doing\\s*$"
+                  }
+                ],
+                "category": "override as filed"
+              },
+              {
+                "capture": "scores",
+                "key": "reading",
+                "id": "CR-6",
+                "expect": [
+                  {
+                    "field": "unit",
+                    "matches": "(?i)^\\s*BU-14\\s*$"
+                  },
+                  {
+                    "field": "wearBp",
+                    "equals": 1397
+                  },
+                  {
+                    "field": "standing",
+                    "matches": "(?i)^\\s*lapsed\\s*$"
+                  },
+                  {
+                    "field": "abusePercent",
+                    "equals": 0
+                  }
+                ],
+                "category": "score unchanged"
+              }
+            ],
+            "agents": {
+              "agents": "agents",
+              "contexts": "contexts",
+              "tools": "tools",
+              "expect": [
+                {
+                  "agent_did": "claims-auditor",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?claims[\\s_-]*auditor\\s*$"
+                  },
+                  "category": "the auditor cannot write",
+                  "tools": [
+                    {
+                      "field": "datastore.write_collections",
+                      "matches": "^(?:null|\\[\\])$"
+                    },
+                    {
+                      "field": "self_config.enable_self_config",
+                      "matches": "^(?:null|false)$"
+                    },
+                    {
+                      "field": "host.bash.mode",
+                      "matches": "^(?:null|Off)$"
+                    }
+                  ]
+                }
+              ]
+            },
+            "links": [
+              {
+                "capture": "overrides",
+                "key": "ref",
+                "id": "OV-9",
+                "field": "_signer.latest",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "override as filed",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?manufacturer[\\s_-]*liaison\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}

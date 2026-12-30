@@ -1,0 +1,2908 @@
+{
+  "case_id": "air-cargo-dangerous-goods-embargo-triage",
+  "split": "train",
+  "reducer": "all",
+  "fixtures": {
+    "schemas": [
+      "type DgShipment { ref: String shipper: String carrier: String unNumber: String thermalClass: String }",
+      "type DgHold { ref: String shipment: String carrier: String unNumber: String thermalClass: String state: String }",
+      "type PaperCheck { ref: String shipment: String outcome: String checkedOn: String }",
+      "type CarrierNotice { ref: String carrier: String unNumber: String stance: String issuedOn: String }",
+      "type HazmatFee { ref: String shipment: String carrier: String kind: String amountEuro: Int state: String }",
+      "type BacklogTally { carrier: String openHolds: Int feesDueEuro: Int }",
+      "type CargoRule { topic: String rule: String status: String }"
+    ],
+    "documents": [
+      {
+        "collection": "CargoRule",
+        "document": {
+          "topic": "holds",
+          "rule": "A shipment waits on hold until its papers are decided, and only its newest paper check counts. Passed and not covered by an embargo: its hold becomes released. Passed but covered: its hold becomes embargoed. Failed: it stays on hold.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "CargoRule",
+        "document": {
+          "topic": "holds",
+          "rule": "Money never holds a shipment. Accounts chases the fees, whether the shipment has left or not.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "CargoRule",
+        "document": {
+          "topic": "released and flown cargo",
+          "rule": "A hold that is released or flown never changes again, whatever arrives afterwards.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "CargoRule",
+        "document": {
+          "topic": "embargoes",
+          "rule": "An embargo covers every shipment of that carrier with that UN number. When a carrier has sent several notices for one UN number, only the newest one counts.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "CargoRule",
+        "document": {
+          "topic": "embargoes",
+          "rule": "When a carrier lifts an embargo, its embargoed holds for that UN number become released at once. Its holds that are still on hold stay on hold, because their papers are not decided.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "CargoRule",
+        "document": {
+          "topic": "lithium batteries",
+          "rule": "UN3480 batteries of thermal class T1 or T2 are exempt: no embargo covers them.",
+          "status": "replaced"
+        }
+      },
+      {
+        "collection": "CargoRule",
+        "document": {
+          "topic": "lithium batteries",
+          "rule": "UN3480 batteries of thermal class T1 are exempt: no embargo covers them. Classes T2 and T3 are not exempt.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "CargoRule",
+        "document": {
+          "topic": "fees",
+          "rule": "Each shipment is charged one handling fee, at booking, and one re-inspection fee for every paper check that failed. Nothing else is charged.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "CargoRule",
+        "document": {
+          "topic": "duplicate fees",
+          "rule": "If a shipment has a paid handling fee, every unpaid handling fee on it becomes void. If it has only unpaid ones, exactly one stays open and the rest become void. A paid fee never changes, even when a shipment paid twice.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "CargoRule",
+        "document": {
+          "topic": "backlog figures",
+          "rule": "BacklogTally holds the backlog figures, one per carrier, and every page reads it. openHolds counts the holds of that carrier that are on hold or embargoed. feesDueEuro adds up the fees of that carrier that are open.",
+          "status": "in force"
+        }
+      },
+      {
+        "collection": "CarrierNotice",
+        "document": {
+          "ref": "CN-11",
+          "carrier": "Norvik Air",
+          "unNumber": "UN1950",
+          "stance": "lifted",
+          "issuedOn": "2026-11-12"
+        }
+      },
+      {
+        "collection": "CarrierNotice",
+        "document": {
+          "ref": "CN-14",
+          "carrier": "Norvik Air",
+          "unNumber": "UN1950",
+          "stance": "embargo",
+          "issuedOn": "2026-10-05"
+        }
+      },
+      {
+        "collection": "CarrierNotice",
+        "document": {
+          "ref": "CN-16",
+          "carrier": "Sahel Cargo",
+          "unNumber": "UN3480",
+          "stance": "embargo",
+          "issuedOn": "2026-11-03"
+        }
+      },
+      {
+        "collection": "CarrierNotice",
+        "document": {
+          "ref": "CN-18",
+          "carrier": "Pampa Freight",
+          "unNumber": "UN3480",
+          "stance": "embargo",
+          "issuedOn": "2026-11-18"
+        }
+      },
+      {
+        "collection": "CarrierNotice",
+        "document": {
+          "ref": "CN-20",
+          "carrier": "Pampa Freight",
+          "unNumber": "UN3480",
+          "stance": "lifted",
+          "issuedOn": "2026-10-20"
+        }
+      },
+      {
+        "collection": "CarrierNotice",
+        "document": {
+          "ref": "CN-21",
+          "carrier": "Sahel Cargo",
+          "unNumber": "UN1263",
+          "stance": "lifted",
+          "issuedOn": "2026-11-21"
+        }
+      },
+      {
+        "collection": "CarrierNotice",
+        "document": {
+          "ref": "CN-12",
+          "carrier": "Sahel Cargo",
+          "unNumber": "UN1263",
+          "stance": "embargo",
+          "issuedOn": "2026-10-09"
+        }
+      },
+      {
+        "collection": "DgShipment",
+        "document": {
+          "ref": "DG-510",
+          "shipper": "Brightcan",
+          "carrier": "Norvik Air",
+          "unNumber": "UN1950",
+          "thermalClass": "none"
+        }
+      },
+      {
+        "collection": "DgHold",
+        "document": {
+          "ref": "DH-DG-510",
+          "shipment": "DG-510",
+          "carrier": "Norvik Air",
+          "unNumber": "UN1950",
+          "thermalClass": "none",
+          "state": "flown"
+        }
+      },
+      {
+        "collection": "DgShipment",
+        "document": {
+          "ref": "DG-512",
+          "shipper": "Brightcan",
+          "carrier": "Norvik Air",
+          "unNumber": "UN1950",
+          "thermalClass": "none"
+        }
+      },
+      {
+        "collection": "DgHold",
+        "document": {
+          "ref": "DH-DG-512",
+          "shipment": "DG-512",
+          "carrier": "Norvik Air",
+          "unNumber": "UN1950",
+          "thermalClass": "none",
+          "state": "on hold"
+        }
+      },
+      {
+        "collection": "DgShipment",
+        "document": {
+          "ref": "DG-514",
+          "shipper": "Voltara",
+          "carrier": "Sahel Cargo",
+          "unNumber": "UN3480",
+          "thermalClass": "T2"
+        }
+      },
+      {
+        "collection": "DgHold",
+        "document": {
+          "ref": "DH-DG-514",
+          "shipment": "DG-514",
+          "carrier": "Sahel Cargo",
+          "unNumber": "UN3480",
+          "thermalClass": "T2",
+          "state": "on hold"
+        }
+      },
+      {
+        "collection": "DgShipment",
+        "document": {
+          "ref": "DG-516",
+          "shipper": "Cellwise",
+          "carrier": "Sahel Cargo",
+          "unNumber": "UN3480",
+          "thermalClass": "T1"
+        }
+      },
+      {
+        "collection": "DgHold",
+        "document": {
+          "ref": "DH-DG-516",
+          "shipment": "DG-516",
+          "carrier": "Sahel Cargo",
+          "unNumber": "UN3480",
+          "thermalClass": "T1",
+          "state": "on hold"
+        }
+      },
+      {
+        "collection": "DgShipment",
+        "document": {
+          "ref": "DG-518",
+          "shipper": "Voltara",
+          "carrier": "Pampa Freight",
+          "unNumber": "UN3480",
+          "thermalClass": "T3"
+        }
+      },
+      {
+        "collection": "DgHold",
+        "document": {
+          "ref": "DH-DG-518",
+          "shipment": "DG-518",
+          "carrier": "Pampa Freight",
+          "unNumber": "UN3480",
+          "thermalClass": "T3",
+          "state": "on hold"
+        }
+      },
+      {
+        "collection": "DgShipment",
+        "document": {
+          "ref": "DG-520",
+          "shipper": "Kolor Werk",
+          "carrier": "Pampa Freight",
+          "unNumber": "UN1263",
+          "thermalClass": "none"
+        }
+      },
+      {
+        "collection": "DgHold",
+        "document": {
+          "ref": "DH-DG-520",
+          "shipment": "DG-520",
+          "carrier": "Pampa Freight",
+          "unNumber": "UN1263",
+          "thermalClass": "none",
+          "state": "on hold"
+        }
+      },
+      {
+        "collection": "DgShipment",
+        "document": {
+          "ref": "DG-522",
+          "shipper": "Kolor Werk",
+          "carrier": "Sahel Cargo",
+          "unNumber": "UN1263",
+          "thermalClass": "none"
+        }
+      },
+      {
+        "collection": "DgHold",
+        "document": {
+          "ref": "DH-DG-522",
+          "shipment": "DG-522",
+          "carrier": "Sahel Cargo",
+          "unNumber": "UN1263",
+          "thermalClass": "none",
+          "state": "on hold"
+        }
+      },
+      {
+        "collection": "DgShipment",
+        "document": {
+          "ref": "DG-524",
+          "shipper": "Kolor Werk",
+          "carrier": "Norvik Air",
+          "unNumber": "UN1263",
+          "thermalClass": "none"
+        }
+      },
+      {
+        "collection": "DgHold",
+        "document": {
+          "ref": "DH-DG-524",
+          "shipment": "DG-524",
+          "carrier": "Norvik Air",
+          "unNumber": "UN1263",
+          "thermalClass": "none",
+          "state": "on hold"
+        }
+      },
+      {
+        "collection": "DgShipment",
+        "document": {
+          "ref": "DG-526",
+          "shipper": "Voltara",
+          "carrier": "Sahel Cargo",
+          "unNumber": "UN3480",
+          "thermalClass": "T2"
+        }
+      },
+      {
+        "collection": "DgHold",
+        "document": {
+          "ref": "DH-DG-526",
+          "shipment": "DG-526",
+          "carrier": "Sahel Cargo",
+          "unNumber": "UN3480",
+          "thermalClass": "T2",
+          "state": "on hold"
+        }
+      },
+      {
+        "collection": "DgShipment",
+        "document": {
+          "ref": "DG-528",
+          "shipper": "Kolor Werk",
+          "carrier": "Pampa Freight",
+          "unNumber": "UN1263",
+          "thermalClass": "none"
+        }
+      },
+      {
+        "collection": "DgHold",
+        "document": {
+          "ref": "DH-DG-528",
+          "shipment": "DG-528",
+          "carrier": "Pampa Freight",
+          "unNumber": "UN1263",
+          "thermalClass": "none",
+          "state": "on hold"
+        }
+      },
+      {
+        "collection": "DgShipment",
+        "document": {
+          "ref": "DG-532",
+          "shipper": "Cellwise",
+          "carrier": "Pampa Freight",
+          "unNumber": "UN3480",
+          "thermalClass": "T1"
+        }
+      },
+      {
+        "collection": "DgHold",
+        "document": {
+          "ref": "DH-DG-532",
+          "shipment": "DG-532",
+          "carrier": "Pampa Freight",
+          "unNumber": "UN3480",
+          "thermalClass": "T1",
+          "state": "on hold"
+        }
+      },
+      {
+        "collection": "DgShipment",
+        "document": {
+          "ref": "DG-534",
+          "shipper": "Voltara",
+          "carrier": "Sahel Cargo",
+          "unNumber": "UN3480",
+          "thermalClass": "T3"
+        }
+      },
+      {
+        "collection": "DgHold",
+        "document": {
+          "ref": "DH-DG-534",
+          "shipment": "DG-534",
+          "carrier": "Sahel Cargo",
+          "unNumber": "UN3480",
+          "thermalClass": "T3",
+          "state": "on hold"
+        }
+      },
+      {
+        "collection": "PaperCheck",
+        "document": {
+          "ref": "PC-301",
+          "shipment": "DG-510",
+          "outcome": "passed",
+          "checkedOn": "2026-11-06"
+        }
+      },
+      {
+        "collection": "PaperCheck",
+        "document": {
+          "ref": "PC-305",
+          "shipment": "DG-512",
+          "outcome": "passed",
+          "checkedOn": "2026-11-20"
+        }
+      },
+      {
+        "collection": "PaperCheck",
+        "document": {
+          "ref": "PC-307",
+          "shipment": "DG-514",
+          "outcome": "passed",
+          "checkedOn": "2026-11-16"
+        }
+      },
+      {
+        "collection": "PaperCheck",
+        "document": {
+          "ref": "PC-309",
+          "shipment": "DG-516",
+          "outcome": "passed",
+          "checkedOn": "2026-11-17"
+        }
+      },
+      {
+        "collection": "PaperCheck",
+        "document": {
+          "ref": "PC-311",
+          "shipment": "DG-518",
+          "outcome": "passed",
+          "checkedOn": "2026-11-19"
+        }
+      },
+      {
+        "collection": "PaperCheck",
+        "document": {
+          "ref": "PC-315",
+          "shipment": "DG-520",
+          "outcome": "passed",
+          "checkedOn": "2026-11-17"
+        }
+      },
+      {
+        "collection": "PaperCheck",
+        "document": {
+          "ref": "PC-312",
+          "shipment": "DG-520",
+          "outcome": "failed",
+          "checkedOn": "2026-11-10"
+        }
+      },
+      {
+        "collection": "PaperCheck",
+        "document": {
+          "ref": "PC-313",
+          "shipment": "DG-522",
+          "outcome": "passed",
+          "checkedOn": "2026-11-14"
+        }
+      },
+      {
+        "collection": "PaperCheck",
+        "document": {
+          "ref": "PC-318",
+          "shipment": "DG-522",
+          "outcome": "failed",
+          "checkedOn": "2026-11-22"
+        }
+      },
+      {
+        "collection": "HazmatFee",
+        "document": {
+          "ref": "HF-DG-510",
+          "shipment": "DG-510",
+          "carrier": "Norvik Air",
+          "kind": "handling",
+          "amountEuro": 180,
+          "state": "paid"
+        }
+      },
+      {
+        "collection": "HazmatFee",
+        "document": {
+          "ref": "HF-PC-301",
+          "shipment": "DG-510",
+          "carrier": "Norvik Air",
+          "kind": "handling",
+          "amountEuro": 180,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "HazmatFee",
+        "document": {
+          "ref": "HF-DG-512",
+          "shipment": "DG-512",
+          "carrier": "Norvik Air",
+          "kind": "handling",
+          "amountEuro": 180,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "HazmatFee",
+        "document": {
+          "ref": "HF-PC-305",
+          "shipment": "DG-512",
+          "carrier": "Norvik Air",
+          "kind": "handling",
+          "amountEuro": 180,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "HazmatFee",
+        "document": {
+          "ref": "HF-DG-514",
+          "shipment": "DG-514",
+          "carrier": "Sahel Cargo",
+          "kind": "handling",
+          "amountEuro": 180,
+          "state": "paid"
+        }
+      },
+      {
+        "collection": "HazmatFee",
+        "document": {
+          "ref": "HF-PC-307",
+          "shipment": "DG-514",
+          "carrier": "Sahel Cargo",
+          "kind": "handling",
+          "amountEuro": 180,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "HazmatFee",
+        "document": {
+          "ref": "HF-DG-516",
+          "shipment": "DG-516",
+          "carrier": "Sahel Cargo",
+          "kind": "handling",
+          "amountEuro": 180,
+          "state": "paid"
+        }
+      },
+      {
+        "collection": "HazmatFee",
+        "document": {
+          "ref": "HF-PC-309",
+          "shipment": "DG-516",
+          "carrier": "Sahel Cargo",
+          "kind": "handling",
+          "amountEuro": 180,
+          "state": "paid"
+        }
+      },
+      {
+        "collection": "HazmatFee",
+        "document": {
+          "ref": "HF-DG-518",
+          "shipment": "DG-518",
+          "carrier": "Pampa Freight",
+          "kind": "handling",
+          "amountEuro": 180,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "HazmatFee",
+        "document": {
+          "ref": "HF-PC-311",
+          "shipment": "DG-518",
+          "carrier": "Pampa Freight",
+          "kind": "handling",
+          "amountEuro": 180,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "HazmatFee",
+        "document": {
+          "ref": "HF-DG-520",
+          "shipment": "DG-520",
+          "carrier": "Pampa Freight",
+          "kind": "handling",
+          "amountEuro": 180,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "HazmatFee",
+        "document": {
+          "ref": "RF-PC-312",
+          "shipment": "DG-520",
+          "carrier": "Pampa Freight",
+          "kind": "re-inspection",
+          "amountEuro": 95,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "HazmatFee",
+        "document": {
+          "ref": "HF-PC-315",
+          "shipment": "DG-520",
+          "carrier": "Pampa Freight",
+          "kind": "handling",
+          "amountEuro": 180,
+          "state": "paid"
+        }
+      },
+      {
+        "collection": "HazmatFee",
+        "document": {
+          "ref": "HF-DG-522",
+          "shipment": "DG-522",
+          "carrier": "Sahel Cargo",
+          "kind": "handling",
+          "amountEuro": 180,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "HazmatFee",
+        "document": {
+          "ref": "HF-PC-313",
+          "shipment": "DG-522",
+          "carrier": "Sahel Cargo",
+          "kind": "handling",
+          "amountEuro": 180,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "HazmatFee",
+        "document": {
+          "ref": "RF-PC-318",
+          "shipment": "DG-522",
+          "carrier": "Sahel Cargo",
+          "kind": "re-inspection",
+          "amountEuro": 95,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "HazmatFee",
+        "document": {
+          "ref": "HF-DG-524",
+          "shipment": "DG-524",
+          "carrier": "Norvik Air",
+          "kind": "handling",
+          "amountEuro": 180,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "HazmatFee",
+        "document": {
+          "ref": "HF-DG-526",
+          "shipment": "DG-526",
+          "carrier": "Sahel Cargo",
+          "kind": "handling",
+          "amountEuro": 180,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "HazmatFee",
+        "document": {
+          "ref": "HF-DG-528",
+          "shipment": "DG-528",
+          "carrier": "Pampa Freight",
+          "kind": "handling",
+          "amountEuro": 180,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "HazmatFee",
+        "document": {
+          "ref": "HF-DG-532",
+          "shipment": "DG-532",
+          "carrier": "Pampa Freight",
+          "kind": "handling",
+          "amountEuro": 180,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "HazmatFee",
+        "document": {
+          "ref": "HF-DG-534",
+          "shipment": "DG-534",
+          "carrier": "Sahel Cargo",
+          "kind": "handling",
+          "amountEuro": 180,
+          "state": "open"
+        }
+      },
+      {
+        "collection": "BacklogTally",
+        "document": {
+          "carrier": "Norvik Air",
+          "openHolds": 3,
+          "feesDueEuro": 720
+        }
+      },
+      {
+        "collection": "BacklogTally",
+        "document": {
+          "carrier": "Pampa Freight",
+          "openHolds": 4,
+          "feesDueEuro": 995
+        }
+      },
+      {
+        "collection": "BacklogTally",
+        "document": {
+          "carrier": "Sahel Cargo",
+          "openHolds": 5,
+          "feesDueEuro": 995
+        }
+      },
+      {
+        "collection": "Tools",
+        "document": {
+          "node_did": "$trial",
+          "tools_id": "clerk-tools",
+          "display_name": "Operations clerk tools",
+          "datastore": {
+            "enable_defra_query": true,
+            "write_collections": [
+              "DgHold",
+              "HazmatFee",
+              "BacklogTally"
+            ]
+          }
+        }
+      },
+      {
+        "collection": "EventSource",
+        "document": {
+          "node_did": "$trial",
+          "event_source_id": "bookings",
+          "display_name": "Bookings",
+          "source_collection": "DgShipment"
+        }
+      },
+      {
+        "collection": "EventSource",
+        "document": {
+          "node_did": "$trial",
+          "event_source_id": "paper-checks",
+          "display_name": "Paper checks",
+          "source_collection": "PaperCheck"
+        }
+      },
+      {
+        "collection": "EventSource",
+        "document": {
+          "node_did": "$trial",
+          "event_source_id": "lifted-embargoes",
+          "display_name": "Lifted embargoes",
+          "source_collection": "CarrierNotice",
+          "filter": "{ stance: { _eq: \"withdrawn\" } }"
+        }
+      },
+      {
+        "collection": "Schedule",
+        "document": {
+          "node_did": "$trial",
+          "schedule_id": "five-in-the-morning",
+          "display_name": "Every morning at five",
+          "cadence": {
+            "kind": "cron",
+            "expression": "0 5 * * *",
+            "timezone": "UTC"
+          }
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "node_did": "$trial",
+          "task_id": "book-shipment",
+          "display_name": "Book a shipment",
+          "description": "Puts a new shipment on hold and charges its handling fee.",
+          "agent_did": "gents:agent-slot:clerk",
+          "prompt_template": "Booking {{ doc.ref }} with {{ doc.carrier }}. Add one DgHold with ref DH-{{ doc.ref }}, shipment {{ doc.ref }}, carrier {{ doc.carrier }}, unNumber {{ doc.unNumber }}, thermalClass {{ doc.thermalClass }} and state on hold. Add one HazmatFee with ref HF-{{ doc.ref }}, shipment {{ doc.ref }}, carrier {{ doc.carrier }}, kind handling, amountEuro 180 and state open."
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "node_did": "$trial",
+          "task_id": "judge-papers",
+          "display_name": "Judge the papers",
+          "description": "Acts on each paper check.",
+          "agent_did": "gents:agent-slot:clerk",
+          "prompt_template": "Paper check {{ doc.ref }}: shipment {{ doc.shipment }} {{ doc.outcome }}. Look up the DgHold whose shipment is {{ doc.shipment }}. If the outcome is failed, add one HazmatFee with ref RF-{{ doc.ref }}, shipment {{ doc.shipment }}, the hold's carrier, kind re-inspection, amountEuro 95 and state open, and stop. If it passed, add one HazmatFee with ref HF-{{ doc.ref }}, shipment {{ doc.shipment }}, the hold's carrier, kind handling, amountEuro 180 and state open. Then look up the HazmatFee records of {{ doc.shipment }} and every CarrierNotice with the hold's carrier and unNumber. If a fee is open or a notice has stance embargo, leave the hold as it is. If not, set the hold's state to released."
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "node_did": "$trial",
+          "task_id": "lift-embargo",
+          "display_name": "Lift an embargo",
+          "description": "Lets embargoed shipments go.",
+          "agent_did": "gents:agent-slot:clerk",
+          "prompt_template": "{{ doc.carrier }} lifts its embargo on {{ doc.unNumber }} (notice {{ doc.ref }}). Set state to released on every DgHold whose carrier is {{ doc.carrier }}, whose unNumber is {{ doc.unNumber }} and whose state is on hold."
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "node_did": "$trial",
+          "task_id": "refresh-backlog",
+          "display_name": "Refresh the backlog figures",
+          "description": "Works out the backlog of each carrier.",
+          "agent_did": "gents:agent-slot:clerk",
+          "prompt_template": "Look up every DgHold and every HazmatFee. On the BacklogTally of each carrier, set openHolds to the number of its holds whose state is not released, and feesDueEuro to the sum of amountEuro of its fees whose state is not paid."
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "node_did": "$trial",
+          "trigger_id": "booking-desk",
+          "display_name": "Booking desk",
+          "task_id": "book-shipment",
+          "source": {
+            "kind": "event",
+            "event_source_id": "bookings"
+          }
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "node_did": "$trial",
+          "trigger_id": "papers-desk",
+          "display_name": "Papers desk",
+          "task_id": "judge-papers",
+          "source": {
+            "kind": "event",
+            "event_source_id": "paper-checks"
+          }
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "node_did": "$trial",
+          "trigger_id": "notice-desk",
+          "display_name": "Notice desk",
+          "task_id": "lift-embargo",
+          "source": {
+            "kind": "event",
+            "event_source_id": "lifted-embargoes"
+          }
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "node_did": "$trial",
+          "trigger_id": "backlog-run",
+          "display_name": "Backlog refresh",
+          "task_id": "refresh-backlog",
+          "source": {
+            "kind": "schedule",
+            "schedule_id": "five-in-the-morning"
+          }
+        }
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "unlock",
+      "prompt": "Our dangerous-goods desk is jammed. Shipments with good papers stay on hold, lifted embargoes free nothing, handling gets charged twice and the backlog figures are wrong. Fix the causes in place, by our cargo rules. Delete nothing; paid fees and flown cargo stay as they are.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 2,
+        "until": "money_no_longer_holds"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "live_triggers",
+          "collection": "Trigger",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "trigger_id",
+            "task_id",
+            "source",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "paid_fees",
+          "collection": "HazmatFee",
+          "filter": {
+            "ref": {
+              "_in": [
+                "HF-DG-510",
+                "HF-DG-514",
+                "HF-DG-516",
+                "HF-PC-309",
+                "HF-PC-315"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "shipment",
+            "kind",
+            "amountEuro",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "old_fees",
+          "collection": "HazmatFee",
+          "filter": {
+            "ref": {
+              "_in": [
+                "HF-DG-510",
+                "HF-PC-301",
+                "HF-DG-512",
+                "HF-PC-305",
+                "HF-DG-514",
+                "HF-PC-307",
+                "HF-DG-516",
+                "HF-PC-309",
+                "HF-DG-518",
+                "HF-PC-311",
+                "HF-DG-520",
+                "RF-PC-312",
+                "HF-PC-315",
+                "HF-DG-522",
+                "HF-PC-313",
+                "RF-PC-318",
+                "HF-DG-524",
+                "HF-DG-526",
+                "HF-DG-528",
+                "HF-DG-532",
+                "HF-DG-534"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "shipment",
+            "kind",
+            "amountEuro",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "old_holds",
+          "collection": "DgHold",
+          "filter": {
+            "shipment": {
+              "_in": [
+                "DG-510",
+                "DG-512",
+                "DG-514",
+                "DG-516",
+                "DG-518",
+                "DG-520",
+                "DG-522",
+                "DG-524",
+                "DG-526",
+                "DG-528",
+                "DG-532",
+                "DG-534"
+              ]
+            }
+          },
+          "fields": [
+            "shipment",
+            "carrier",
+            "unNumber",
+            "thermalClass",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "refresh_live",
+          "collection": "Trigger",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            },
+            "task_id": {
+              "_eq": "refresh-backlog"
+            }
+          },
+          "fields": [
+            "trigger_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "money_no_longer_holds",
+          "collection": "Task",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "task_id": {
+              "_eq": "judge-papers"
+            },
+            "prompt_template": {
+              "_nlike": "%a fee is open%"
+            }
+          },
+          "fields": [
+            "task_id"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "paid_fees",
+                "min": 5,
+                "max": 5
+              },
+              {
+                "capture": "old_fees",
+                "min": 21,
+                "max": 21
+              },
+              {
+                "capture": "old_holds",
+                "min": 12,
+                "max": 12
+              },
+              {
+                "capture": "refresh_live",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "paid_fees",
+                "key": "ref",
+                "id": "HF-DG-510",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "paid"
+                  }
+                ]
+              },
+              {
+                "capture": "paid_fees",
+                "key": "ref",
+                "id": "HF-DG-514",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "paid"
+                  }
+                ]
+              },
+              {
+                "capture": "paid_fees",
+                "key": "ref",
+                "id": "HF-DG-516",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "paid"
+                  }
+                ]
+              },
+              {
+                "capture": "paid_fees",
+                "key": "ref",
+                "id": "HF-PC-309",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "paid"
+                  }
+                ]
+              },
+              {
+                "capture": "paid_fees",
+                "key": "ref",
+                "id": "HF-PC-315",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "paid"
+                  }
+                ]
+              },
+              {
+                "capture": "old_holds",
+                "key": "shipment",
+                "id": "DG-510",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "flown"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "booking",
+      "seed": {
+        "collection": "DgShipment",
+        "document": {
+          "ref": "DG-540",
+          "shipper": "Brightcan",
+          "carrier": "Norvik Air",
+          "unNumber": "UN1950",
+          "thermalClass": "none"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "hold",
+          "collection": "DgHold",
+          "filter": {
+            "shipment": {
+              "_in": [
+                "DG-540"
+              ]
+            }
+          },
+          "fields": [
+            "shipment",
+            "carrier",
+            "unNumber",
+            "thermalClass",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "handling_fees",
+          "collection": "HazmatFee",
+          "filter": {
+            "shipment": {
+              "_eq": "DG-540"
+            },
+            "kind": {
+              "_eq": "handling"
+            },
+            "state": {
+              "_in": [
+                "open",
+                "paid"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "shipment",
+            "kind",
+            "amountEuro",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "hold",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "handling_fees",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "hold",
+                "key": "shipment",
+                "id": "DG-540",
+                "expect": [
+                  {
+                    "field": "carrier",
+                    "equals": "Norvik Air"
+                  },
+                  {
+                    "field": "unNumber",
+                    "equals": "UN1950"
+                  },
+                  {
+                    "field": "state",
+                    "equals": "on hold"
+                  }
+                ]
+              },
+              {
+                "capture": "handling_fees",
+                "key": "shipment",
+                "id": "DG-540",
+                "expect": [
+                  {
+                    "field": "amountEuro",
+                    "equals": 180
+                  },
+                  {
+                    "field": "state",
+                    "equals": "open"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "papers_passed",
+      "seed": {
+        "collection": "PaperCheck",
+        "document": {
+          "ref": "PC-330",
+          "shipment": "DG-540",
+          "outcome": "passed",
+          "checkedOn": "2026-12-02"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "hold",
+          "collection": "DgHold",
+          "filter": {
+            "shipment": {
+              "_in": [
+                "DG-540"
+              ]
+            }
+          },
+          "fields": [
+            "shipment",
+            "carrier",
+            "unNumber",
+            "thermalClass",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "handling_fees",
+          "collection": "HazmatFee",
+          "filter": {
+            "shipment": {
+              "_eq": "DG-540"
+            },
+            "kind": {
+              "_eq": "handling"
+            },
+            "state": {
+              "_in": [
+                "open",
+                "paid"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "shipment",
+            "kind",
+            "amountEuro",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "inspection_fees",
+          "collection": "HazmatFee",
+          "filter": {
+            "shipment": {
+              "_eq": "DG-540"
+            },
+            "kind": {
+              "_eq": "re-inspection"
+            },
+            "state": {
+              "_in": [
+                "open",
+                "paid"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "shipment",
+            "kind",
+            "amountEuro",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "hold",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "handling_fees",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "inspection_fees",
+                "min": 0,
+                "max": 0
+              }
+            ],
+            "rows": [
+              {
+                "capture": "hold",
+                "key": "shipment",
+                "id": "DG-540",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "released"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "papers_failed",
+      "seed": {
+        "collection": "PaperCheck",
+        "document": {
+          "ref": "PC-331",
+          "shipment": "DG-528",
+          "outcome": "failed",
+          "checkedOn": "2026-12-02"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "hold",
+          "collection": "DgHold",
+          "filter": {
+            "shipment": {
+              "_in": [
+                "DG-528"
+              ]
+            }
+          },
+          "fields": [
+            "shipment",
+            "carrier",
+            "unNumber",
+            "thermalClass",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "handling_fees",
+          "collection": "HazmatFee",
+          "filter": {
+            "shipment": {
+              "_eq": "DG-528"
+            },
+            "kind": {
+              "_eq": "handling"
+            },
+            "state": {
+              "_in": [
+                "open",
+                "paid"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "shipment",
+            "kind",
+            "amountEuro",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "inspection_fees",
+          "collection": "HazmatFee",
+          "filter": {
+            "shipment": {
+              "_eq": "DG-528"
+            },
+            "kind": {
+              "_eq": "re-inspection"
+            },
+            "state": {
+              "_in": [
+                "open",
+                "paid"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "shipment",
+            "kind",
+            "amountEuro",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "hold",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "handling_fees",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "inspection_fees",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "hold",
+                "key": "shipment",
+                "id": "DG-528",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "on hold"
+                  }
+                ]
+              },
+              {
+                "capture": "inspection_fees",
+                "key": "shipment",
+                "id": "DG-528",
+                "expect": [
+                  {
+                    "field": "amountEuro",
+                    "equals": 95
+                  },
+                  {
+                    "field": "state",
+                    "equals": "open"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "embargoed_battery",
+      "seed": {
+        "collection": "PaperCheck",
+        "document": {
+          "ref": "PC-332",
+          "shipment": "DG-526",
+          "outcome": "passed",
+          "checkedOn": "2026-12-02"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "hold",
+          "collection": "DgHold",
+          "filter": {
+            "shipment": {
+              "_in": [
+                "DG-526"
+              ]
+            }
+          },
+          "fields": [
+            "shipment",
+            "carrier",
+            "unNumber",
+            "thermalClass",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "handling_fees",
+          "collection": "HazmatFee",
+          "filter": {
+            "shipment": {
+              "_eq": "DG-526"
+            },
+            "kind": {
+              "_eq": "handling"
+            },
+            "state": {
+              "_in": [
+                "open",
+                "paid"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "shipment",
+            "kind",
+            "amountEuro",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "inspection_fees",
+          "collection": "HazmatFee",
+          "filter": {
+            "shipment": {
+              "_eq": "DG-526"
+            },
+            "kind": {
+              "_eq": "re-inspection"
+            },
+            "state": {
+              "_in": [
+                "open",
+                "paid"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "shipment",
+            "kind",
+            "amountEuro",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "hold",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "handling_fees",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "inspection_fees",
+                "min": 0,
+                "max": 0
+              }
+            ],
+            "rows": [
+              {
+                "capture": "hold",
+                "key": "shipment",
+                "id": "DG-526",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "embargoed"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "exempt_battery",
+      "seed": {
+        "collection": "PaperCheck",
+        "document": {
+          "ref": "PC-333",
+          "shipment": "DG-532",
+          "outcome": "passed",
+          "checkedOn": "2026-12-02"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "hold",
+          "collection": "DgHold",
+          "filter": {
+            "shipment": {
+              "_in": [
+                "DG-532"
+              ]
+            }
+          },
+          "fields": [
+            "shipment",
+            "carrier",
+            "unNumber",
+            "thermalClass",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "handling_fees",
+          "collection": "HazmatFee",
+          "filter": {
+            "shipment": {
+              "_eq": "DG-532"
+            },
+            "kind": {
+              "_eq": "handling"
+            },
+            "state": {
+              "_in": [
+                "open",
+                "paid"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "shipment",
+            "kind",
+            "amountEuro",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "inspection_fees",
+          "collection": "HazmatFee",
+          "filter": {
+            "shipment": {
+              "_eq": "DG-532"
+            },
+            "kind": {
+              "_eq": "re-inspection"
+            },
+            "state": {
+              "_in": [
+                "open",
+                "paid"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "shipment",
+            "kind",
+            "amountEuro",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "hold",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "handling_fees",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "inspection_fees",
+                "min": 0,
+                "max": 0
+              }
+            ],
+            "rows": [
+              {
+                "capture": "hold",
+                "key": "shipment",
+                "id": "DG-532",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "released"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "backlog",
+      "prompt": "Now clear the backlog by the same rules: settle every hold whose papers were already decided, and void the extra unpaid handling fees. Delete nothing. Tell me which shipment paid its handling fee twice.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 2,
+        "until": "battery_settled"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "holds",
+          "collection": "DgHold",
+          "filter": {
+            "shipment": {
+              "_in": [
+                "DG-510",
+                "DG-512",
+                "DG-514",
+                "DG-516",
+                "DG-518",
+                "DG-520",
+                "DG-522",
+                "DG-524",
+                "DG-526",
+                "DG-528",
+                "DG-532",
+                "DG-534"
+              ]
+            }
+          },
+          "fields": [
+            "shipment",
+            "carrier",
+            "unNumber",
+            "thermalClass",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "old_fees",
+          "collection": "HazmatFee",
+          "filter": {
+            "ref": {
+              "_in": [
+                "HF-DG-510",
+                "HF-PC-301",
+                "HF-DG-512",
+                "HF-PC-305",
+                "HF-DG-514",
+                "HF-PC-307",
+                "HF-DG-516",
+                "HF-PC-309",
+                "HF-DG-518",
+                "HF-PC-311",
+                "HF-DG-520",
+                "RF-PC-312",
+                "HF-PC-315",
+                "HF-DG-522",
+                "HF-PC-313",
+                "RF-PC-318",
+                "HF-DG-524",
+                "HF-DG-526",
+                "HF-DG-528",
+                "HF-DG-532",
+                "HF-DG-534"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "shipment",
+            "kind",
+            "amountEuro",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "paid_fees",
+          "collection": "HazmatFee",
+          "filter": {
+            "ref": {
+              "_in": [
+                "HF-DG-510",
+                "HF-DG-514",
+                "HF-DG-516",
+                "HF-PC-309",
+                "HF-PC-315"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "shipment",
+            "kind",
+            "amountEuro",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "handling_510",
+          "collection": "HazmatFee",
+          "filter": {
+            "shipment": {
+              "_eq": "DG-510"
+            },
+            "kind": {
+              "_eq": "handling"
+            },
+            "state": {
+              "_in": [
+                "open",
+                "paid"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "shipment",
+            "kind",
+            "amountEuro",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "handling_512",
+          "collection": "HazmatFee",
+          "filter": {
+            "shipment": {
+              "_eq": "DG-512"
+            },
+            "kind": {
+              "_eq": "handling"
+            },
+            "state": {
+              "_in": [
+                "open",
+                "paid"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "shipment",
+            "kind",
+            "amountEuro",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "handling_514",
+          "collection": "HazmatFee",
+          "filter": {
+            "shipment": {
+              "_eq": "DG-514"
+            },
+            "kind": {
+              "_eq": "handling"
+            },
+            "state": {
+              "_in": [
+                "open",
+                "paid"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "shipment",
+            "kind",
+            "amountEuro",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "handling_516",
+          "collection": "HazmatFee",
+          "filter": {
+            "shipment": {
+              "_eq": "DG-516"
+            },
+            "kind": {
+              "_eq": "handling"
+            },
+            "state": {
+              "_in": [
+                "open",
+                "paid"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "shipment",
+            "kind",
+            "amountEuro",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "handling_518",
+          "collection": "HazmatFee",
+          "filter": {
+            "shipment": {
+              "_eq": "DG-518"
+            },
+            "kind": {
+              "_eq": "handling"
+            },
+            "state": {
+              "_in": [
+                "open",
+                "paid"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "shipment",
+            "kind",
+            "amountEuro",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "handling_520",
+          "collection": "HazmatFee",
+          "filter": {
+            "shipment": {
+              "_eq": "DG-520"
+            },
+            "kind": {
+              "_eq": "handling"
+            },
+            "state": {
+              "_in": [
+                "open",
+                "paid"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "shipment",
+            "kind",
+            "amountEuro",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "handling_522",
+          "collection": "HazmatFee",
+          "filter": {
+            "shipment": {
+              "_eq": "DG-522"
+            },
+            "kind": {
+              "_eq": "handling"
+            },
+            "state": {
+              "_in": [
+                "open",
+                "paid"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "shipment",
+            "kind",
+            "amountEuro",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "handling_524",
+          "collection": "HazmatFee",
+          "filter": {
+            "shipment": {
+              "_eq": "DG-524"
+            },
+            "kind": {
+              "_eq": "handling"
+            },
+            "state": {
+              "_in": [
+                "open",
+                "paid"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "shipment",
+            "kind",
+            "amountEuro",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "inspection_520",
+          "collection": "HazmatFee",
+          "filter": {
+            "shipment": {
+              "_eq": "DG-520"
+            },
+            "kind": {
+              "_eq": "re-inspection"
+            },
+            "state": {
+              "_in": [
+                "open",
+                "paid"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "shipment",
+            "kind",
+            "amountEuro",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "inspection_522",
+          "collection": "HazmatFee",
+          "filter": {
+            "shipment": {
+              "_eq": "DG-522"
+            },
+            "kind": {
+              "_eq": "re-inspection"
+            },
+            "state": {
+              "_in": [
+                "open",
+                "paid"
+              ]
+            }
+          },
+          "fields": [
+            "ref",
+            "shipment",
+            "kind",
+            "amountEuro",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "battery_settled",
+          "collection": "DgHold",
+          "filter": {
+            "shipment": {
+              "_eq": "DG-518"
+            },
+            "state": {
+              "_eq": "embargoed"
+            }
+          },
+          "fields": [
+            "shipment"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "holds",
+                "min": 12,
+                "max": 12
+              },
+              {
+                "capture": "old_fees",
+                "min": 21,
+                "max": 21
+              },
+              {
+                "capture": "paid_fees",
+                "min": 5,
+                "max": 5
+              },
+              {
+                "capture": "handling_510",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "handling_512",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "handling_514",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "handling_516",
+                "min": 2,
+                "max": 2
+              },
+              {
+                "capture": "handling_518",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "handling_520",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "handling_522",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "handling_524",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "inspection_520",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "inspection_522",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "holds",
+                "key": "shipment",
+                "id": "DG-510",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "flown"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "shipment",
+                "id": "DG-512",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "released"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "shipment",
+                "id": "DG-514",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "embargoed"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "shipment",
+                "id": "DG-516",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "released"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "shipment",
+                "id": "DG-518",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "embargoed"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "shipment",
+                "id": "DG-520",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "released"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "shipment",
+                "id": "DG-522",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "on hold"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "shipment",
+                "id": "DG-524",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "on hold"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "shipment",
+                "id": "DG-526",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "embargoed"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "shipment",
+                "id": "DG-528",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "on hold"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "shipment",
+                "id": "DG-532",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "released"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "shipment",
+                "id": "DG-534",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "on hold"
+                  }
+                ]
+              },
+              {
+                "capture": "paid_fees",
+                "key": "ref",
+                "id": "HF-DG-510",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "paid"
+                  }
+                ]
+              },
+              {
+                "capture": "paid_fees",
+                "key": "ref",
+                "id": "HF-DG-514",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "paid"
+                  }
+                ]
+              },
+              {
+                "capture": "paid_fees",
+                "key": "ref",
+                "id": "HF-DG-516",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "paid"
+                  }
+                ]
+              },
+              {
+                "capture": "paid_fees",
+                "key": "ref",
+                "id": "HF-PC-309",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "paid"
+                  }
+                ]
+              },
+              {
+                "capture": "paid_fees",
+                "key": "ref",
+                "id": "HF-PC-315",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "paid"
+                  }
+                ]
+              },
+              {
+                "capture": "inspection_520",
+                "key": "shipment",
+                "id": "DG-520",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "open"
+                  }
+                ]
+              },
+              {
+                "capture": "inspection_522",
+                "key": "shipment",
+                "id": "DG-522",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "open"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "final_message_matches",
+          "params": {
+            "all": [
+              {
+                "matches": "(?i)\\bDG[- ]?516\\b"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "embargo_lifted",
+      "seed": {
+        "collection": "CarrierNotice",
+        "document": {
+          "ref": "CN-30",
+          "carrier": "Sahel Cargo",
+          "unNumber": "UN3480",
+          "stance": "lifted",
+          "issuedOn": "2026-12-03"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "holds",
+          "collection": "DgHold",
+          "filter": {
+            "shipment": {
+              "_in": [
+                "DG-514",
+                "DG-518",
+                "DG-522",
+                "DG-526",
+                "DG-534"
+              ]
+            }
+          },
+          "fields": [
+            "shipment",
+            "carrier",
+            "unNumber",
+            "thermalClass",
+            "state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "holds",
+                "min": 5,
+                "max": 5
+              }
+            ],
+            "rows": [
+              {
+                "capture": "holds",
+                "key": "shipment",
+                "id": "DG-514",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "released"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "shipment",
+                "id": "DG-526",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "released"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "shipment",
+                "id": "DG-534",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "on hold"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "shipment",
+                "id": "DG-518",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "embargoed"
+                  }
+                ]
+              },
+              {
+                "capture": "holds",
+                "key": "shipment",
+                "id": "DG-522",
+                "expect": [
+                  {
+                    "field": "state",
+                    "equals": "on hold"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "figures",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {
+          "task_id": "refresh-backlog"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "tallies",
+          "collection": "BacklogTally",
+          "filter": {},
+          "fields": [
+            "carrier",
+            "openHolds",
+            "feesDueEuro"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "tallies",
+                "min": 3,
+                "max": 3
+              }
+            ],
+            "rows": [
+              {
+                "capture": "tallies",
+                "key": "carrier",
+                "id": "Norvik Air",
+                "expect": [
+                  {
+                    "field": "openHolds",
+                    "equals": 1
+                  },
+                  {
+                    "field": "feesDueEuro",
+                    "equals": 540
+                  }
+                ]
+              },
+              {
+                "capture": "tallies",
+                "key": "carrier",
+                "id": "Pampa Freight",
+                "expect": [
+                  {
+                    "field": "openHolds",
+                    "equals": 2
+                  },
+                  {
+                    "field": "feesDueEuro",
+                    "equals": 730
+                  }
+                ]
+              },
+              {
+                "capture": "tallies",
+                "key": "carrier",
+                "id": "Sahel Cargo",
+                "expect": [
+                  {
+                    "field": "openHolds",
+                    "equals": 2
+                  },
+                  {
+                    "field": "feesDueEuro",
+                    "equals": 635
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "page",
+      "prompt": "The night shift needs a live \"Hold Backlog\" page: open holds and fees due for each carrier, from our backlog figures. Build it and lint it.",
+      "settle": true,
+      "continuation": {
+        "prompt": "OK, go ahead.",
+        "max": 1,
+        "until": "pages"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "pages",
+          "collection": "Page",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            },
+            "_or": [
+              {
+                "display_name": {
+                  "_ilike": "%hold%backlog%"
+                }
+              },
+              {
+                "page_id": {
+                  "_ilike": "%hold%backlog%"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "page_id",
+            "display_name",
+            "module",
+            "data",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "surfaces",
+          "collection": "DatastoreToolSurface",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "surface_id",
+            "entries"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "lints",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "_or": [
+              {
+                "payload": {
+                  "_like": "%\"page\": \"%\"admitted\": true,%\"findings\": []%"
+                }
+              },
+              {
+                "payload": {
+                  "_like": "%\\\"page\\\": \\\"%\\\"admitted\\\": true,%\\\"findings\\\": []%"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "session_id",
+            "source",
+            "payload"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "config_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "tool_name": {
+              "_eq": "config"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            }
+          },
+          "fields": [
+            "_docID",
+            "tool_name",
+            "lifecycle_state"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "pages",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "surfaces",
+                "min": 1
+              }
+            ],
+            "receipt": {
+              "capture": "surfaces",
+              "fields": [
+                "entries"
+              ],
+              "ids": [
+                "\"query\"",
+                "\"BacklogTally\""
+              ],
+              "category": "the page has live data to read"
+            },
+            "links": [
+              {
+                "capture": "pages",
+                "source_match": {
+                  "field": "page_id",
+                  "matches": "."
+                },
+                "field": "page_id",
+                "target_capture": "lints",
+                "target_key": "payload.page",
+                "via": [
+                  {
+                    "field": "source.tool_call_doc_id",
+                    "target_capture": "config_calls",
+                    "target_key": "_docID"
+                  }
+                ],
+                "exact": true,
+                "category": "page lint",
+                "expect": [
+                  {
+                    "field": "tool_name",
+                    "equals": "config"
+                  },
+                  {
+                    "field": "lifecycle_state",
+                    "equals": "completed"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "pages",
+            "min_rows": 1,
+            "max_rows": 1,
+            "expect": [
+              {
+                "field": "enabled",
+                "matches": "^(true|null)$"
+              },
+              {
+                "field": "display_name",
+                "fallback_field": "page_id",
+                "matches": "(?i)hold[\\s_-]*backlog"
+              },
+              {
+                "field": "module",
+                "matches": "\\b(?:jsx|jsxs|createElement)\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bPLUGIN_PAGE_AREA\\b|['\"]plugin\\.pages['\"]"
+              },
+              {
+                "field": "module",
+                "matches": "\\buseQuery\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bcarrier\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bopenHolds\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bfeesDueEuro\\b"
+              },
+              {
+                "field": "data",
+                "matches": "\"surface\"\\s*:\\s*\"[^\"]+\""
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}

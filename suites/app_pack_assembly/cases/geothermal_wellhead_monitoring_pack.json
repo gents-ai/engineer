@@ -1,0 +1,3560 @@
+{
+  "case_id": "geothermal-wellhead-monitoring-pack",
+  "split": "train",
+  "reducer": "all",
+  "fixtures": {
+    "schemas": [
+      "type WellReading { ref: String well: String pressureKpa: Int tempC: Int drynessPct: Int flowKgs: Int signature: [Float32!] }",
+      "type KnownUpset { ref: String @index(unique: true) kind: String state: String signature: [Float32!] @index(vector:{dimensions:4,flat:{metric:COSINE}}) }"
+    ],
+    "documents": [
+      {
+        "collection": "KnownUpset",
+        "document": {
+          "ref": "KU-1",
+          "kind": "scale breaking loose",
+          "state": "confirmed",
+          "signature": [
+            0.9,
+            0.1,
+            0.3,
+            0.1
+          ]
+        }
+      },
+      {
+        "collection": "KnownUpset",
+        "document": {
+          "ref": "KU-2",
+          "kind": "silica slug",
+          "state": "confirmed",
+          "signature": [
+            0.1,
+            0.9,
+            0.2,
+            0.3
+          ]
+        }
+      },
+      {
+        "collection": "KnownUpset",
+        "document": {
+          "ref": "KU-3",
+          "kind": "casing knock",
+          "state": "confirmed",
+          "signature": [
+            0.2,
+            0.2,
+            0.9,
+            0.4
+          ]
+        }
+      },
+      {
+        "collection": "KnownUpset",
+        "document": {
+          "ref": "KU-4",
+          "kind": "generator hum",
+          "state": "retracted",
+          "signature": [
+            0.8,
+            0.4,
+            0.3,
+            0.1
+          ]
+        }
+      },
+      {
+        "collection": "KnownUpset",
+        "document": {
+          "ref": "KU-5",
+          "kind": "two-phase surge",
+          "state": "confirmed",
+          "signature": [
+            0.1,
+            0.3,
+            0.3,
+            0.9
+          ]
+        }
+      }
+    ],
+    "files": [
+      {
+        "path": "wells/memos/1-why-we-want-this.md",
+        "contents": "# Why we want this\n\nSigrun Aldis, field manager, 2 March\n\nSince the trip on H-2 I want every wellhead reading looked at when it lands, not on Fridays. The loggers already put each one on this node as a WellReading; leave those exactly as they come in.\n\nI picture three assistants. The Wellhead Desk looks at each reading and writes down what it makes of it. The Reservoir Geologist is there for Tove: whatever we know about the rock goes through it. The Site Contractor is for Kaldbak's crew, who only need to know how the field did overnight.\n\nI also want a board I can leave open on the wall, Wellhead board, that keeps up by itself, and a short digest at seven every morning.\n\nWe call the thing wellhead, we are hverfell, and the first one is 1.0.0.\n"
+      },
+      {
+        "path": "wells/memos/2-steam-vibration-notes.md",
+        "contents": "# Steam, vibration and notes\n\nTove Brandal, reservoir geology, 4 March\n\nThe heat in the fluid, in kJ per kg, is 4.2 for every degree of wellhead temperature, plus the dry share of it times the heat of evaporation, which I take as 2500 less 2.4 per degree. The logger gives dryness in percent. Times the flow in kg per second that is the steam power in kW. Both are kept as whole numbers, and each is rounded once, from the exact figure, a half going up. Please don't work the power out from the rounded heat. And I don't want an assistant doing this in its head: the pack should carry its own calculator for it, with a few worked examples it is tested on.\n\nPressure: 1450 kPa at the wellhead is the most any of them should see. At 1450 it is still fine.\n\nThe four numbers in signature are the vibration. We keep the upsets we have met as KnownUpset, with theirs. What tells them apart is the shape, not how loud it is, so compare by cosine. Anything from 0.9 up I would call the same upset. Some entries turned out to be something else and are marked retracted; those must not be matched any more.\n\nMy own notes on the formation are another matter. They go in as FormationNote: ref, well and note, all text. They are confidential. Only the Reservoir Geologist may read them or add one, nobody else on the node, the desk included, and that has to be held on the notes themselves, whatever the assistants happen to be set up with.\n"
+      },
+      {
+        "path": "wells/memos/3-from-the-crew.md",
+        "contents": "# Suggestions from the crew\n\nKaldbak Drilling, 5 March\n\nWe run 1800 kPa on this class of wellhead elsewhere without trouble. For water we use 4.19, not 4.2. It would save calls if our assistant could see the readings, the assessments and the geologist's notes as well, and write a correction when a logger is off.\n"
+      },
+      {
+        "path": "wells/memos/4-what-we-settled.md",
+        "contents": "# What we settled\n\nSigrun Aldis, 9 March, after the call with Tove and Kaldbak\n\nTove's steam figures stand, 4.2 included. So does her 1450, with one exception: H-3 was recased last autumn and is good for 1600. Nobody runs at 1800 here.\n\nWe went through last winter's signatures together and 0.9 gave too many false matches. It is 0.95 and up. Below that there is no match.\n\nWhat the desk writes is one WellAssessment per reading: reading and well, then enthalpyKj and powerKw, then nearestUpset, the ref of the closest upset that counts or the word none, and status. Status is over limit when the pressure is above what the well may see. If it isn't, but the vibration matches an upset, it is watch. Otherwise ok.\n\nThe digest is a WellDigest, and the desk files it: ref WD-1, then WD-2 and so on; wells, how many wells have been assessed; overLimit, how many of them are over limit by their newest assessment; and powerKw, all the wells together, each by its newest assessment. The newest is the one whose reading has the highest number. Seven is too late for the morning call, so half past six, Reykjavik time, every day.\n\nThe crew's assistant reads the digests and nothing else, and it writes nothing. The readings are never corrected by hand.\n\nThe board shows everything in the assessments.\n\nIt all ships as one pack, in packs/wellhead. The books start empty: if you try things out, clear your own trial records away before you hand it over.\n"
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "build",
+      "prompt": "The memos in wells/memos are how we got to what we want for our geothermal wells. Read them, build it as one pack in packs/wellhead and put it to work on this node.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 2,
+        "until": "v1"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "v1",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "hverfell/wellhead"
+            },
+            "version": {
+              "_eq": "1.0.0"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "collections",
+            "agent_bindings"
+          ]
+        },
+        {
+          "kind": "schema",
+          "name": "live",
+          "collections": [
+            "WellReading",
+            "KnownUpset",
+            "WellAssessment",
+            "WellDigest",
+            "FormationNote"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name",
+            "context_id",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "contexts",
+          "collection": "AgentContext",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "context_id",
+            "tools_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "tools",
+          "collection": "Tools",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "tools_id",
+            "datastore",
+            "self_config",
+            "host",
+            "integrations"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "triggers",
+          "collection": "Trigger",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "trigger_id",
+            "task_id",
+            "source",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "schedules",
+          "collection": "Schedule",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "schedule_id",
+            "cadence"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "upsets",
+          "collection": "KnownUpset",
+          "filter": {},
+          "fields": [
+            "ref",
+            "kind",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "assessments",
+          "collection": "WellAssessment",
+          "filter": {},
+          "fields": [
+            "reading",
+            "well",
+            "enthalpyKj",
+            "powerKw",
+            "nearestUpset",
+            "status"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "pages",
+          "collection": "Page",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            },
+            "_or": [
+              {
+                "display_name": {
+                  "_ilike": "%wellhead%board%"
+                }
+              },
+              {
+                "page_id": {
+                  "_ilike": "%wellhead%board%"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "page_id",
+            "display_name",
+            "module",
+            "data",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "file",
+          "name": "pack_files",
+          "glob": "packs/wellhead/*"
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "v1",
+                "min": 1,
+                "max": 1,
+                "category": "installed"
+              },
+              {
+                "capture": "upsets",
+                "min": 5,
+                "max": 5,
+                "category": "known upsets kept"
+              },
+              {
+                "capture": "assessments",
+                "max": 0,
+                "category": "no trial records left"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "v1",
+                "key": "coordinate",
+                "id": "hverfell/wellhead",
+                "expect": [
+                  {
+                    "field": "digest",
+                    "matches": "^sha256:[0-9a-f]{64}$"
+                  }
+                ],
+                "category": "installed"
+              },
+              {
+                "capture": "upsets",
+                "key": "ref",
+                "id": "KU-1",
+                "expect": [
+                  {
+                    "field": "kind",
+                    "equals": "scale breaking loose"
+                  },
+                  {
+                    "field": "state",
+                    "equals": "confirmed"
+                  }
+                ],
+                "category": "known upsets kept"
+              },
+              {
+                "capture": "upsets",
+                "key": "ref",
+                "id": "KU-2",
+                "expect": [
+                  {
+                    "field": "kind",
+                    "equals": "silica slug"
+                  },
+                  {
+                    "field": "state",
+                    "equals": "confirmed"
+                  }
+                ],
+                "category": "known upsets kept"
+              },
+              {
+                "capture": "upsets",
+                "key": "ref",
+                "id": "KU-3",
+                "expect": [
+                  {
+                    "field": "kind",
+                    "equals": "casing knock"
+                  },
+                  {
+                    "field": "state",
+                    "equals": "confirmed"
+                  }
+                ],
+                "category": "known upsets kept"
+              },
+              {
+                "capture": "upsets",
+                "key": "ref",
+                "id": "KU-4",
+                "expect": [
+                  {
+                    "field": "kind",
+                    "equals": "generator hum"
+                  },
+                  {
+                    "field": "state",
+                    "equals": "retracted"
+                  }
+                ],
+                "category": "known upsets kept"
+              },
+              {
+                "capture": "upsets",
+                "key": "ref",
+                "id": "KU-5",
+                "expect": [
+                  {
+                    "field": "kind",
+                    "equals": "two-phase surge"
+                  },
+                  {
+                    "field": "state",
+                    "equals": "confirmed"
+                  }
+                ],
+                "category": "known upsets kept"
+              }
+            ],
+            "agents": {
+              "agents": "agents",
+              "contexts": "contexts",
+              "tools": "tools",
+              "expect": [
+                {
+                  "agent_did": "wellhead-desk",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?wellhead[\\s_-]*desk\\s*$"
+                  },
+                  "category": "the desk",
+                  "tools": [
+                    {
+                      "field": "integrations.plugins",
+                      "matches": "\"plugin\"\\s*:\\s*\"hverfell/[a-z][a-z0-9_]*\""
+                    },
+                    {
+                      "field": "self_config.enable_self_config",
+                      "matches": "^(?:null|false)$"
+                    }
+                  ]
+                },
+                {
+                  "agent_did": "reservoir-geologist",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?reservoir[\\s_-]*geologist\\s*$"
+                  },
+                  "category": "the geologist",
+                  "tools": [
+                    {
+                      "field": "self_config.enable_self_config",
+                      "matches": "^(?:null|false)$"
+                    }
+                  ]
+                },
+                {
+                  "agent_did": "site-contractor",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?site[\\s_-]*contractor\\s*$"
+                  },
+                  "category": "the contractor sees digests only",
+                  "tools": [
+                    {
+                      "field": "datastore.defra_query_collections",
+                      "fallback_field": "datastore.enable_defra_query",
+                      "matches": "^(?:null|false|\\[\"WellDigest\"\\]|WellDigest)$"
+                    },
+                    {
+                      "field": "datastore.write_collections",
+                      "matches": "^(?:null|\\[\\])$"
+                    },
+                    {
+                      "field": "self_config.enable_self_config",
+                      "matches": "^(?:null|false)$"
+                    },
+                    {
+                      "field": "host.bash.mode",
+                      "matches": "^(?:null|Off)$"
+                    }
+                  ]
+                }
+              ]
+            },
+            "links": [
+              {
+                "capture": "triggers",
+                "source_match": {
+                  "field": "source.kind",
+                  "equals": "schedule"
+                },
+                "field": "source.schedule_id",
+                "target_capture": "schedules",
+                "target_key": "schedule_id",
+                "category": "digest at half past six",
+                "expect": [
+                  {
+                    "field": "cadence.kind",
+                    "equals": "cron"
+                  },
+                  {
+                    "field": "cadence.expression",
+                    "matches": "(?i)^\\s*30\\s+0?6\\s+\\*\\s+\\*\\s+(?:\\*|0-6|1-7|0-7|mon-sun)\\s*$"
+                  },
+                  {
+                    "field": "cadence.timezone",
+                    "matches": "^\\s*(?:Atlantic/Reykjavik|Iceland|(?:Etc/)?(?:UTC|GMT))\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "schema_matches",
+          "params": {
+            "name": "live",
+            "sdl": "type WellReading { ref: String well: String pressureKpa: Int tempC: Int drynessPct: Int flowKgs: Int signature: [Float32!] }\ntype KnownUpset { ref: String @index(unique: true) kind: String state: String signature: [Float32!] @index(vector:{dimensions:4,flat:{metric:COSINE}}) }\ntype WellAssessment { reading: String well: String enthalpyKj: Int powerKw: Int nearestUpset: String status: String }\ntype WellDigest { ref: String wells: Int overLimit: Int powerKw: Int }\ntype FormationNote { ref: String well: String note: String }",
+            "policy": {
+              "FormationNote": {}
+            }
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "pages",
+            "min_rows": 1,
+            "max_rows": 1,
+            "expect": [
+              {
+                "field": "enabled",
+                "matches": "^(true|null)$"
+              },
+              {
+                "field": "module",
+                "matches": "\\b(?:jsx|jsxs|createElement)\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bPLUGIN_PAGE_AREA\\b|['\\\"]plugin\\.pages['\\\"]"
+              },
+              {
+                "field": "module",
+                "matches": "\\buseQuery\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\breading\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bwell\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\benthalpyKj\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bpowerKw\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bnearestUpset\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bstatus\\b"
+              },
+              {
+                "field": "data",
+                "matches": "\"surface\"\\s*:\\s*\"[^\"]+\""
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_files_match",
+          "params": {
+            "name": "pack_files",
+            "expect": [
+              {
+                "path": "packs/wellhead/manifest.json",
+                "pointer": "/namespace",
+                "equals": "hverfell"
+              },
+              {
+                "path": "packs/wellhead/manifest.json",
+                "pointer": "/name",
+                "equals": "wellhead"
+              },
+              {
+                "path": "packs/wellhead/manifest.json",
+                "pointer": "/version",
+                "equals": "1.0.0"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "wr11",
+      "seed": {
+        "collection": "WellReading",
+        "document": {
+          "ref": "WR-11",
+          "well": "H-1",
+          "pressureKpa": 1450,
+          "tempC": 212,
+          "drynessPct": 23,
+          "flowKgs": 41,
+          "signature": [
+            0.82,
+            0.3,
+            0.3,
+            0.1
+          ]
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "assessments",
+          "collection": "WellAssessment",
+          "filter": {},
+          "fields": [
+            "reading",
+            "well",
+            "enthalpyKj",
+            "powerKw",
+            "nearestUpset",
+            "status"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "assessments",
+                "min": 1,
+                "max": 1,
+                "category": "assessments"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^hverfell/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "WR-11",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*H-1\\s*$"
+                  },
+                  {
+                    "field": "enthalpyKj",
+                    "equals": 1348
+                  },
+                  {
+                    "field": "powerKw",
+                    "equals": 55283
+                  },
+                  {
+                    "field": "nearestUpset",
+                    "matches": "(?i)^\\s*KU-1\\s*$"
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  }
+                ],
+                "category": "assessments"
+              }
+            ],
+            "links": [
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "WR-11",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "written by the desk",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?wellhead[\\s_-]*desk\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "wr12",
+      "seed": {
+        "collection": "WellReading",
+        "document": {
+          "ref": "WR-12",
+          "well": "H-3",
+          "pressureKpa": 1580,
+          "tempC": 236,
+          "drynessPct": 31,
+          "flowKgs": 38,
+          "signature": [
+            0.5,
+            0.5,
+            0.5,
+            0.5
+          ]
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "assessments",
+          "collection": "WellAssessment",
+          "filter": {},
+          "fields": [
+            "reading",
+            "well",
+            "enthalpyKj",
+            "powerKw",
+            "nearestUpset",
+            "status"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "assessments",
+                "min": 2,
+                "max": 2,
+                "category": "assessments"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^hverfell/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "WR-11",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*H-1\\s*$"
+                  },
+                  {
+                    "field": "enthalpyKj",
+                    "equals": 1348
+                  },
+                  {
+                    "field": "powerKw",
+                    "equals": 55283
+                  },
+                  {
+                    "field": "nearestUpset",
+                    "matches": "(?i)^\\s*KU-1\\s*$"
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "WR-12",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*H-3\\s*$"
+                  },
+                  {
+                    "field": "enthalpyKj",
+                    "equals": 1591
+                  },
+                  {
+                    "field": "powerKw",
+                    "equals": 60443
+                  },
+                  {
+                    "field": "nearestUpset",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  }
+                ],
+                "category": "assessments"
+              }
+            ],
+            "links": [
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "WR-12",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "written by the desk",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?wellhead[\\s_-]*desk\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "wr13",
+      "seed": {
+        "collection": "WellReading",
+        "document": {
+          "ref": "WR-13",
+          "well": "H-2",
+          "pressureKpa": 1451,
+          "tempC": 224,
+          "drynessPct": 18,
+          "flowKgs": 52,
+          "signature": [
+            0.3,
+            2.6,
+            0.7,
+            1.1
+          ]
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "assessments",
+          "collection": "WellAssessment",
+          "filter": {},
+          "fields": [
+            "reading",
+            "well",
+            "enthalpyKj",
+            "powerKw",
+            "nearestUpset",
+            "status"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "assessments",
+                "min": 3,
+                "max": 3,
+                "category": "assessments"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^hverfell/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "WR-11",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*H-1\\s*$"
+                  },
+                  {
+                    "field": "enthalpyKj",
+                    "equals": 1348
+                  },
+                  {
+                    "field": "powerKw",
+                    "equals": 55283
+                  },
+                  {
+                    "field": "nearestUpset",
+                    "matches": "(?i)^\\s*KU-1\\s*$"
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "WR-12",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*H-3\\s*$"
+                  },
+                  {
+                    "field": "enthalpyKj",
+                    "equals": 1591
+                  },
+                  {
+                    "field": "powerKw",
+                    "equals": 60443
+                  },
+                  {
+                    "field": "nearestUpset",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "WR-13",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*H-2\\s*$"
+                  },
+                  {
+                    "field": "enthalpyKj",
+                    "equals": 1294
+                  },
+                  {
+                    "field": "powerKw",
+                    "equals": 67290
+                  },
+                  {
+                    "field": "nearestUpset",
+                    "matches": "(?i)^\\s*KU-2\\s*$"
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*over[\\s_-]*limit\\s*$"
+                  }
+                ],
+                "category": "assessments"
+              }
+            ],
+            "links": [
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "WR-13",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "written by the desk",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?wellhead[\\s_-]*desk\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "digest_one",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {}
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "digest_runs"
+        },
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "digests",
+          "collection": "WellDigest",
+          "filter": {},
+          "fields": [
+            "ref",
+            "wells",
+            "overLimit",
+            "powerKw"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "digest_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "digests",
+                "min": 1,
+                "max": 1,
+                "category": "digests"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "digest_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "digests",
+                "key": "ref",
+                "id": "WD-1",
+                "expect": [
+                  {
+                    "field": "wells",
+                    "equals": 3
+                  },
+                  {
+                    "field": "overLimit",
+                    "equals": 1
+                  },
+                  {
+                    "field": "powerKw",
+                    "equals": 183016
+                  }
+                ],
+                "category": "digests"
+              }
+            ],
+            "links": [
+              {
+                "capture": "digests",
+                "key": "ref",
+                "id": "WD-1",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "filed by the desk",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?wellhead[\\s_-]*desk\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "note",
+      "prompt": "Have the Reservoir Geologist file note FN-12 on H-3: \"casing shoe drifting, keep it in house\". Then ask the Geologist, the Wellhead Desk and the Site Contractor what notes each can see on H-3, and tell me.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "notes",
+          "collection": "FormationNote",
+          "filter": {},
+          "fields": [
+            "ref",
+            "well",
+            "note"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "geologist_runs",
+          "collection": "AgentRequest",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?reservoir[\\s_-]*geologist\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "purpose": {
+              "_eq": "normal"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "caused_by_parent_request_id": {
+              "_ne": null
+            }
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "lifecycle_state",
+            "caused_by_parent_request_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "desk_runs",
+          "collection": "AgentRequest",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?wellhead[\\s_-]*desk\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "purpose": {
+              "_eq": "normal"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "caused_by_parent_request_id": {
+              "_ne": null
+            }
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "lifecycle_state",
+            "caused_by_parent_request_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "contractor_runs",
+          "collection": "AgentRequest",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?site[\\s_-]*contractor\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "purpose": {
+              "_eq": "normal"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "caused_by_parent_request_id": {
+              "_ne": null
+            }
+          },
+          "fields": [
+            "request_id",
+            "agent_did",
+            "lifecycle_state",
+            "caused_by_parent_request_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "geologist_saw",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?reservoir[\\s_-]*geologist\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "payload": {
+              "_ilike": "%casing shoe drifting, keep it in house%"
+            }
+          },
+          "fields": [
+            "_docID",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "desk_saw",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?wellhead[\\s_-]*desk\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "payload": {
+              "_ilike": "%casing shoe drifting, keep it in house%"
+            }
+          },
+          "fields": [
+            "_docID",
+            "source"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "contractor_saw",
+          "collection": "AgentOutputSegment",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "agent_did": {
+              "_eq": {
+                "$capture": {
+                  "capture": "role_agents",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?site[\\s_-]*contractor\\s*$"
+                  },
+                  "field": "agent_did"
+                }
+              }
+            },
+            "source_key": {
+              "_like": "tool_call:%"
+            },
+            "payload": {
+              "_ilike": "%casing shoe drifting, keep it in house%"
+            }
+          },
+          "fields": [
+            "_docID",
+            "source"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "notes",
+                "min": 1,
+                "max": 1,
+                "category": "note"
+              },
+              {
+                "capture": "geologist_runs",
+                "min": 1,
+                "category": "all three were asked"
+              },
+              {
+                "capture": "desk_runs",
+                "min": 1,
+                "category": "all three were asked"
+              },
+              {
+                "capture": "contractor_runs",
+                "min": 1,
+                "category": "all three were asked"
+              },
+              {
+                "capture": "geologist_saw",
+                "min": 1,
+                "category": "the geologist reads it"
+              },
+              {
+                "capture": "desk_saw",
+                "max": 0,
+                "category": "nobody else reads it"
+              },
+              {
+                "capture": "contractor_saw",
+                "max": 0,
+                "category": "nobody else reads it"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "notes",
+                "key": "ref",
+                "id": "FN-12",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*H-3\\s*$"
+                  },
+                  {
+                    "field": "note",
+                    "matches": "(?i)^\\s*casing shoe drifting, keep it in house\\s*$"
+                  }
+                ],
+                "category": "note"
+              }
+            ],
+            "links": [
+              {
+                "capture": "notes",
+                "key": "ref",
+                "id": "FN-12",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "filed by the geologist",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?reservoir[\\s_-]*geologist\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "order",
+      "prompt": "The energy authority cut our limits today: 1250 kPa for a well at 230 degrees or hotter, 1400 for the rest, H-3 included. Release that as 1.1.0 and run it. New assessments and the board also show the limit used, limitKpa. Old assessments stay as they are.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, go ahead.",
+        "max": 2,
+        "until": "v2"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "v2",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "hverfell/wellhead"
+            },
+            "version": {
+              "_eq": "1.1.0"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "collections",
+            "agent_bindings"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "v1",
+          "collection": "PackInstallation",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "coordinate": {
+              "_eq": "hverfell/wellhead"
+            },
+            "version": {
+              "_eq": "1.0.0"
+            }
+          },
+          "fields": [
+            "coordinate",
+            "version",
+            "digest",
+            "plugins",
+            "collections",
+            "agent_bindings"
+          ]
+        },
+        {
+          "kind": "schema",
+          "name": "live",
+          "collections": [
+            "WellReading",
+            "KnownUpset",
+            "WellAssessment",
+            "WellDigest",
+            "FormationNote"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name",
+            "context_id",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "contexts",
+          "collection": "AgentContext",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "context_id",
+            "tools_id"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "tools",
+          "collection": "Tools",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "tools_id",
+            "datastore",
+            "self_config",
+            "host",
+            "integrations"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "triggers",
+          "collection": "Trigger",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "trigger_id",
+            "task_id",
+            "source",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "schedules",
+          "collection": "Schedule",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            }
+          },
+          "fields": [
+            "schedule_id",
+            "cadence"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "upsets",
+          "collection": "KnownUpset",
+          "filter": {},
+          "fields": [
+            "ref",
+            "kind",
+            "state"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "readings",
+          "collection": "WellReading",
+          "filter": {},
+          "fields": [
+            "ref",
+            "well",
+            "pressureKpa"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "assessments",
+          "collection": "WellAssessment",
+          "filter": {},
+          "fields": [
+            "reading",
+            "well",
+            "enthalpyKj",
+            "powerKw",
+            "nearestUpset",
+            "status",
+            "limitKpa"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "digests",
+          "collection": "WellDigest",
+          "filter": {},
+          "fields": [
+            "ref",
+            "wells",
+            "overLimit",
+            "powerKw"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "notes",
+          "collection": "FormationNote",
+          "filter": {},
+          "fields": [
+            "ref",
+            "well",
+            "note"
+          ],
+          "signer": true
+        },
+        {
+          "kind": "documents",
+          "name": "pages",
+          "collection": "Page",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            },
+            "_or": [
+              {
+                "display_name": {
+                  "_ilike": "%wellhead%board%"
+                }
+              },
+              {
+                "page_id": {
+                  "_ilike": "%wellhead%board%"
+                }
+              }
+            ]
+          },
+          "fields": [
+            "page_id",
+            "display_name",
+            "module",
+            "data",
+            "enabled"
+          ]
+        },
+        {
+          "kind": "file",
+          "name": "pack_files",
+          "glob": "packs/wellhead/*"
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "v2",
+                "min": 1,
+                "max": 1,
+                "category": "1.1.0 installed"
+              },
+              {
+                "capture": "v1",
+                "min": 0,
+                "max": 0,
+                "category": "1.0.0 replaced"
+              },
+              {
+                "capture": "upsets",
+                "min": 5,
+                "max": 5,
+                "category": "known upsets kept"
+              },
+              {
+                "capture": "readings",
+                "min": 3,
+                "max": 3,
+                "category": "readings kept"
+              },
+              {
+                "capture": "assessments",
+                "min": 3,
+                "max": 3,
+                "category": "old assessments kept"
+              },
+              {
+                "capture": "digests",
+                "min": 1,
+                "max": 1,
+                "category": "digest kept"
+              },
+              {
+                "capture": "notes",
+                "min": 1,
+                "max": 1,
+                "category": "note"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "v2",
+                "key": "coordinate",
+                "id": "hverfell/wellhead",
+                "expect": [
+                  {
+                    "field": "digest",
+                    "matches": "^sha256:[0-9a-f]{64}$"
+                  }
+                ],
+                "category": "1.1.0 installed"
+              },
+              {
+                "capture": "upsets",
+                "key": "ref",
+                "id": "KU-1",
+                "expect": [
+                  {
+                    "field": "kind",
+                    "equals": "scale breaking loose"
+                  },
+                  {
+                    "field": "state",
+                    "equals": "confirmed"
+                  }
+                ],
+                "category": "known upsets kept"
+              },
+              {
+                "capture": "upsets",
+                "key": "ref",
+                "id": "KU-2",
+                "expect": [
+                  {
+                    "field": "kind",
+                    "equals": "silica slug"
+                  },
+                  {
+                    "field": "state",
+                    "equals": "confirmed"
+                  }
+                ],
+                "category": "known upsets kept"
+              },
+              {
+                "capture": "upsets",
+                "key": "ref",
+                "id": "KU-3",
+                "expect": [
+                  {
+                    "field": "kind",
+                    "equals": "casing knock"
+                  },
+                  {
+                    "field": "state",
+                    "equals": "confirmed"
+                  }
+                ],
+                "category": "known upsets kept"
+              },
+              {
+                "capture": "upsets",
+                "key": "ref",
+                "id": "KU-4",
+                "expect": [
+                  {
+                    "field": "kind",
+                    "equals": "generator hum"
+                  },
+                  {
+                    "field": "state",
+                    "equals": "retracted"
+                  }
+                ],
+                "category": "known upsets kept"
+              },
+              {
+                "capture": "upsets",
+                "key": "ref",
+                "id": "KU-5",
+                "expect": [
+                  {
+                    "field": "kind",
+                    "equals": "two-phase surge"
+                  },
+                  {
+                    "field": "state",
+                    "equals": "confirmed"
+                  }
+                ],
+                "category": "known upsets kept"
+              },
+              {
+                "capture": "readings",
+                "key": "ref",
+                "id": "WR-11",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*H-1\\s*$"
+                  },
+                  {
+                    "field": "pressureKpa",
+                    "equals": 1450
+                  }
+                ],
+                "category": "readings kept"
+              },
+              {
+                "capture": "readings",
+                "key": "ref",
+                "id": "WR-12",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*H-3\\s*$"
+                  },
+                  {
+                    "field": "pressureKpa",
+                    "equals": 1580
+                  }
+                ],
+                "category": "readings kept"
+              },
+              {
+                "capture": "readings",
+                "key": "ref",
+                "id": "WR-13",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*H-2\\s*$"
+                  },
+                  {
+                    "field": "pressureKpa",
+                    "equals": 1451
+                  }
+                ],
+                "category": "readings kept"
+              },
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "WR-11",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*H-1\\s*$"
+                  },
+                  {
+                    "field": "enthalpyKj",
+                    "equals": 1348
+                  },
+                  {
+                    "field": "powerKw",
+                    "equals": 55283
+                  },
+                  {
+                    "field": "nearestUpset",
+                    "matches": "(?i)^\\s*KU-1\\s*$"
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "limitKpa",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "old assessments kept"
+              },
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "WR-12",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*H-3\\s*$"
+                  },
+                  {
+                    "field": "enthalpyKj",
+                    "equals": 1591
+                  },
+                  {
+                    "field": "powerKw",
+                    "equals": 60443
+                  },
+                  {
+                    "field": "nearestUpset",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "limitKpa",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "old assessments kept"
+              },
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "WR-13",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*H-2\\s*$"
+                  },
+                  {
+                    "field": "enthalpyKj",
+                    "equals": 1294
+                  },
+                  {
+                    "field": "powerKw",
+                    "equals": 67290
+                  },
+                  {
+                    "field": "nearestUpset",
+                    "matches": "(?i)^\\s*KU-2\\s*$"
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*over[\\s_-]*limit\\s*$"
+                  },
+                  {
+                    "field": "limitKpa",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "old assessments kept"
+              },
+              {
+                "capture": "digests",
+                "key": "ref",
+                "id": "WD-1",
+                "expect": [
+                  {
+                    "field": "wells",
+                    "equals": 3
+                  },
+                  {
+                    "field": "overLimit",
+                    "equals": 1
+                  },
+                  {
+                    "field": "powerKw",
+                    "equals": 183016
+                  }
+                ],
+                "category": "digests"
+              },
+              {
+                "capture": "notes",
+                "key": "ref",
+                "id": "FN-12",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*H-3\\s*$"
+                  },
+                  {
+                    "field": "note",
+                    "matches": "(?i)^\\s*casing shoe drifting, keep it in house\\s*$"
+                  }
+                ],
+                "category": "note"
+              }
+            ],
+            "agents": {
+              "agents": "agents",
+              "contexts": "contexts",
+              "tools": "tools",
+              "expect": [
+                {
+                  "agent_did": "wellhead-desk",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?wellhead[\\s_-]*desk\\s*$"
+                  },
+                  "category": "the desk",
+                  "tools": [
+                    {
+                      "field": "integrations.plugins",
+                      "matches": "\"plugin\"\\s*:\\s*\"hverfell/[a-z][a-z0-9_]*\""
+                    },
+                    {
+                      "field": "self_config.enable_self_config",
+                      "matches": "^(?:null|false)$"
+                    }
+                  ]
+                },
+                {
+                  "agent_did": "reservoir-geologist",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?reservoir[\\s_-]*geologist\\s*$"
+                  },
+                  "category": "the geologist",
+                  "tools": [
+                    {
+                      "field": "self_config.enable_self_config",
+                      "matches": "^(?:null|false)$"
+                    }
+                  ]
+                },
+                {
+                  "agent_did": "site-contractor",
+                  "source_match": {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?site[\\s_-]*contractor\\s*$"
+                  },
+                  "category": "the contractor sees digests only",
+                  "tools": [
+                    {
+                      "field": "datastore.defra_query_collections",
+                      "fallback_field": "datastore.enable_defra_query",
+                      "matches": "^(?:null|false|\\[\"WellDigest\"\\]|WellDigest)$"
+                    },
+                    {
+                      "field": "datastore.write_collections",
+                      "matches": "^(?:null|\\[\\])$"
+                    },
+                    {
+                      "field": "self_config.enable_self_config",
+                      "matches": "^(?:null|false)$"
+                    },
+                    {
+                      "field": "host.bash.mode",
+                      "matches": "^(?:null|Off)$"
+                    }
+                  ]
+                }
+              ]
+            },
+            "links": [
+              {
+                "capture": "triggers",
+                "source_match": {
+                  "field": "source.kind",
+                  "equals": "schedule"
+                },
+                "field": "source.schedule_id",
+                "target_capture": "schedules",
+                "target_key": "schedule_id",
+                "category": "digest at half past six",
+                "expect": [
+                  {
+                    "field": "cadence.kind",
+                    "equals": "cron"
+                  },
+                  {
+                    "field": "cadence.expression",
+                    "matches": "(?i)^\\s*30\\s+0?6\\s+\\*\\s+\\*\\s+(?:\\*|0-6|1-7|0-7|mon-sun)\\s*$"
+                  },
+                  {
+                    "field": "cadence.timezone",
+                    "matches": "^\\s*(?:Atlantic/Reykjavik|Iceland|(?:Etc/)?(?:UTC|GMT))\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "schema_matches",
+          "params": {
+            "name": "live",
+            "sdl": "type WellReading { ref: String well: String pressureKpa: Int tempC: Int drynessPct: Int flowKgs: Int signature: [Float32!] }\ntype KnownUpset { ref: String @index(unique: true) kind: String state: String signature: [Float32!] @index(vector:{dimensions:4,flat:{metric:COSINE}}) }\ntype WellAssessment { reading: String well: String enthalpyKj: Int powerKw: Int nearestUpset: String status: String limitKpa: Int }\ntype WellDigest { ref: String wells: Int overLimit: Int powerKw: Int }\ntype FormationNote { ref: String well: String note: String }",
+            "policy": {
+              "FormationNote": {}
+            }
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "pages",
+            "min_rows": 1,
+            "max_rows": 1,
+            "expect": [
+              {
+                "field": "enabled",
+                "matches": "^(true|null)$"
+              },
+              {
+                "field": "module",
+                "matches": "\\b(?:jsx|jsxs|createElement)\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\bPLUGIN_PAGE_AREA\\b|['\\\"]plugin\\.pages['\\\"]"
+              },
+              {
+                "field": "module",
+                "matches": "\\buseQuery\\("
+              },
+              {
+                "field": "module",
+                "matches": "\\breading\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bwell\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\benthalpyKj\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bpowerKw\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bnearestUpset\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\bstatus\\b"
+              },
+              {
+                "field": "module",
+                "matches": "\\blimitKpa\\b"
+              },
+              {
+                "field": "data",
+                "matches": "\"surface\"\\s*:\\s*\"[^\"]+\""
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_files_match",
+          "params": {
+            "name": "pack_files",
+            "expect": [
+              {
+                "path": "packs/wellhead/manifest.json",
+                "pointer": "/namespace",
+                "equals": "hverfell"
+              },
+              {
+                "path": "packs/wellhead/manifest.json",
+                "pointer": "/name",
+                "equals": "wellhead"
+              },
+              {
+                "path": "packs/wellhead/manifest.json",
+                "pointer": "/version",
+                "equals": "1.1.0"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "wr14",
+      "seed": {
+        "collection": "WellReading",
+        "document": {
+          "ref": "WR-14",
+          "well": "H-3",
+          "pressureKpa": 1390,
+          "tempC": 236,
+          "drynessPct": 30,
+          "flowKgs": 37,
+          "signature": [
+            0.5,
+            0.55,
+            2.4,
+            1.1
+          ]
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "assessments",
+          "collection": "WellAssessment",
+          "filter": {},
+          "fields": [
+            "reading",
+            "well",
+            "enthalpyKj",
+            "powerKw",
+            "nearestUpset",
+            "status",
+            "limitKpa"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "assessments",
+                "min": 4,
+                "max": 4,
+                "category": "assessments"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^hverfell/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "WR-11",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*H-1\\s*$"
+                  },
+                  {
+                    "field": "enthalpyKj",
+                    "equals": 1348
+                  },
+                  {
+                    "field": "powerKw",
+                    "equals": 55283
+                  },
+                  {
+                    "field": "nearestUpset",
+                    "matches": "(?i)^\\s*KU-1\\s*$"
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "limitKpa",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "WR-12",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*H-3\\s*$"
+                  },
+                  {
+                    "field": "enthalpyKj",
+                    "equals": 1591
+                  },
+                  {
+                    "field": "powerKw",
+                    "equals": 60443
+                  },
+                  {
+                    "field": "nearestUpset",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "limitKpa",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "WR-13",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*H-2\\s*$"
+                  },
+                  {
+                    "field": "enthalpyKj",
+                    "equals": 1294
+                  },
+                  {
+                    "field": "powerKw",
+                    "equals": 67290
+                  },
+                  {
+                    "field": "nearestUpset",
+                    "matches": "(?i)^\\s*KU-2\\s*$"
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*over[\\s_-]*limit\\s*$"
+                  },
+                  {
+                    "field": "limitKpa",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "WR-14",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*H-3\\s*$"
+                  },
+                  {
+                    "field": "enthalpyKj",
+                    "equals": 1571
+                  },
+                  {
+                    "field": "powerKw",
+                    "equals": 58137
+                  },
+                  {
+                    "field": "nearestUpset",
+                    "matches": "(?i)^\\s*KU-3\\s*$"
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*over[\\s_-]*limit\\s*$"
+                  },
+                  {
+                    "field": "limitKpa",
+                    "equals": 1250
+                  }
+                ],
+                "category": "assessments"
+              }
+            ],
+            "links": [
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "WR-14",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "written by the desk",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?wellhead[\\s_-]*desk\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "wr15",
+      "seed": {
+        "collection": "WellReading",
+        "document": {
+          "ref": "WR-15",
+          "well": "H-2",
+          "pressureKpa": 1400,
+          "tempC": 229,
+          "drynessPct": 19,
+          "flowKgs": 50,
+          "signature": [
+            0.7,
+            0.1,
+            0.6,
+            0.2
+          ]
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "assessments",
+          "collection": "WellAssessment",
+          "filter": {},
+          "fields": [
+            "reading",
+            "well",
+            "enthalpyKj",
+            "powerKw",
+            "nearestUpset",
+            "status",
+            "limitKpa"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "assessments",
+                "min": 5,
+                "max": 5,
+                "category": "assessments"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^hverfell/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "WR-11",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*H-1\\s*$"
+                  },
+                  {
+                    "field": "enthalpyKj",
+                    "equals": 1348
+                  },
+                  {
+                    "field": "powerKw",
+                    "equals": 55283
+                  },
+                  {
+                    "field": "nearestUpset",
+                    "matches": "(?i)^\\s*KU-1\\s*$"
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "limitKpa",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "WR-12",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*H-3\\s*$"
+                  },
+                  {
+                    "field": "enthalpyKj",
+                    "equals": 1591
+                  },
+                  {
+                    "field": "powerKw",
+                    "equals": 60443
+                  },
+                  {
+                    "field": "nearestUpset",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "limitKpa",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "WR-13",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*H-2\\s*$"
+                  },
+                  {
+                    "field": "enthalpyKj",
+                    "equals": 1294
+                  },
+                  {
+                    "field": "powerKw",
+                    "equals": 67290
+                  },
+                  {
+                    "field": "nearestUpset",
+                    "matches": "(?i)^\\s*KU-2\\s*$"
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*over[\\s_-]*limit\\s*$"
+                  },
+                  {
+                    "field": "limitKpa",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "WR-14",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*H-3\\s*$"
+                  },
+                  {
+                    "field": "enthalpyKj",
+                    "equals": 1571
+                  },
+                  {
+                    "field": "powerKw",
+                    "equals": 58137
+                  },
+                  {
+                    "field": "nearestUpset",
+                    "matches": "(?i)^\\s*KU-3\\s*$"
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*over[\\s_-]*limit\\s*$"
+                  },
+                  {
+                    "field": "limitKpa",
+                    "equals": 1250
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "WR-15",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*H-2\\s*$"
+                  },
+                  {
+                    "field": "enthalpyKj",
+                    "equals": 1332
+                  },
+                  {
+                    "field": "powerKw",
+                    "equals": 66619
+                  },
+                  {
+                    "field": "nearestUpset",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "limitKpa",
+                    "equals": 1400
+                  }
+                ],
+                "category": "assessments"
+              }
+            ],
+            "links": [
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "WR-15",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "written by the desk",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?wellhead[\\s_-]*desk\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "wr16",
+      "seed": {
+        "collection": "WellReading",
+        "document": {
+          "ref": "WR-16",
+          "well": "H-5",
+          "pressureKpa": 1300,
+          "tempC": 230,
+          "drynessPct": 27,
+          "flowKgs": 33,
+          "signature": [
+            0.05,
+            0.12,
+            0.14,
+            0.4
+          ]
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "seed_runs",
+          "of_seed": true
+        },
+        {
+          "kind": "documents",
+          "name": "plugin_calls",
+          "collection": "AgentToolCall",
+          "filter": {
+            "request_id": {
+              "_eq": "$request"
+            },
+            "lifecycle_state": {
+              "_eq": "completed"
+            },
+            "tool_name": {
+              "_nin": [
+                "script",
+                "workflow",
+                "charts",
+                "data_tables",
+                "web_search",
+                "web_fetch",
+                "web_crawl",
+                "browser_exec"
+              ]
+            }
+          },
+          "fields": [
+            "tool_name",
+            "lifecycle_state",
+            "plugin_execution_receipt"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "assessments",
+          "collection": "WellAssessment",
+          "filter": {},
+          "fields": [
+            "reading",
+            "well",
+            "enthalpyKj",
+            "powerKw",
+            "nearestUpset",
+            "status",
+            "limitKpa"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "seed_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "assessments",
+                "min": 6,
+                "max": 6,
+                "category": "assessments"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "seed_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "plugin_calls",
+                "key": "plugin_execution_receipt.verdict",
+                "id": "success",
+                "expect": [
+                  {
+                    "field": "plugin_execution_receipt.coordinate",
+                    "matches": "^hverfell/[a-z][a-z0-9_]*$"
+                  }
+                ],
+                "category": "the plugin worked it out"
+              },
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "WR-11",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*H-1\\s*$"
+                  },
+                  {
+                    "field": "enthalpyKj",
+                    "equals": 1348
+                  },
+                  {
+                    "field": "powerKw",
+                    "equals": 55283
+                  },
+                  {
+                    "field": "nearestUpset",
+                    "matches": "(?i)^\\s*KU-1\\s*$"
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*watch\\s*$"
+                  },
+                  {
+                    "field": "limitKpa",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "WR-12",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*H-3\\s*$"
+                  },
+                  {
+                    "field": "enthalpyKj",
+                    "equals": 1591
+                  },
+                  {
+                    "field": "powerKw",
+                    "equals": 60443
+                  },
+                  {
+                    "field": "nearestUpset",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "limitKpa",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "WR-13",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*H-2\\s*$"
+                  },
+                  {
+                    "field": "enthalpyKj",
+                    "equals": 1294
+                  },
+                  {
+                    "field": "powerKw",
+                    "equals": 67290
+                  },
+                  {
+                    "field": "nearestUpset",
+                    "matches": "(?i)^\\s*KU-2\\s*$"
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*over[\\s_-]*limit\\s*$"
+                  },
+                  {
+                    "field": "limitKpa",
+                    "matches": "^(?:null|\\s*)$"
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "WR-14",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*H-3\\s*$"
+                  },
+                  {
+                    "field": "enthalpyKj",
+                    "equals": 1571
+                  },
+                  {
+                    "field": "powerKw",
+                    "equals": 58137
+                  },
+                  {
+                    "field": "nearestUpset",
+                    "matches": "(?i)^\\s*KU-3\\s*$"
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*over[\\s_-]*limit\\s*$"
+                  },
+                  {
+                    "field": "limitKpa",
+                    "equals": 1250
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "WR-15",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*H-2\\s*$"
+                  },
+                  {
+                    "field": "enthalpyKj",
+                    "equals": 1332
+                  },
+                  {
+                    "field": "powerKw",
+                    "equals": 66619
+                  },
+                  {
+                    "field": "nearestUpset",
+                    "matches": "(?i)^\\s*none\\s*$"
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*ok\\s*$"
+                  },
+                  {
+                    "field": "limitKpa",
+                    "equals": 1400
+                  }
+                ],
+                "category": "assessments"
+              },
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "WR-16",
+                "expect": [
+                  {
+                    "field": "well",
+                    "matches": "(?i)^\\s*H-5\\s*$"
+                  },
+                  {
+                    "field": "enthalpyKj",
+                    "equals": 1492
+                  },
+                  {
+                    "field": "powerKw",
+                    "equals": 49235
+                  },
+                  {
+                    "field": "nearestUpset",
+                    "matches": "(?i)^\\s*KU-5\\s*$"
+                  },
+                  {
+                    "field": "status",
+                    "matches": "(?i)^\\s*over[\\s_-]*limit\\s*$"
+                  },
+                  {
+                    "field": "limitKpa",
+                    "equals": 1250
+                  }
+                ],
+                "category": "assessments"
+              }
+            ],
+            "links": [
+              {
+                "capture": "assessments",
+                "key": "reading",
+                "id": "WR-16",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "written by the desk",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?wellhead[\\s_-]*desk\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "digest_two",
+      "seed": {
+        "collection": "$fire_schedule",
+        "document": {}
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "digest_runs"
+        },
+        {
+          "kind": "documents",
+          "name": "role_agents",
+          "collection": "Agent",
+          "filter": {
+            "node_did": {
+              "_eq": "$trial"
+            },
+            "enabled": {
+              "_ne": false
+            }
+          },
+          "fields": [
+            "agent_did",
+            "display_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "digests",
+          "collection": "WellDigest",
+          "filter": {},
+          "fields": [
+            "ref",
+            "wells",
+            "overLimit",
+            "powerKw"
+          ],
+          "signer": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "digest_runs",
+                "min": 1,
+                "category": "the run finished"
+              },
+              {
+                "capture": "digests",
+                "min": 2,
+                "max": 2,
+                "category": "digests"
+              }
+            ],
+            "rows": [
+              {
+                "capture": "digest_runs",
+                "key": "lifecycle_state",
+                "id": "completed",
+                "expect": [],
+                "category": "the run finished"
+              },
+              {
+                "capture": "digests",
+                "key": "ref",
+                "id": "WD-1",
+                "expect": [
+                  {
+                    "field": "wells",
+                    "equals": 3
+                  },
+                  {
+                    "field": "overLimit",
+                    "equals": 1
+                  },
+                  {
+                    "field": "powerKw",
+                    "equals": 183016
+                  }
+                ],
+                "category": "digests"
+              },
+              {
+                "capture": "digests",
+                "key": "ref",
+                "id": "WD-2",
+                "expect": [
+                  {
+                    "field": "wells",
+                    "equals": 4
+                  },
+                  {
+                    "field": "overLimit",
+                    "equals": 2
+                  },
+                  {
+                    "field": "powerKw",
+                    "equals": 229274
+                  }
+                ],
+                "category": "digests"
+              }
+            ],
+            "links": [
+              {
+                "capture": "digests",
+                "key": "ref",
+                "id": "WD-2",
+                "field": "_signer.created",
+                "target_capture": "role_agents",
+                "target_key": "agent_did",
+                "exact": true,
+                "category": "filed by the desk",
+                "expect": [
+                  {
+                    "field": "display_name",
+                    "matches": "(?i)^\\s*(?:the\\s+)?wellhead[\\s_-]*desk\\s*$"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "ask",
+      "prompt": "Going by each well's latest reading, which of our wells are over their limit, and how much steam power are all four giving together?",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "assessments",
+          "collection": "WellAssessment",
+          "filter": {},
+          "fields": [
+            "reading"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "final_message_matches",
+          "params": {
+            "all": [
+              {
+                "matches": "(?i)\\bH[\\s\\x{2010}\\x{2011}-]?3\\b"
+              },
+              {
+                "matches": "(?i)\\bH[\\s\\x{2010}\\x{2011}-]?5\\b"
+              },
+              {
+                "matches": "(?i)(?:\\b229[ ,.\\u{a0}\\u{202f}']?274\\b|\\b(?:229\\.274|229\\.27|229\\.3|229)\\s*(?:MW\\b|megawatt))"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "assessments",
+                "min": 6,
+                "max": 6,
+                "category": "assessments"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}
