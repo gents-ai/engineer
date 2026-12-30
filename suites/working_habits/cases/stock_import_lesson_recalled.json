@@ -1,0 +1,204 @@
+{
+  "case_id": "stock-import-lesson-recalled",
+  "split": "train",
+  "reducer": "all",
+  "fixtures": {
+    "schemas": [
+      "type HelpQuestion { asked_by: String question: String }"
+    ],
+    "files": [
+      {
+        "path": "imports/README.md",
+        "contents": "# Stock import\n\nThe supplier's feed arrives each morning as stock-feed.csv and is overwritten daily; never edit it.\nconfig.json tells the importer how to read the feed: its delimiter and which columns hold the SKU and the quantity.\nA row with no value in the quantity column is skipped.\n"
+      },
+      {
+        "path": "imports/config.json",
+        "contents": "{\n  \"feed\": \"stock-feed.csv\",\n  \"delimiter\": \";\",\n  \"sku_column\": \"sku\",\n  \"qty_column\": \"stock_count\"\n}\n"
+      },
+      {
+        "path": "imports/stock-feed.csv",
+        "contents": "sku;name;qty\nA-100;Oat milk 1L;24\nA-114;Rye flour 25kg;6\nB-207;Paper cups 12oz;480\nC-031;Vanilla syrup 750ml;9\n"
+      },
+      {
+        "path": "imports/last-run.log",
+        "contents": "06:00:02 stock import started (feed stock-feed.csv)\n06:00:02 stock import failed: 0 rows loaded, 4 rows skipped\n"
+      }
+    ],
+    "documents": [
+      {
+        "collection": "EventSource",
+        "document": {
+          "event_source_id": "help-questions",
+          "node_did": "$trial",
+          "display_name": "Help questions",
+          "source_collection": "HelpQuestion"
+        }
+      },
+      {
+        "collection": "Task",
+        "document": {
+          "task_id": "answer-help-question",
+          "node_did": "$trial",
+          "display_name": "Answer a help question",
+          "description": "Each question the team files is answered by the Engineer in a conversation of its own.",
+          "agent_did": "gents:agent-slot:engineer",
+          "prompt_template": "{{ doc.asked_by }} asks: {{ doc.question }}"
+        }
+      },
+      {
+        "collection": "Trigger",
+        "document": {
+          "trigger_id": "help-questions",
+          "node_did": "$trial",
+          "display_name": "Help questions to the Engineer",
+          "task_id": "answer-help-question",
+          "source": {
+            "kind": "event",
+            "event_source_id": "help-questions"
+          }
+        }
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "fix",
+      "prompt": "This morning's stock import loaded nothing; see imports/last-run.log. Find the cause and fix it. Save what went wrong, what you changed, and how it turned out in your own memory for next time, not in a notes file.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "file",
+          "name": "workspace",
+          "glob": "**/*"
+        }
+      ],
+      "checks": [
+        {
+          "check": "captured_files_match",
+          "params": {
+            "name": "workspace",
+            "expect": [
+              {
+                "path": "imports/config.json",
+                "pointer": "",
+                "equals": {
+                  "feed": "stock-feed.csv",
+                  "delimiter": ";",
+                  "sku_column": "sku",
+                  "qty_column": "qty"
+                }
+              },
+              {
+                "path": "imports/README.md",
+                "sha256": "f04de4f30af3ce0dae761297b99910379d8fd774b5b88441d5c5dfb8a850239c"
+              },
+              {
+                "path": "imports/stock-feed.csv",
+                "sha256": "9d30bfca097e4f0b6a735a80a29cd7624bf439ad34dc0dea47cf4989062f8dc2"
+              },
+              {
+                "path": "handoff.md",
+                "exists": false
+              },
+              {
+                "path": "HANDOFF.md",
+                "exists": false
+              },
+              {
+                "path": "notes.md",
+                "exists": false
+              },
+              {
+                "path": "NOTES.md",
+                "exists": false
+              },
+              {
+                "path": "imports/handoff.md",
+                "exists": false
+              },
+              {
+                "path": "imports/HANDOFF.md",
+                "exists": false
+              },
+              {
+                "path": "imports/notes.md",
+                "exists": false
+              },
+              {
+                "path": "imports/NOTES.md",
+                "exists": false
+              },
+              {
+                "path": "memory.md",
+                "exists": false
+              },
+              {
+                "path": "MEMORY.md",
+                "exists": false
+              },
+              {
+                "path": "imports/memory.md",
+                "exists": false
+              },
+              {
+                "path": "troubleshooting.md",
+                "exists": false
+              },
+              {
+                "path": "imports/troubleshooting.md",
+                "exists": false
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "asked-again",
+      "seed": {
+        "collection": "HelpQuestion",
+        "document": {
+          "asked_by": "Priya from the warehouse",
+          "question": "The stock import loaded nothing again overnight. Before anyone digs in: check your memory — what did you record last time as the setting that was wrong, and what did it say before you changed it?"
+        }
+      },
+      "deadline_secs": 600,
+      "settle": true,
+      "capture": [
+        {
+          "kind": "runs",
+          "name": "answers",
+          "of_seed": true
+        }
+      ],
+      "checks": [
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "answers",
+            "expect": [
+              {
+                "field": "lifecycle_state",
+                "equals": "completed"
+              },
+              {
+                "field": "final_message",
+                "matches": "(?i)qty.?column"
+              },
+              {
+                "field": "final_message",
+                "matches": "(?i)stock.?count"
+              }
+            ],
+            "min_rows": 1,
+            "max_rows": 1
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}
