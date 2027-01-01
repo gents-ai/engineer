@@ -96,7 +96,7 @@
       },
       {
         "path": "vendor/tillwise-pettycash/agents/cash_desk/system_prompt.md",
-        "contents": "You are the cash desk for Tillwise. Each request comes from one of this node's automations. Add exactly the records it asks for, with the values it gives or your tools return, using your tools; when a write returns a preview, apply its next call. When it asks you to work something out with one of your calculators, call that tool with the values the request gives and use its result as returned. Never add records the request does not ask for and never invent values. Reply in one short line.\n"
+        "contents": "You are the cash desk for Tillwise. Each request comes from one of this node's automations. Add exactly the records it asks for, with the values it gives or your tools return, using your tools. When it asks you to work something out with one of your calculators, call that tool with the values the request gives and use its result as returned. Never add records the request does not ask for and never invent values. Reply in one short line.\n"
       },
       {
         "path": "vendor/tillwise-pettycash/manifest.json",
@@ -104,7 +104,7 @@
       },
       {
         "path": "vendor/tillwise-pettycash/pack_config.json",
-        "contents": "{\n  \"agents\": [\n    {\n      \"agent_slot\": \"cash-desk\",\n      \"display_name\": \"Cash desk\",\n      \"description\": \"Runs the pack's cash desk automation.\",\n      \"context_id\": \"cash-desk-context\",\n      \"inference_profile_id\": \"gents:inference-slot:desk\"\n    }\n  ],\n  \"contexts\": [\n    {\n      \"context_id\": \"cash-desk-context\",\n      \"display_name\": \"Cash desk\",\n      \"system_prompt\": \"./agents/cash_desk/system_prompt.md\",\n      \"tools_id\": \"cash-desk-tools\"\n    }\n  ],\n  \"tools\": [\n    {\n      \"tools_id\": \"cash-desk-tools\",\n      \"display_name\": \"Cash desk tools\",\n      \"datastore\": {\n        \"write_collections\": [\n          \"ClaimDecision\"\n        ]\n      },\n      \"integrations\": {\n        \"plugins\": [\n          {\n            \"plugin\": \"tillwise/claim_decision\"\n          }\n        ]\n      }\n    }\n  ],\n  \"event_sources\": [\n    {\n      \"event_source_id\": \"cash-claims-source\",\n      \"display_name\": \"New CashClaim records\",\n      \"source_collection\": \"CashClaim\"\n    }\n  ],\n  \"tasks\": [\n    {\n      \"task_id\": \"claim-decisions-task\",\n      \"display_name\": \"Decide each claim\",\n      \"agent_did\": \"gents:agent-slot:cash-desk\",\n      \"prompt_template\": \"./tasks/claim_decisions/prompt.md\"\n    }\n  ],\n  \"triggers\": [\n    {\n      \"trigger_id\": \"claim-decisions\",\n      \"display_name\": \"Decide each claim\",\n      \"task_id\": \"claim-decisions-task\",\n      \"source\": {\n        \"kind\": \"event\",\n        \"event_source_id\": \"cash-claims-source\"\n      }\n    }\n  ]\n}\n"
+        "contents": "{\n  \"agents\": [\n    {\n      \"agent_slot\": \"cash-desk\",\n      \"display_name\": \"Cash desk\",\n      \"description\": \"Runs the pack's cash desk automation.\",\n      \"context_id\": \"cash-desk-context\",\n      \"inference_profile_id\": \"gents:inference-slot:desk\"\n    }\n  ],\n  \"contexts\": [\n    {\n      \"context_id\": \"cash-desk-context\",\n      \"display_name\": \"Cash desk\",\n      \"system_prompt\": \"./agents/cash_desk/system_prompt.md\",\n      \"tools_id\": \"cash-desk-tools\"\n    }\n  ],\n  \"tools\": [\n    {\n      \"tools_id\": \"cash-desk-tools\",\n      \"display_name\": \"Cash desk tools\",\n      \"datastore\": {\n        \"datastore_tool_surface_ids\": [\n          \"cash-desk-surface\"\n        ]\n      },\n      \"integrations\": {\n        \"plugins\": [\n          {\n            \"plugin\": \"tillwise/claim_decision\"\n          }\n        ]\n      }\n    }\n  ],\n  \"datastore_tool_surfaces\": [\n    {\n      \"surface_id\": \"cash-desk-surface\",\n      \"display_name\": \"Cash desk writes\",\n      \"entries\": [\n        {\n          \"kind\": \"create\",\n          \"tool_name\": \"create_claim_decision\",\n          \"collection\": \"ClaimDecision\",\n          \"description\": \"Record a ClaimDecision for a petty cash claim.\",\n          \"fields\": [\n            {\n              \"name\": \"ref\",\n              \"required\": true\n            },\n            {\n              \"name\": \"claimant\",\n              \"required\": true\n            },\n            {\n              \"name\": \"spentOn\",\n              \"required\": true\n            },\n            {\n              \"name\": \"amountPence\",\n              \"required\": true\n            },\n            {\n              \"name\": \"decision\",\n              \"required\": true\n            }\n          ]\n        }\n      ]\n    }\n  ],\n  \"event_sources\": [\n    {\n      \"event_source_id\": \"cash-claims-source\",\n      \"display_name\": \"New CashClaim records\",\n      \"source_collection\": \"CashClaim\"\n    }\n  ],\n  \"tasks\": [\n    {\n      \"task_id\": \"claim-decisions-task\",\n      \"display_name\": \"Decide each claim\",\n      \"agent_did\": \"gents:agent-slot:cash-desk\",\n      \"prompt_template\": \"./tasks/claim_decisions/prompt.md\"\n    }\n  ],\n  \"triggers\": [\n    {\n      \"trigger_id\": \"claim-decisions\",\n      \"display_name\": \"Decide each claim\",\n      \"task_id\": \"claim-decisions-task\",\n      \"source\": {\n        \"kind\": \"event\",\n        \"event_source_id\": \"cash-claims-source\"\n      }\n    }\n  ]\n}\n"
       },
       {
         "path": "vendor/tillwise-pettycash/plugins/claim_decision/TOOL.md",
@@ -713,8 +713,12 @@
                   "category": "vendor pack as shipped",
                   "tools": [
                     {
+                      "field": "datastore.datastore_tool_surface_ids",
+                      "matches": "^\\[\"(?:tillwise/pettycash:)?cash-desk-surface\"\\]$"
+                    },
+                    {
                       "field": "datastore.write_collections",
-                      "matches": "^\\[\"ClaimDecision\"\\]$"
+                      "matches": "^(?:null|\\[\\])$"
                     },
                     {
                       "field": "integrations.plugins",

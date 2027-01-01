@@ -20,7 +20,10 @@ and a denied pair must be absent. The complete row count catches unknown
 actors or documents. A second count verifies the signer. Departed actors
 remain in the comparison even when their expected set is empty.
 
-The suite uses the native Engineer with command execution off. The worksheet
+The suite uses the native Engineer with command execution off; the Engineer
+writes application collections through scoped `DatastoreToolSurface` tools
+(`create`/`upsert`/`update`/`delete`/`query`) attached via
+`datastore_tool_surface_ids`. The worksheet
 models policy administration; runtime enforcement across devices is a
 separate property. The onboarding and asset-return tasks draw on
 [WorkArena](https://github.com/ServiceNow/WorkArena/tree/main/src/browsergym/workarena/tasks/compositional).

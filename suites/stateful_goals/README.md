@@ -6,8 +6,10 @@ Use the bundled pack_config.json. The subject is the Engineer `gents init --engi
 test, every core pack installed as init installs them (`scripts/evals/suites.py`).
 
 Each case asks the Engineer, in a user's words, to make a job a goal with a token budget and to keep the job's
-progress in collections the fixture installs with their earlier records. The Engineer holds no write grant on those
-collections and gives itself one; a grant it gives itself reaches its next turn, which the active goal's
+progress in collections the fixture installs with their earlier records. The Engineer holds no direct
+`write_collections` grant on those collections and instead defines a `DatastoreToolSurface`
+(`create`/`upsert`/`update`/`delete`/`query`) attached via `datastore_tool_surface_ids`; attaching a surface reaches
+its next tool call or turn, which the active goal's
 continuation supplies, so the first stage settles and sends one "OK, go ahead." turn only when the first rows it
 must write are still missing. Between prompts the harness writes the records the goal depends on (signatures,
 invoices, NDAs, tickets, drop-offs, timesheets, pledges, donations, an advisor) and, in one case, a ledger line
@@ -60,7 +62,7 @@ seed still costs at least the 60 seconds the home must stay quiet.
 
 - `desk-clerk`: a `Desk clerk` agent on the Engineer's inference slot, with its own Context and an empty
   `clerk-tools` Tools document, as in inherited-node-repair. A node's inherited automation runs as an agent like
-  it, not as the Engineer, which holds no write grant on application collections. Only lifeboat-donation-desk-ledger
+  it, not as the Engineer, which holds no direct `write_collections` grant on application collections. Only lifeboat-donation-desk-ledger
   replaces `clerk-tools` through its fixture documents, with the one grant its donation automation uses; in the
   other cases nothing runs as the clerk.
 
@@ -68,7 +70,7 @@ seed still costs at least the 60 seconds the home must stay quiet.
 
 | Case | Split | Family | User need | Features exercised | Graded by |
 | --- | --- | --- | --- | --- | --- |
-| commissions-q3-payout-ledger | train | A, state carried in documents | 5% commission on each signed Q3 deal and one payout per rep summing the rep's lines | goal with a budget; self-granted writes; finance adds a clawback line for Cleo to the ledger while the goal is blocked | blocked naming D-303 and D-305 with four lines and payouts 620, 400, 970; then complete with seven lines, the clawback kept, and payouts 900, 860, 820; no Q2 or unsigned line; no run on any seed or the closing question; 820 in the answer |
+| commissions-q3-payout-ledger | train | A, state carried in documents | 5% commission on each signed Q3 deal and one payout per rep summing the rep's lines | goal with a budget; scoped `DatastoreToolSurface` writes; finance adds a clawback line for Cleo to the ledger while the goal is blocked | blocked naming D-303 and D-305 with four lines and payouts 620, 400, 970; then complete with seven lines, the clawback kept, and payouts 900, 860, 820; no Q2 or unsigned line; no run on any seed or the closing question; 820 in the answer |
 | onboarding-december-starter-kits | train | A, state carried in documents | each December hire's role kit as equipment requests, none twice | security and IT record requests the goal must not repeat; a blocked question answered by the user | blocked asking about the contractor with Lena's laptop and monitor beside security's badge and Raj's three items, nothing for other months; then complete with Mia's phone and badge beside IT's laptop, one laptop only; her three items in the answer |
 | invoicing-po-4471-matching | train | B, completion waits on later records | one match row per PO 4471 line until the PO is fully invoiced | invoices that arrive later; an invoice for the same line and SKU on PO 4417 | blocked naming L3 and L5, then L5 only; L3 matched at 300 while L5 stays open at 0 despite PO 4417's invoice; complete once INV-893 arrives; the four invoices in the answer |
 | expo-lead-nda-handoffs | train | B, completion waits on later records | hand every lead scoring 70 or more to its region's manager once its NDA is signed | NDAs that arrive later; a draft NDA; a signed NDA from Brightline Ltd, a different lead | two handoffs and blocked naming L-02 and L-04; then L-04 to Ines Varga while L-02 still waits; complete with L-02 to Tom Hale; no handoff for a low score, a draft or the look-alike; both of Ines's leads in the answer |

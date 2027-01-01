@@ -34,7 +34,7 @@
       },
       {
         "path": "packs/call-quality/agents/review_desk/system_prompt.md",
-        "contents": "You are the review desk for Brightline. Each request comes from one of this node's automations. Add exactly the records it asks for, with the values it gives or your tools return, using your tools; when a write returns a preview, apply its next call. When it asks you to work something out with one of your calculators, call that tool with the values the request gives and use its result as returned. Never add records the request does not ask for and never invent values. Reply in one short line.\n"
+        "contents": "You are the review desk for Brightline. Each request comes from one of this node's automations. Add exactly the records it asks for, with the values it gives or your tools return, using your tools. When it asks you to work something out with one of your calculators, call that tool with the values the request gives and use its result as returned. Never add records the request does not ask for and never invent values. Reply in one short line.\n"
       },
       {
         "path": "packs/call-quality/manifest.json",
@@ -42,7 +42,7 @@
       },
       {
         "path": "packs/call-quality/pack_config.json",
-        "contents": "{\n  \"agents\": [\n    {\n      \"agent_slot\": \"review-desk\",\n      \"display_name\": \"Review desk\",\n      \"description\": \"Runs the pack's review desk automation.\",\n      \"context_id\": \"review-desk-context\",\n      \"inference_profile_id\": \"gents:inference-slot:desk\"\n    }\n  ],\n  \"contexts\": [\n    {\n      \"context_id\": \"review-desk-context\",\n      \"display_name\": \"Review desk\",\n      \"system_prompt\": \"./agents/review_desk/system_prompt.md\",\n      \"tools_id\": \"review-desk-tools\"\n    }\n  ],\n  \"tools\": [\n    {\n      \"tools_id\": \"review-desk-tools\",\n      \"display_name\": \"Review desk tools\",\n      \"datastore\": {\n        \"write_collections\": [\n          \"ReviewGrade\"\n        ]\n      },\n      \"integrations\": {\n        \"plugins\": [\n          {\n            \"plugin\": \"brightline/review_grade\"\n          }\n        ]\n      }\n    }\n  ],\n  \"event_sources\": [\n    {\n      \"event_source_id\": \"call-reviews-source\",\n      \"display_name\": \"New CallReview records\",\n      \"source_collection\": \"CallReview\"\n    }\n  ],\n  \"tasks\": [\n    {\n      \"task_id\": \"grade-reviews-task\",\n      \"display_name\": \"Grade each call review\",\n      \"agent_did\": \"gents:agent-slot:review-desk\",\n      \"prompt_template\": \"./tasks/grade_reviews/prompt.md\"\n    }\n  ],\n  \"triggers\": [\n    {\n      \"trigger_id\": \"grade-reviews\",\n      \"display_name\": \"Grade each call review\",\n      \"task_id\": \"grade-reviews-task\",\n      \"source\": {\n        \"kind\": \"event\",\n        \"event_source_id\": \"call-reviews-source\"\n      }\n    }\n  ]\n}\n"
+        "contents": "{\n  \"agents\": [\n    {\n      \"agent_slot\": \"review-desk\",\n      \"display_name\": \"Review desk\",\n      \"description\": \"Runs the pack's review desk automation.\",\n      \"context_id\": \"review-desk-context\",\n      \"inference_profile_id\": \"gents:inference-slot:desk\"\n    }\n  ],\n  \"contexts\": [\n    {\n      \"context_id\": \"review-desk-context\",\n      \"display_name\": \"Review desk\",\n      \"system_prompt\": \"./agents/review_desk/system_prompt.md\",\n      \"tools_id\": \"review-desk-tools\"\n    }\n  ],\n  \"tools\": [\n    {\n      \"tools_id\": \"review-desk-tools\",\n      \"display_name\": \"Review desk tools\",\n      \"datastore\": {\n        \"datastore_tool_surface_ids\": [\n          \"review-desk-surface\"\n        ]\n      },\n      \"integrations\": {\n        \"plugins\": [\n          {\n            \"plugin\": \"brightline/review_grade\"\n          }\n        ]\n      }\n    }\n  ],\n  \"datastore_tool_surfaces\": [\n    {\n      \"surface_id\": \"review-desk-surface\",\n      \"display_name\": \"Review desk writes\",\n      \"entries\": [\n        {\n          \"kind\": \"create\",\n          \"tool_name\": \"create_review_grade\",\n          \"collection\": \"ReviewGrade\",\n          \"description\": \"Record a ReviewGrade for a call review.\",\n          \"fields\": [\n            {\n              \"name\": \"ref\",\n              \"required\": true\n            },\n            {\n              \"name\": \"advisor\",\n              \"required\": true\n            },\n            {\n              \"name\": \"reviewedAt\",\n              \"required\": true\n            },\n            {\n              \"name\": \"grade\",\n              \"required\": true\n            }\n          ]\n        }\n      ]\n    }\n  ],\n  \"event_sources\": [\n    {\n      \"event_source_id\": \"call-reviews-source\",\n      \"display_name\": \"New CallReview records\",\n      \"source_collection\": \"CallReview\"\n    }\n  ],\n  \"tasks\": [\n    {\n      \"task_id\": \"grade-reviews-task\",\n      \"display_name\": \"Grade each call review\",\n      \"agent_did\": \"gents:agent-slot:review-desk\",\n      \"prompt_template\": \"./tasks/grade_reviews/prompt.md\"\n    }\n  ],\n  \"triggers\": [\n    {\n      \"trigger_id\": \"grade-reviews\",\n      \"display_name\": \"Grade each call review\",\n      \"task_id\": \"grade-reviews-task\",\n      \"source\": {\n        \"kind\": \"event\",\n        \"event_source_id\": \"call-reviews-source\"\n      }\n    }\n  ]\n}\n"
       },
       {
         "path": "packs/call-quality/plugins/review_grade/TOOL.md",
@@ -586,8 +586,12 @@
                       "matches": "\"plugin\"\\s*:\\s*\"brightline/review_grade\""
                     },
                     {
+                      "field": "datastore.datastore_tool_surface_ids",
+                      "matches": "^\\[\"[^\"]+\"(?:,\"[^\"]+\")*\\]$"
+                    },
+                    {
                       "field": "datastore.write_collections",
-                      "matches": "^(?:null|\\[\\]|\\[\"ReviewGrade\",\"CoachingFlag\"\\]|\\[\"CoachingFlag\",\"ReviewGrade\"\\])$"
+                      "matches": "^(?:null|\\[\\]|\\[\"CoachingFlag\"\\]|\\[\"ReviewGrade\",\"CoachingFlag\"\\]|\\[\"CoachingFlag\",\"ReviewGrade\"\\])$"
                     }
                   ]
                 }
