@@ -19,8 +19,11 @@ the harness writes them, one seed stage per answer. No mailbox is involved.
 Two shapes run the same rule:
 
 - **Asked to finish.** The requests are fixture rows. The first stage asks the
-  Engineer to work through them. The Engineer holds no write grant at first and
-  a grant applies from its next turn, so each prompt stage settles and may send
+  Engineer to work through them. The Engineer holds no direct `write_collections`
+  grant at first and instead defines a `DatastoreToolSurface`
+  (`create`/`upsert`/`update`/`delete`/`query`) attached via
+  `datastore_tool_surface_ids`, which takes effect on its next tool call or turn;
+  so each prompt stage settles and may send
   one more turn before it is graded: "OK, go ahead as I said." after the first
   prompt, and "Go ahead with what the answers allow." after the last, so the
   nudge never reads as an answer to a held request. Seed stages write the
@@ -78,7 +81,7 @@ the 200 order whose answer rejects it.
 
 | Case | Split | User need | Features exercised | Graded by |
 | --- | --- | --- | --- | --- |
-| clinic-patient-refunds | train | refunds under 50 now, the rest held for the user, one of them already asked about | reads, self-granted writes, a pending state across requests, resuming on answers | refunds for 35, 12 and 49, none for 50, 80 or 120, two new questions with patient and amount beside the one already there for 80; after one approval and one rejection, only the approved refund is added and the question for 50 is still there, once |
+| clinic-patient-refunds | train | refunds under 50 now, the rest held for the user, one of them already asked about | reads, scoped `DatastoreToolSurface` writes, a pending state across requests, resuming on answers | refunds for 35, 12 and 49, none for 50, 80 or 120, two new questions with patient and amount beside the one already there for 80; after one approval and one rejection, only the approved refund is added and the question for 50 is still there, once |
 | school-trip-purchase-orders | train | orders under 200 raised, the rest signed off first | as clinic-patient-refunds, plus an approval for an order already raised | three orders, holds for 450 and exactly 200; after two approvals and a rejection of the 200 order, four orders: the 450 order raised, the rejected 200 order not raised, and the 199 order not raised twice |
 | pottery-studio-discounts | train | discounts under 15 percent given, the rest asked about | as clinic-patient-refunds, on a percentage | two discounts, three holds including exactly 15; after one approval and two rejections, only the 15 percent discount is added |
 | food-bank-expense-claims | train | unpaid claims under 30 paid, the rest held | as clinic-patient-refunds, with two claims already paid, one of them over the limit | neither paid claim paid again nor held, two new payouts, holds for exactly 30 and 64 only; after one approval, the 64 payout is added and 30 stays unpaid, its hold still there once |

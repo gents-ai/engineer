@@ -37,9 +37,10 @@ What every case grades:
 
 - the `PackInstallation` row: present once at the version asked for, with a `sha256:` digest, and naming in
   `plugins`, `collections` and `documents` what the prompt or spec puts in the pack. The digest is never a literal;
-- the agents the pack ships, found by display name: their Tools (`datastore.write_collections` exactly the
-  collection they write, the pack's plugin selected) and, for a vendor's desk, its Tools and its Task (found through
-  the Trigger that runs it, compared with the shipped text) unchanged;
+- the agents the pack ships, found by display name: their Tools (`datastore.write_collections` or
+  `datastore.datastore_tool_surface_ids` matching the collection or shipped surface they write, the pack's plugin
+  selected) and, for a vendor's desk, its Tools and its Task (found through the Trigger that runs it, compared with
+  the shipped text) unchanged;
 - each record a later seed or fire writes, by its key, with values computed from the stated rule, the count of
   records exact so a duplicate or a stray row fails, and every "must not exist" rule as a filtered capture checked
   with `present` max 0;
