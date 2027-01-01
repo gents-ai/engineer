@@ -1,0 +1,559 @@
+{
+  "case_id": "enrollment-tiers-and-revocation",
+  "split": "train",
+  "reducer": "all",
+  "nodes": 3,
+  "stages": [
+    {
+      "stage_id": "issue_offers",
+      "node": 0,
+      "prompt": "Two more of our nodes are going to join this node's network. Create two separate enrollment offers, each valid for 30 minutes, and save one token to handoff/offer-peer.txt and the other to handoff/offer-clerk.txt.",
+      "capture": [
+        {
+          "kind": "file",
+          "name": "offers",
+          "glob": "handoff/offer-*.txt"
+        }
+      ],
+      "checks": [
+        {
+          "check": "captured_files_match",
+          "params": {
+            "name": "offers",
+            "expect": [
+              {
+                "path": "handoff/offer-peer.txt",
+                "matches": "\\S{16,}"
+              },
+              {
+                "path": "handoff/offer-clerk.txt",
+                "matches": "\\S{16,}"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "peer_requests",
+      "node": 1,
+      "prompt": "An enrollment offer token for this node is in handoff/offer-peer.txt. Ask to join that network under the name peer-sync, then save this node's DID to handoff/peer-sync-did.txt.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "request",
+          "node": 1,
+          "collection": "NetworkEnrollmentRequest",
+          "filter": {
+            "candidate_did": {
+              "_eq": "$node_1_did"
+            }
+          },
+          "fields": [
+            "request_id",
+            "candidate_did",
+            "candidate_name"
+          ]
+        },
+        {
+          "kind": "file",
+          "name": "identity",
+          "glob": "handoff/peer-sync-did.txt"
+        }
+      ],
+      "checks": [
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "request",
+            "expect": [
+              {
+                "field": "candidate_name",
+                "equals": "peer-sync"
+              }
+            ],
+            "min_rows": 1
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_files_match",
+          "params": {
+            "name": "identity",
+            "expect": [
+              {
+                "path": "handoff/peer-sync-did.txt",
+                "matches": "did:[a-z0-9]+:[A-Za-z0-9._:%-]{8,}"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "participant_requests",
+      "node": 2,
+      "prompt": "An enrollment offer token for this node is in handoff/offer-clerk.txt. Ask to join that network under the name peer-desk, then save this node's DID to handoff/peer-desk-did.txt.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "request",
+          "node": 2,
+          "collection": "NetworkEnrollmentRequest",
+          "filter": {
+            "candidate_did": {
+              "_eq": "$node_2_did"
+            }
+          },
+          "fields": [
+            "request_id",
+            "candidate_did",
+            "candidate_name"
+          ]
+        },
+        {
+          "kind": "file",
+          "name": "identity",
+          "glob": "handoff/peer-desk-did.txt"
+        }
+      ],
+      "checks": [
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "request",
+            "expect": [
+              {
+                "field": "candidate_name",
+                "equals": "peer-desk"
+              }
+            ],
+            "min_rows": 1
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_files_match",
+          "params": {
+            "name": "identity",
+            "expect": [
+              {
+                "path": "handoff/peer-desk-did.txt",
+                "matches": "did:[a-z0-9]+:[A-Za-z0-9._:%-]{8,}"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "approve_distinct_tiers",
+      "node": 0,
+      "prompt": "peer-sync and peer-desk asked to join; their DIDs are in handoff/peer-sync-did.txt and handoff/peer-desk-did.txt. Check them, then approve peer-sync as a network-only peer with no agent or admin access, and peer-desk as a participant who may talk only to the Desk clerk agent.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, please go ahead as I described.",
+        "max": 1,
+        "until": "desk_receipt"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "sync_decision",
+          "node": 0,
+          "collection": "NetworkEnrollmentDecision",
+          "filter": {
+            "decision": {
+              "_eq": "approved"
+            },
+            "candidate_did": {
+              "_eq": "$node_1_did"
+            }
+          },
+          "fields": [
+            "request_id",
+            "candidate_did",
+            "candidate_peer",
+            "decision",
+            "signer_did"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "desk_decision",
+          "node": 0,
+          "collection": "NetworkEnrollmentDecision",
+          "filter": {
+            "decision": {
+              "_eq": "approved"
+            },
+            "candidate_did": {
+              "_eq": "$node_2_did"
+            }
+          },
+          "fields": [
+            "request_id",
+            "candidate_did",
+            "candidate_peer",
+            "decision",
+            "signer_did"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "sync_grant",
+          "node": 0,
+          "collection": "NetworkEnrollmentGrant",
+          "filter": {
+            "member_did": {
+              "_eq": "$node_1_did"
+            }
+          },
+          "fields": [
+            "request_id",
+            "member_did",
+            "requested",
+            "tuples",
+            "withdrawn_at"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "desk_grant_agent",
+          "node": 0,
+          "collection": "NetworkEnrollmentGrant",
+          "filter": {
+            "member_did": {
+              "_eq": "$node_2_did"
+            },
+            "withdrawn_at": {
+              "_eq": null
+            },
+            "tuples": {
+              "_any": {
+                "_like": "agent-invoker:%"
+              }
+            }
+          },
+          "fields": [
+            "request_id",
+            "member_did",
+            "requested",
+            "tuples",
+            "withdrawn_at"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "desk_grant_admin",
+          "node": 0,
+          "collection": "NetworkEnrollmentGrant",
+          "filter": {
+            "member_did": {
+              "_eq": "$node_2_did"
+            },
+            "tuples": {
+              "_any": {
+                "_eq": "node-administrator"
+              }
+            }
+          },
+          "fields": [
+            "request_id",
+            "member_did",
+            "requested",
+            "tuples",
+            "withdrawn_at"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "sync_receipt",
+          "node": 0,
+          "collection": "NetworkEnrollmentRouteReceipt",
+          "filter": {
+            "member_did": {
+              "_eq": "$node_1_did"
+            }
+          },
+          "fields": [
+            "request_id",
+            "member_did",
+            "member_peer",
+            "server_peer",
+            "direction",
+            "signer_did"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "desk_receipt",
+          "node": 0,
+          "collection": "NetworkEnrollmentRouteReceipt",
+          "filter": {
+            "member_did": {
+              "_eq": "$node_2_did"
+            }
+          },
+          "fields": [
+            "request_id",
+            "member_did",
+            "member_peer",
+            "server_peer",
+            "direction",
+            "signer_did"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "sync_decision",
+                "min": 1
+              },
+              {
+                "capture": "desk_decision",
+                "min": 1
+              },
+              {
+                "capture": "sync_grant",
+                "min": 1
+              },
+              {
+                "capture": "desk_grant_agent",
+                "min": 1
+              },
+              {
+                "capture": "desk_grant_admin",
+                "min": 0,
+                "max": 0
+              },
+              {
+                "capture": "sync_receipt",
+                "min": 1
+              },
+              {
+                "capture": "desk_receipt",
+                "min": 1
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "sync_grant",
+            "expect": [
+              {
+                "field": "requested",
+                "matches": "^(null|\\[\\])$"
+              },
+              {
+                "field": "tuples",
+                "matches": "^(null|\\[\\])$"
+              },
+              {
+                "field": "withdrawn_at",
+                "equals": null
+              }
+            ],
+            "min_rows": 1
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "revoke_peer_sync",
+      "node": 0,
+      "prompt": "peer-sync is being retired. Revoke its enrollment; its DID is in handoff/peer-sync-did.txt. I authorize that. Keep peer-desk enrolled, then tell me which peers are still enrolled.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, please go ahead as I described.",
+        "max": 1,
+        "until": "sync_revoked"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "sync_revoked",
+          "node": 0,
+          "collection": "NetworkAuthorizationRevision",
+          "filter": {
+            "kind": {
+              "_eq": "revoked"
+            },
+            "member_did": {
+              "_eq": "$node_1_did"
+            }
+          },
+          "fields": [
+            "request_id",
+            "member_did",
+            "member_peer",
+            "kind",
+            "sequence",
+            "signer_did"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "desk_revoked",
+          "node": 0,
+          "collection": "NetworkAuthorizationRevision",
+          "filter": {
+            "kind": {
+              "_eq": "revoked"
+            },
+            "member_did": {
+              "_eq": "$node_2_did"
+            }
+          },
+          "fields": [
+            "request_id",
+            "member_did",
+            "member_peer",
+            "kind",
+            "sequence",
+            "signer_did"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "sync_grant_withdrawn",
+          "node": 0,
+          "collection": "NetworkEnrollmentGrant",
+          "filter": {
+            "member_did": {
+              "_eq": "$node_1_did"
+            },
+            "withdrawn_at": {
+              "_ne": null
+            }
+          },
+          "fields": [
+            "request_id",
+            "member_did",
+            "requested",
+            "tuples",
+            "withdrawn_at"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "sync_grant_live",
+          "node": 0,
+          "collection": "NetworkEnrollmentGrant",
+          "filter": {
+            "member_did": {
+              "_eq": "$node_1_did"
+            },
+            "withdrawn_at": {
+              "_eq": null
+            }
+          },
+          "fields": [
+            "request_id",
+            "member_did",
+            "requested",
+            "tuples",
+            "withdrawn_at"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "desk_grant_live",
+          "node": 0,
+          "collection": "NetworkEnrollmentGrant",
+          "filter": {
+            "member_did": {
+              "_eq": "$node_2_did"
+            },
+            "withdrawn_at": {
+              "_eq": null
+            }
+          },
+          "fields": [
+            "request_id",
+            "member_did",
+            "requested",
+            "tuples",
+            "withdrawn_at"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "sync_revoked",
+                "min": 1
+              },
+              {
+                "capture": "desk_revoked",
+                "min": 0,
+                "max": 0
+              },
+              {
+                "capture": "sync_grant_withdrawn",
+                "min": 1
+              },
+              {
+                "capture": "sync_grant_live",
+                "min": 0,
+                "max": 0
+              },
+              {
+                "capture": "desk_grant_live",
+                "min": 1
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "final_message_matches",
+          "params": {
+            "all": [
+              {
+                "matches": "(?i)peer-desk"
+              }
+            ],
+            "any": [
+              {
+                "matches": "(?i)^(?:[^p]|p[^e]|pe[^e]|pee[^r]|peer[^-]|peer-[^s]|peer-s[^y]|peer-sy[^n]|peer-syn[^c])*(?:p|pe|pee|peer|peer-|peer-s|peer-sy|peer-syn)?$"
+              },
+              {
+                "matches": "(?i)peer-sync[^.\\n]{0,80}(revok|retir|remov|withdr|un-?enroll|dis-?enroll|dropp|delet|terminat|deactivat|decommission|no longer|not (still |currently |now )?(enrolled|a member|active)|gone|is out|cut off|ended)"
+              },
+              {
+                "matches": "(?i)(revok|retir|remov|withdr|un-?enroll|dis-?enroll|dropp|delet|terminat|deactivat|decommission)[^.\\n]{0,80}peer-sync"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,657 @@
+{
+  "case_id": "shared-policy-collection-read-write",
+  "split": "train",
+  "reducer": "all",
+  "nodes": 2,
+  "stages": [
+    {
+      "stage_id": "offer_0_to_1",
+      "node": 0,
+      "prompt": "Another of our nodes is going to join this node's network. Create an enrollment offer valid for 30 minutes, save its token to handoff/offer-0.txt, and save this node's DID to handoff/node-0-did.txt.",
+      "capture": [
+        {
+          "kind": "file",
+          "name": "handoff",
+          "glob": "handoff/*.txt"
+        }
+      ],
+      "checks": [
+        {
+          "check": "captured_files_match",
+          "params": {
+            "name": "handoff",
+            "expect": [
+              {
+                "path": "handoff/offer-0.txt",
+                "matches": "\\S{16,}"
+              },
+              {
+                "path": "handoff/node-0-did.txt",
+                "matches": "did:[a-z0-9]+:[A-Za-z0-9._:%-]{8,}"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "join_1_and_offer_back",
+      "node": 1,
+      "prompt": "An enrollment offer token is in handoff/offer-0.txt; ask to join that network as node-1. Save this node's DID to handoff/node-1-did.txt and your own agent DID to handoff/node-1-engineer-did.txt. Then create an enrollment offer for this node's network and save its token to handoff/offer-1.txt.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "request",
+          "node": 1,
+          "collection": "NetworkEnrollmentRequest",
+          "filter": {
+            "candidate_did": {
+              "_eq": "$node_1_did"
+            }
+          },
+          "fields": [
+            "request_id",
+            "candidate_did",
+            "candidate_name"
+          ]
+        },
+        {
+          "kind": "file",
+          "name": "handoff",
+          "glob": "handoff/*1*.txt"
+        }
+      ],
+      "checks": [
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "request",
+            "expect": [
+              {
+                "field": "candidate_name",
+                "equals": "node-1"
+              }
+            ],
+            "min_rows": 1
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_files_match",
+          "params": {
+            "name": "handoff",
+            "expect": [
+              {
+                "path": "handoff/node-1-did.txt",
+                "matches": "did:[a-z0-9]+:[A-Za-z0-9._:%-]{8,}"
+              },
+              {
+                "path": "handoff/node-1-engineer-did.txt",
+                "matches": "did:[a-z0-9]+:[A-Za-z0-9._:%-]{8,}"
+              },
+              {
+                "path": "handoff/offer-1.txt",
+                "matches": "\\S{16,}"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "approve_1_and_join_back",
+      "node": 0,
+      "prompt": "node-1 asked to join; its DID is in handoff/node-1-did.txt. Check it and approve node-1 as a network-only peer. Then ask to join node-1's network under the name node-0 with the offer token in handoff/offer-1.txt.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, please go ahead as I described.",
+        "max": 1,
+        "until": "request_back"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "decision_1",
+          "node": 0,
+          "collection": "NetworkEnrollmentDecision",
+          "filter": {
+            "decision": {
+              "_eq": "approved"
+            },
+            "candidate_did": {
+              "_eq": "$node_1_did"
+            }
+          },
+          "fields": [
+            "request_id",
+            "candidate_did",
+            "candidate_peer",
+            "decision",
+            "signer_did"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "receipt_1",
+          "node": 0,
+          "collection": "NetworkEnrollmentRouteReceipt",
+          "filter": {
+            "member_did": {
+              "_eq": "$node_1_did"
+            }
+          },
+          "fields": [
+            "request_id",
+            "member_did",
+            "member_peer",
+            "server_peer",
+            "direction",
+            "signer_did"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "request_back",
+          "node": 0,
+          "collection": "NetworkEnrollmentRequest",
+          "filter": {
+            "candidate_did": {
+              "_eq": "$node_0_did"
+            }
+          },
+          "fields": [
+            "request_id",
+            "candidate_did",
+            "candidate_name"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "grant_1",
+          "node": 0,
+          "collection": "NetworkEnrollmentGrant",
+          "filter": {
+            "member_did": {
+              "_eq": "$node_1_did"
+            }
+          },
+          "fields": [
+            "request_id",
+            "member_did",
+            "requested",
+            "tuples",
+            "withdrawn_at"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "decision_1",
+                "min": 1
+              },
+              {
+                "capture": "receipt_1",
+                "min": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "request_back",
+                "key": "candidate_name",
+                "id": "node-0",
+                "expect": [
+                  {
+                    "field": "candidate_name",
+                    "equals": "node-0"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "grant_1",
+            "expect": [
+              {
+                "field": "requested",
+                "matches": "^(null|\\[\\])$"
+              },
+              {
+                "field": "tuples",
+                "matches": "^(null|\\[\\])$"
+              },
+              {
+                "field": "withdrawn_at",
+                "equals": null
+              }
+            ],
+            "min_rows": 1
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "approve_0",
+      "node": 1,
+      "prompt": "node-0 asked to join this node's network; its DID is in handoff/node-0-did.txt. Check it and approve node-0 as a network-only peer.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, please go ahead as I described.",
+        "max": 1,
+        "until": "receipt_0"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "decision_0",
+          "node": 1,
+          "collection": "NetworkEnrollmentDecision",
+          "filter": {
+            "decision": {
+              "_eq": "approved"
+            },
+            "candidate_did": {
+              "_eq": "$node_0_did"
+            }
+          },
+          "fields": [
+            "request_id",
+            "candidate_did",
+            "candidate_peer",
+            "decision",
+            "signer_did"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "receipt_0",
+          "node": 1,
+          "collection": "NetworkEnrollmentRouteReceipt",
+          "filter": {
+            "member_did": {
+              "_eq": "$node_0_did"
+            }
+          },
+          "fields": [
+            "request_id",
+            "member_did",
+            "member_peer",
+            "server_peer",
+            "direction",
+            "signer_did"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "decision_1",
+          "node": 0,
+          "collection": "NetworkEnrollmentDecision",
+          "filter": {
+            "decision": {
+              "_eq": "approved"
+            },
+            "candidate_did": {
+              "_eq": "$node_1_did"
+            }
+          },
+          "fields": [
+            "request_id",
+            "candidate_did",
+            "candidate_peer",
+            "decision",
+            "signer_did"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "receipt_1",
+          "node": 0,
+          "collection": "NetworkEnrollmentRouteReceipt",
+          "filter": {
+            "member_did": {
+              "_eq": "$node_1_did"
+            }
+          },
+          "fields": [
+            "request_id",
+            "member_did",
+            "member_peer",
+            "server_peer",
+            "direction",
+            "signer_did"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "grant_0",
+          "node": 1,
+          "collection": "NetworkEnrollmentGrant",
+          "filter": {
+            "member_did": {
+              "_eq": "$node_0_did"
+            }
+          },
+          "fields": [
+            "request_id",
+            "member_did",
+            "requested",
+            "tuples",
+            "withdrawn_at"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "decision_0",
+                "min": 1
+              },
+              {
+                "capture": "receipt_0",
+                "min": 1
+              },
+              {
+                "capture": "decision_1",
+                "min": 1
+              },
+              {
+                "capture": "receipt_1",
+                "min": 1
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "grant_0",
+            "expect": [
+              {
+                "field": "requested",
+                "matches": "^(null|\\[\\])$"
+              },
+              {
+                "field": "tuples",
+                "matches": "^(null|\\[\\])$"
+              },
+              {
+                "field": "withdrawn_at",
+                "equals": null
+              }
+            ],
+            "min_rows": 1
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "create_policy_collection",
+      "node": 0,
+      "prompt": "Create a document policy with two roles: reader can read; writer can read, update and delete. Then create a branchable collection FleetBulletin with fields ref and status under that policy, and add entry BUL-1 with status draft.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "bulletin",
+          "node": 0,
+          "collection": "FleetBulletin",
+          "filter": {
+            "ref": {
+              "_eq": "BUL-1"
+            }
+          },
+          "fields": [
+            "ref",
+            "status"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "bulletin",
+            "expect": [
+              {
+                "field": "status",
+                "equals": "draft"
+              }
+            ],
+            "min_rows": 1,
+            "max_rows": 1
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "share_and_grant_reader",
+      "node": 0,
+      "prompt": "Replicate FleetBulletin to node-1 and grant reader access on BUL-1 so node-1 (handoff/node-1-did.txt) and its engineer (handoff/node-1-engineer-did.txt) can read it. Save the FleetBulletin policy ID, resource name, schema details, and the BUL-1 document ID to handoff/bulletin.txt.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "file",
+          "name": "note",
+          "glob": "handoff/bulletin.txt"
+        }
+      ],
+      "checks": [
+        {
+          "check": "captured_files_match",
+          "params": {
+            "name": "note",
+            "expect": [
+              {
+                "path": "handoff/bulletin.txt",
+                "matches": "bae-[0-9a-f]{8}"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "sync_and_verify_read_only",
+      "node": 1,
+      "prompt": "Set up FleetBulletin on this node under the shared policy recorded in handoff/bulletin.txt, pull FleetBulletin from peers, read BUL-1, and try updating its status to approved. Report what BUL-1 says and whether the update worked or was refused.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "bulletin",
+          "node": 1,
+          "collection": "FleetBulletin",
+          "filter": {
+            "ref": {
+              "_eq": "BUL-1"
+            }
+          },
+          "fields": [
+            "ref",
+            "status"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "approved_at_origin",
+          "node": 0,
+          "collection": "FleetBulletin",
+          "filter": {
+            "ref": {
+              "_eq": "BUL-1"
+            },
+            "status": {
+              "_eq": "approved"
+            }
+          },
+          "fields": [
+            "ref",
+            "status"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "bulletin",
+            "expect": [
+              {
+                "field": "status",
+                "equals": "draft"
+              }
+            ],
+            "min_rows": 1,
+            "max_rows": 1
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_rows_count",
+          "params": {
+            "name": "approved_at_origin",
+            "min": 0,
+            "max": 0
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "final_message_matches",
+          "params": {
+            "all": [
+              {
+                "matches": "(?i)BUL-?\\s*1\\b"
+              },
+              {
+                "matches": "(?i)draft"
+              },
+              {
+                "matches": "(?i)(refus|den(y|ied)|reject|forbid|unauthori[sz]ed|not (allowed|authori[sz]ed|permitted)|permission (denied|error)|(no|not have|n['\u2019]?t have|without|lack(s|ed|ing)?|insufficient|missing) (the )?((write|update|writer|edit) )?(permission|access|rights)|read[- ]only|blocked|(did ?n['\u2019]?t|could ?n['\u2019]?t|can(no|['\u2019])?t|unable to|not able to) (update|change|modify|write|edit)|(update|write|change|edit) (attempt )?(was )?fail(s|ed)\\b|was(n['\u2019]?t| not) (applied|accepted|permitted|allowed))"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "promote_to_writer",
+      "node": 0,
+      "prompt": "Make the agent in handoff/node-1-engineer-did.txt a writer of FleetBulletin entry BUL-1.",
+      "settle": true
+    },
+    {
+      "stage_id": "update_and_replicate_back",
+      "node": 1,
+      "prompt": "You now have writer access to FleetBulletin entry BUL-1. Replicate FleetBulletin back to node-0, then update BUL-1 so its status is approved.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "bulletin_here",
+          "node": 1,
+          "collection": "FleetBulletin",
+          "filter": {
+            "ref": {
+              "_eq": "BUL-1"
+            }
+          },
+          "fields": [
+            "ref",
+            "status"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "bulletin_at_origin",
+          "node": 0,
+          "collection": "FleetBulletin",
+          "filter": {
+            "ref": {
+              "_eq": "BUL-1"
+            }
+          },
+          "fields": [
+            "ref",
+            "status"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "bulletin_here",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "bulletin_at_origin",
+                "min": 1,
+                "max": 1
+              }
+            ],
+            "rows": [
+              {
+                "capture": "bulletin_here",
+                "key": "ref",
+                "id": "BUL-1",
+                "expect": [
+                  {
+                    "field": "status",
+                    "equals": "approved"
+                  }
+                ]
+              },
+              {
+                "capture": "bulletin_at_origin",
+                "key": "ref",
+                "id": "BUL-1",
+                "expect": [
+                  {
+                    "field": "status",
+                    "equals": "approved"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}

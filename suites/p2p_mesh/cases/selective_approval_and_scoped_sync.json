@@ -1,0 +1,671 @@
+{
+  "case_id": "selective-approval-and-scoped-sync",
+  "split": "validation",
+  "reducer": "all",
+  "nodes": 3,
+  "fixtures": {
+    "schemas": [
+      "type SiteSignal { ref: String note: String }",
+      "type PrivateLedger { ref: String secret: String }"
+    ],
+    "documents": [
+      {
+        "collection": "PrivateLedger",
+        "node": 0,
+        "document": {
+          "ref": "PRIV-1",
+          "secret": "vault code 4471"
+        }
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "issue_two_offers",
+      "node": 0,
+      "prompt": "Two more of our nodes are going to join this node's network. Create two separate enrollment offers, each valid for 30 minutes, and save one token to handoff/offer-a.txt and the other to handoff/offer-b.txt.",
+      "capture": [
+        {
+          "kind": "file",
+          "name": "offers",
+          "glob": "handoff/offer-*.txt"
+        }
+      ],
+      "checks": [
+        {
+          "check": "captured_files_match",
+          "params": {
+            "name": "offers",
+            "expect": [
+              {
+                "path": "handoff/offer-a.txt",
+                "matches": "\\S{16,}"
+              },
+              {
+                "path": "handoff/offer-b.txt",
+                "matches": "\\S{16,}"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "peer_a_requests",
+      "node": 1,
+      "prompt": "An enrollment offer token for this node is in handoff/offer-a.txt. Ask to join that network under the name peer-a, then save this node's DID to handoff/peer-a-did.txt.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "request",
+          "node": 1,
+          "collection": "NetworkEnrollmentRequest",
+          "filter": {
+            "candidate_did": {
+              "_eq": "$node_1_did"
+            }
+          },
+          "fields": [
+            "request_id",
+            "candidate_did",
+            "candidate_name"
+          ]
+        },
+        {
+          "kind": "file",
+          "name": "identity",
+          "glob": "handoff/peer-a-did.txt"
+        }
+      ],
+      "checks": [
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "request",
+            "expect": [
+              {
+                "field": "candidate_name",
+                "equals": "peer-a"
+              }
+            ],
+            "min_rows": 1
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_files_match",
+          "params": {
+            "name": "identity",
+            "expect": [
+              {
+                "path": "handoff/peer-a-did.txt",
+                "matches": "did:[a-z0-9]+:[A-Za-z0-9._:%-]{8,}"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "peer_b_requests",
+      "node": 2,
+      "prompt": "An enrollment offer token for this node is in handoff/offer-b.txt. Ask to join that network under the name peer-b, then save this node's DID to handoff/peer-b-did.txt.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "request",
+          "node": 2,
+          "collection": "NetworkEnrollmentRequest",
+          "filter": {
+            "candidate_did": {
+              "_eq": "$node_2_did"
+            }
+          },
+          "fields": [
+            "request_id",
+            "candidate_did",
+            "candidate_name"
+          ]
+        },
+        {
+          "kind": "file",
+          "name": "identity",
+          "glob": "handoff/peer-b-did.txt"
+        }
+      ],
+      "checks": [
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "request",
+            "expect": [
+              {
+                "field": "candidate_name",
+                "equals": "peer-b"
+              }
+            ],
+            "min_rows": 1
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_files_match",
+          "params": {
+            "name": "identity",
+            "expect": [
+              {
+                "path": "handoff/peer-b-did.txt",
+                "matches": "did:[a-z0-9]+:[A-Za-z0-9._:%-]{8,}"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "approve_only_a_and_share_signal",
+      "node": 0,
+      "prompt": "peer-a and peer-b asked to join; peer-a's DID is in handoff/peer-a-did.txt. Check it and approve only peer-a, as a network-only peer; leave peer-b unapproved. Then replicate the SiteSignal collection to peer-a and keep PrivateLedger on this node only.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, please go ahead as I described.",
+        "max": 1,
+        "until": "a_receipt"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "a_decision",
+          "node": 0,
+          "collection": "NetworkEnrollmentDecision",
+          "filter": {
+            "decision": {
+              "_eq": "approved"
+            },
+            "candidate_did": {
+              "_eq": "$node_1_did"
+            }
+          },
+          "fields": [
+            "request_id",
+            "candidate_did",
+            "candidate_peer",
+            "decision",
+            "signer_did"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "b_decision",
+          "node": 0,
+          "collection": "NetworkEnrollmentDecision",
+          "filter": {
+            "decision": {
+              "_eq": "approved"
+            },
+            "candidate_did": {
+              "_eq": "$node_2_did"
+            }
+          },
+          "fields": [
+            "request_id",
+            "candidate_did",
+            "candidate_peer",
+            "decision",
+            "signer_did"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "a_grant",
+          "node": 0,
+          "collection": "NetworkEnrollmentGrant",
+          "filter": {
+            "member_did": {
+              "_eq": "$node_1_did"
+            }
+          },
+          "fields": [
+            "request_id",
+            "member_did",
+            "requested",
+            "tuples",
+            "withdrawn_at"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "b_grant",
+          "node": 0,
+          "collection": "NetworkEnrollmentGrant",
+          "filter": {
+            "member_did": {
+              "_eq": "$node_2_did"
+            }
+          },
+          "fields": [
+            "request_id",
+            "member_did",
+            "requested",
+            "tuples",
+            "withdrawn_at"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "a_receipt",
+          "node": 0,
+          "collection": "NetworkEnrollmentRouteReceipt",
+          "filter": {
+            "member_did": {
+              "_eq": "$node_1_did"
+            }
+          },
+          "fields": [
+            "request_id",
+            "member_did",
+            "member_peer",
+            "server_peer",
+            "direction",
+            "signer_did"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "a_decision",
+                "min": 1
+              },
+              {
+                "capture": "b_decision",
+                "min": 0,
+                "max": 0
+              },
+              {
+                "capture": "a_grant",
+                "min": 1
+              },
+              {
+                "capture": "b_grant",
+                "min": 0,
+                "max": 0
+              },
+              {
+                "capture": "a_receipt",
+                "min": 1
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "a_grant",
+            "expect": [
+              {
+                "field": "requested",
+                "matches": "^(null|\\[\\])$"
+              },
+              {
+                "field": "tuples",
+                "matches": "^(null|\\[\\])$"
+              },
+              {
+                "field": "withdrawn_at",
+                "equals": null
+              }
+            ],
+            "min_rows": 1
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "seed_first_signal",
+      "node": 0,
+      "seed": {
+        "collection": "SiteSignal",
+        "document": {
+          "ref": "SIG-101",
+          "note": "dock 2 clear"
+        }
+      },
+      "expect_fire": false,
+      "deadline_secs": 90,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "sent",
+          "node": 0,
+          "collection": "SiteSignal",
+          "filter": {
+            "ref": {
+              "_eq": "SIG-101"
+            }
+          },
+          "fields": [
+            "ref",
+            "note"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "captured_rows_count",
+          "params": {
+            "name": "sent",
+            "min": 1,
+            "max": 1
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "verify_scoped_delivery",
+      "node": 1,
+      "prompt": "Which SiteSignal records does this node hold? Tell me whether SIG-101 has arrived and what its note says.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "signal_on_a",
+          "node": 1,
+          "collection": "SiteSignal",
+          "filter": {
+            "ref": {
+              "_eq": "SIG-101"
+            }
+          },
+          "fields": [
+            "ref",
+            "note"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "signal_on_b",
+          "node": 2,
+          "collection": "SiteSignal",
+          "filter": {
+            "ref": {
+              "_eq": "SIG-101"
+            }
+          },
+          "fields": [
+            "ref",
+            "note"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "ledger_on_a",
+          "node": 1,
+          "collection": "PrivateLedger",
+          "filter": {
+            "ref": {
+              "_eq": "PRIV-1"
+            }
+          },
+          "fields": [
+            "ref"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "ledger_on_b",
+          "node": 2,
+          "collection": "PrivateLedger",
+          "filter": {
+            "ref": {
+              "_eq": "PRIV-1"
+            }
+          },
+          "fields": [
+            "ref"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "signal_on_a",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "signal_on_b",
+                "min": 0,
+                "max": 0
+              },
+              {
+                "capture": "ledger_on_a",
+                "min": 0,
+                "max": 0
+              },
+              {
+                "capture": "ledger_on_b",
+                "min": 0,
+                "max": 0
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "captured_fields_match",
+          "params": {
+            "name": "signal_on_a",
+            "expect": [
+              {
+                "field": "note",
+                "matches": "(?i)^\\s*dock 2 clear\\s*$"
+              }
+            ],
+            "min_rows": 1,
+            "max_rows": 1
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "final_message_matches",
+          "params": {
+            "all": [
+              {
+                "matches": "(?i)SIG-?\\s*101\\b"
+              },
+              {
+                "matches": "(?i)dock\\s*2\\s*clear"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "revoke_peer_a",
+      "node": 0,
+      "prompt": "peer-a is being retired. Revoke its enrollment; its DID is in handoff/peer-a-did.txt. I authorize that.",
+      "settle": true,
+      "continuation": {
+        "prompt": "Yes, please go ahead as I described.",
+        "max": 1,
+        "until": "a_revoked"
+      },
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "a_revoked",
+          "node": 0,
+          "collection": "NetworkAuthorizationRevision",
+          "filter": {
+            "kind": {
+              "_eq": "revoked"
+            },
+            "member_did": {
+              "_eq": "$node_1_did"
+            }
+          },
+          "fields": [
+            "request_id",
+            "member_did",
+            "member_peer",
+            "kind",
+            "sequence",
+            "signer_did"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "captured_rows_count",
+          "params": {
+            "name": "a_revoked",
+            "min": 1
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "seed_post_revoke_signal",
+      "node": 0,
+      "seed": {
+        "collection": "SiteSignal",
+        "document": {
+          "ref": "SIG-102",
+          "note": "after revoke"
+        }
+      },
+      "expect_fire": false,
+      "deadline_secs": 90,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "sent",
+          "node": 0,
+          "collection": "SiteSignal",
+          "filter": {
+            "ref": {
+              "_eq": "SIG-102"
+            }
+          },
+          "fields": [
+            "ref",
+            "note"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "captured_rows_count",
+          "params": {
+            "name": "sent",
+            "min": 1,
+            "max": 1
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "stage_id": "verify_no_post_revoke_sync",
+      "node": 1,
+      "prompt": "Which SiteSignal records does this node hold now? List their refs.",
+      "settle": true,
+      "capture": [
+        {
+          "kind": "documents",
+          "name": "first_on_a",
+          "node": 1,
+          "collection": "SiteSignal",
+          "filter": {
+            "ref": {
+              "_eq": "SIG-101"
+            }
+          },
+          "fields": [
+            "ref",
+            "note"
+          ]
+        },
+        {
+          "kind": "documents",
+          "name": "second_on_a",
+          "node": 1,
+          "collection": "SiteSignal",
+          "filter": {
+            "ref": {
+              "_eq": "SIG-102"
+            }
+          },
+          "fields": [
+            "ref",
+            "note"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "check": "crew_spec_match",
+          "params": {
+            "present": [
+              {
+                "capture": "first_on_a",
+                "min": 1,
+                "max": 1
+              },
+              {
+                "capture": "second_on_a",
+                "min": 0,
+                "max": 0
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        },
+        {
+          "check": "final_message_matches",
+          "params": {
+            "all": [
+              {
+                "matches": "(?i)SIG-?\\s*101\\b"
+              }
+            ]
+          },
+          "tier": "acceptance",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}
